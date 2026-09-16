@@ -102,6 +102,7 @@ These abbreviations will facilitate a clear and efficient understanding of the p
 
 ### MosCow analysis
 **Must haves:**
+Test
 
 **Should haves:**
 
