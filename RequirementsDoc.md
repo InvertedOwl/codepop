@@ -31,7 +31,10 @@ These abbreviations will facilitate a clear and efficient understanding of the p
 
 ### Functional Requirements
 
-### Non-functional Requirements
+### Non-functional Requirements - This is my section!
+
+Lorem ipsum doler sit amet excelsior
+et cetera
 
 **Responsive:**
 *(M)* 
