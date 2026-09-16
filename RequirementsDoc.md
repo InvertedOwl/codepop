@@ -71,7 +71,7 @@ These abbreviations will facilitate a clear and efficient understanding of the p
 **Social Media:** *(C)*
 
 ### User requirements
-**Account creation:** *(M)* 
+**Account creation:** *(M)*  TESTING SMALL CHANGE
 
 **Profile management:** *(M)* 
 
