@@ -71,7 +71,8 @@ These abbreviations will facilitate a clear and efficient understanding of the p
 **Social Media:** *(C)*
 
 ### User requirements
-**Account creation:** *(M)*  TESTING SMALL CHANGE
+**Account creation:** *(M)*
+Users must be able to make an account so that thier preferences, favorite drinks, custom drinks, and thier order history are sasved everytime they visit. One account will have to work at every CodePop location in the country. Someone who made an account in Utah should be recognized at a store in a different state, without making mutiple accounts. The accounts should be able to hold thier payment information, payment history, and their location history, so that we don't have any scammers or hackers trying to access thier account.
 
 **Profile management:** *(M)* 
 
