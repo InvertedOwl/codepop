@@ -110,13 +110,26 @@ These abbreviations will facilitate a clear and efficient understanding of the p
 **Will not haves:**
 
 ### Use case stories 
-**Account user stories:**
+**Customer  user stories:**
+As a customer, I want to be able to browse pre-made drinks from a menu so I know what I want to order
+As a customer, I want to be able to browse all available mix-ins, syrups, and sodas so that I can plan my custom drink.
+As a customer, I want to be able to craft my drink from all available customization options so I can order a drink I want.
+As a customer, I want to be able to put all my orders into a 'cart' so that I don't have to order multiple times. 
+As a customer, I want to be able to give my phone number with my order so that I can be notified when my drink is ready.
+As a customer, I want to be able to cancel my order if nobody has started making it to avoid accidental purchases.
+As a customer without an account, I want to be able to checkout without a password so I can see if I like the store.
+As a customer without an account, I want to be able to sign up for an account so that I can access account customer privileges.
+As a customer without an account, I want to be able to sign up for an account after I order so that I can see if I like the store before signing up.
+As a customer making an account, I want the post-checkout signup to auto-populate the name and phone number I put in in order to save me time.
 
-**General user stories:**
+**Account customer user stories:**
 
-**Admin User stories**
 
-**Manager User stories**
+**Admin user stories**
+
+**Staff user stories**
+
+**Manager user stories**
 
 **General system stories**
 
