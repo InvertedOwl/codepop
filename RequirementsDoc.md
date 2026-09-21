@@ -136,6 +136,8 @@ As a customer, I want to be able to request a remade drink if mine is not what I
 
 As a customer, I want to be able to give my phone number with my order so that I can be notified when my drink is ready.
 
+As a customer, I want to be able to choose which store I am ordering from so my drink will be available near me. 
+
 As a customer, i want to be able to give a "start" signal to the store so that I don't need to give my geolocation to the store.
 
 As a customer, I want to be able to set a pickup time so that I don't need to give my geolocation to the store.
@@ -168,15 +170,13 @@ As a customer with an account, I want to be able to give feedback on my order so
 
 As a customer with an account, I want to be able to save my favorite drinks so I can order them easily in the future.
 
-As a customer with an account, I want to be able to 'dislike' ingredients so that I am not reccommended drinks I won't like.
+As a customer with an account, I want to be able to 'dislike' ingredients so that I am not recommended drinks I won't like.
 
 As a customer with an account, I want to be able to 'like' ingredients so that I am more likely to get those ingredients from the drink randomizer.
 
 As a customer with an account, I want to be able to share my drinks on social media so that I can start or participate in trends. 
 
 As a customer with an account, I want to be able to add payment options to my account so I can pay through the app when I order my drinks.
-
-As a customer with an account, I want to be able to choose which store I am ordering from so my drink will be available near me. ***** does this have to be an account thing??? ******
 
 As a customer with an account, I want to be able to set specific stores as default locations for my orders so that I don't have to manually pick the same store every time I order near it.
 
@@ -212,7 +212,7 @@ As an Admin I want to be able to add manager accounts to the store I Administrat
 
 As an Admin I want to be able to manage accounts tied to the store I administrate so that I can add, remove, and grant permissions to staff and managers.
 
-As an Admin, I want to be able to send appeals to a Super Admin in regards to users I do not have authority over but may interact with like Logistics Managers. *****(Do users count? Their accounts should be global.)*****
+As an Admin, I want to be able to send appeals to a Super Admin in regards to users I do not have authority over but may interact with like Logistics Managers.
 
 As a Super Admin, I would like to be able to manage all accounts in my region so that I can ensure accounts and privileges are being used appropriately.
 
