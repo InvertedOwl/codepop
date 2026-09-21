@@ -102,13 +102,55 @@ These abbreviations will facilitate a clear and efficient understanding of the p
 
 ### MosCow analysis
 **Must haves:**
-Test
+- Multiple stores must be supported
+- Stores must communicate with other stores
+- Stores must communicate with supply locations
+- The multi-store support must be decentralized
+- Super admins can access any store
+- Maintenence team access and keep track of the maintenence schedule
+- Must support at least seven supply hubs
+- Supply hubs must supply stores within their own region
+- Supply hub regions must span within 1,000 miles.
+- Supply hubs must be able to corridante supplies with 
+- Logistics managers must be able to manage supply hubs
+- Logisitics managers must be able to manage supply routing
+- Logistics managers must be able to use AI to analyze supply usage
+- Logistics managers must be able to create or update supply schedules
+- Repair staff must be able to view every assigned location
+- Repair staff must be able to import repair schedules from a CSV
+- Machines must report it's status: normal, repair-start, repair-end, warning, error, out-of-order, and schedule-service.
+- Repair staff must be able to track store addresses, statuses, type, dates, etc.
+- Repair schedules must reduce travel times for repair staff
+- Super admins must be able to access all information in any store
+- Admins, managers, and staff must be only able to access their own store's info
+- Users must be able to access their own information from any store
+- Customers must be recommended a store from their current location
+- Dashboards must be available to view roles: Logistics Manager, Repair staff
+- Test data must include seven hubs, twenty stores in region c, five stores within 200 miles
+- Individuals with new roles for each hub and region
+
+
 
 **Should haves:**
+- Stores respond quickly for super admins
+- Visualizations should be supplied for supply routes
+- Easy to use interface for logitstics managers to view supply usage patterns
+- Easy to use interface for repair staff to use to see upcoming, overdue, warning, and critical repairs.
+- CSV importing and exporting system for schedules and supplies
+- Indicators for when supplies must come from another store, supplier or hub
+
 
 **Could haves:**
+- In depth visualation system for stores and hubs
+- Notifications for repair stuff
+- Supply charts and trends analysis
+- Advanced filters
+- Export reports
+- Dashboard summaries
+
 
 **Will not haves:**
+- None "will not haves" as of yet
 
 ### Use case stories 
 **Account user stories:**
