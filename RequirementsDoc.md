@@ -31,8 +31,6 @@ These abbreviations will facilitate a clear and efficient understanding of the p
 
 ### Functional Requirements
 
-### Non-functional Requirements - This is my section!
-
 ### Non-functional Requirements
 
 **Responsive:**
