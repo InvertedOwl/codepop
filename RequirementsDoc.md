@@ -33,27 +33,65 @@ These abbreviations will facilitate a clear and efficient understanding of the p
 
 ### Non-functional Requirements - This is my section!
 
-Lorem ipsum doler sit amet excelsior
-et cetera
+### Non-functional Requirements
 
 **Responsive:**
-*(M)* 
+*(M)* Responsive: The application must be responsive, providing an optimal user experience across a variety of devices, including desktops, tablets, and mobile devices, with seamless adaptation to different screen sizes and orientations.
+
 **Error Messages:**
-*(M)*
+*(M)* The application must provide clear, informative error messages for user interactions, invalid inputs, and system errors. Error messages should be concise, easy to understand, and where applicable, include suggestions for resolution.
+
 **Cross Browser Capability:**
-*(S)* 
+*(S)* The application must be compatible with the latest versions of major browsers, including Chrome, Firefox, Safari, and Edge, ensuring consistent functionality and user experience across all platforms.
+
 **Security:**
-*(M)*
+*(M)* All sensitive data, including user credentials and payment information, and location data, must be encrypted using industry-standard encryption protocols, such as TLS (Transport Layer Security). Additionally, the application should adhere to best practices for secure coding and data handling to ensure the protection of all user information.
+
 **Scalability:**
-*(S)* 
+*(S)* The application must be designed to scale efficiently, handling an increasing number of user transactions and data volume without performance degradation, ensuring a consistent user experience.
+
 **Availability:**
-*(C)* 
+*(C)* Orders can only be placed when the store is open, but scheduled ordering is supported. The application must maintain an uptime of at least 99.9%, ensuring reliable access for users. While the store is closed, users can schedule orders to be processed once the store reopens.
+
 **Maintainability:**
-*(M)* 
+*(M)* The codebase must be modular, well-documented, and adhere to established coding standards to facilitate ease of maintenance, updates, and troubleshooting. This includes clear comments, structured code, and comprehensive documentation. Additionally, all dependencies, libraries, and frameworks used in the application should be kept up-to-date to ensure security, compatibility, and optimal performance.
+
 **Accessible:**
-*(S)* 
+*(S)* The application must comply with Web Content Accessibility Guidelines (WCAG) 2.1 to ensure that users with disabilities can navigate and use the application effectively. This includes avoiding problematic color combinations, such as red and green, and providing alternative text labels for color-based indicators.
+
 **Reporting:**
-*(S)*
+*(S)* The system should include features for inventory management. It must automatically notify the manager when items are out of stock and generate detailed reports that can be sent to the developer for further analysis. Additionally, the system should provide the manager with financial reports, offering insights into revenue. This will ensure timely restocking, help in identifying inventory trends or potential issues, and provide a clear understanding of the store's financial performance
+
+**Peer-to-Peer Synchronization Speed**
+*(M)* Store locations must communicate directly with peer stores within their region to sync inventory and supply status without routing through a central server. Regional status updates must synchronize across local stores within 5 seconds under normal network conditions.
+
+**Fault Tolerance &amp; Offline Autonomy**
+*(M)* Each store location must maintain full ordering and operational capability during network outages. Upon network restoration, store nodes must automatically reconcile supply state and order history with neighboring store nodes and regional supply hubs.
+
+**Automated Fail-Safe Enforcement**
+*(M)* The system must automatically enforce machine safety constraints, immediately shutting down any automated drink machine operating under a `"warning"` status if the maximum permitted operational time threshold expires without completed service.
+
+**Route Optimization Latency**
+*(S)* The travel optimization module for `repair_staff` must calculate and render the most time-efficient routing schedule across assigned store locations within 3 seconds for up to 50 scheduled repair stops.
+
+**CSV Import Ingestion &amp; Validation**
+*(M)* Ingestion modules for `repair_staff` machine maintenance records and `logistics_manager` supply usage trends must parse, validate, and store CSV files containing up to 10,000 records within 2 seconds.
+
+**CSV Error Reporting**
+*(M)* Any invalid entry in uploaded CSV files (such as invalid machine status codes, incorrect address formats, or malformed dates) must be caught during parsing with precise line-by-line error messages without corrupting existing database state.
+
+**Geographic Radius Calculation Accuracy**
+*(S)* Supply hub logistics calculations must accurately verify and enforce the 1,000-mile max delivery distance constraint between supply hubs and stores across all 7 designated regions.
+
+**Strict Role-Based Store Boundaries**
+*(M)* System authorization must strictly enforce data isolation at the store level. Local `admin`, `manager`, and `staff` roles must be restricted to accessing data for their assigned store only. Nationwide visibility must be restricted to `super_admin` accounts.
+
+**Multi-Store User Access Continuity**
+*(M)* User account profiles and preferences must remain globally accessible across all store locations nationwide, allowing users to receive store suggestions based on current proximity or preferred pickup location.
+
+**Nationwide Store Node Scalability**
+*(S)* The decentralized system architecture must scale horizontally to support hundreds of active store locations across all 7 regions without experiencing performance degradation or requiring centralized database locks.
+
 
 ### Business Requirements
 
