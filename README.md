@@ -4,7 +4,23 @@ Follow these instructions to set up the CodePop project on your machine.
 
 ## Backend Setup
 
-1. **Install Dependencies**
+1. **Download and Install PostgreSQL**
+
+   - **Install PostgreSQL before the Python packages.** `requirements.txt`
+     pins `psycopg2`, which is built from source against PostgreSQL's client
+     library and needs `pg_config` on your PATH. Running `pip install` first
+     fails with a build error that does not mention PostgreSQL.
+   - Download PostgreSQL from the following link:
+     [PostgreSQL Downloads](https://www.enterprisedb.com/downloads/postgres-postgresql-downloads)
+
+   - Refer to the installation guide for PostgreSQL:
+     [PostgreSQL Installation Guide](https://www.enterprisedb.com/docs/supported-open-source/postgresql/installing/windows/)
+
+   - **Important:** When installing PostgreSQL, use the following credentials (this will make it easier to pull from the repository):
+     - **Username:** `postgres`
+     - **Password:** `password`
+
+2. **Install Dependencies**
    - Navigate to the base directory of your project and run the following command to create the virtual enviroment for the backend
       ```bash
       python -m venv codepop_virtual_enviroment  
@@ -90,17 +106,6 @@ Follow these instructions to set up the CodePop project on your machine.
       - also please update what the expected output for the python -m pip list when you add new packages
 
       - git ignores the virtual enviroment directory but not the requirements.txt file. This is because the requirements.txt will be used by all developers to ensure proper dependancies are installed. So be sure to push your requirements.txt file when you make changes
-2. **Download and Install PostgreSQL**
-   - Download PostgreSQL from the following link:
-     [PostgreSQL Downloads](https://www.enterprisedb.com/downloads/postgres-postgresql-downloads)
-
-   - Refer to the installation guide for PostgreSQL:
-     [PostgreSQL Installation Guide](https://www.enterprisedb.com/docs/supported-open-source/postgresql/installing/windows/)
-
-   - **Important:** When installing PostgreSQL, use the following credentials (this will make it easier to pull from the repository):
-     - **Username:** `postgres`
-     - **Password:** `password`
-
 3. **Sign in to PostgreSQL**
    - After installation, sign in to PostgreSQL as your user by running:
      ```bash
