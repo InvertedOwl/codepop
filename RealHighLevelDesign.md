@@ -1,5 +1,3 @@
-This document was created with assistance from ChatGPT.
-
 # **Code Pop High-Level Design Document**
 
 **Introduction**
