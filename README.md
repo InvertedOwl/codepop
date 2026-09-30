@@ -170,7 +170,43 @@ Once everything has been installed you should be able to run the code using the 
     npm run android
     ```
 ## Troubleshooting
-If you encounter any issues while setting up or running the application, feel free to reach out to Wesley for help!
+
+**Give a setup problem twenty minutes, then ask your team.**
+
+Post the exact error text in your team's Discord. Five other people have this
+application running, and one of them has almost certainly seen your error — the
+expensive part of a setup failure is not fixing it, it is working out which
+failure it is, and that part is free to somebody who has met it before.
+
+If the team is stuck too, bring it to Prof. Bastian in class or in office
+hours.
+
+[**When CodePop Won't Run**](https://gitlab.cs.usu.edu/duckiecorp/fa26-cs3450-lecture-notes/-/blob/master/Running_CodePop.md)
+in the lecture notes lists the common failures by symptom: the wrong `python3`,
+`psycopg2` needing PostgreSQL installed first, missing migrations, Metro
+serving a stale module graph, and the iOS app that quits instantly with nothing
+in the terminal.
+
+### Pointing the app at a backend
+
+`codepop/ip_address.js` works the backend address out at runtime, so the file
+is the same on every machine and needs no editing. The backend must be
+listening on all interfaces for this to work:
+
+```bash
+python3 manage.py runserver 0.0.0.0:8000
+```
+
+To point the app at a **different** machine — a teammate's, so that you do not
+need PostgreSQL or the backend on your own computer at all — put the address in
+a `.env.local` file in the `codepop` directory:
+
+```
+EXPO_PUBLIC_API_URL=http://192.168.1.42:8000
+```
+
+`.env.local` is git-ignored, so it is yours alone and will not conflict with
+anybody else's address.
 
 ### Pulling Down Changes To The Backend
 The backend database can get into a not so happy state when you pull new changes down from the repo where it doesn't see migrations to be made and as of such won't create needed tables in the database.
