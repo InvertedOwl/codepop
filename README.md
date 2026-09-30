@@ -4,7 +4,23 @@ Follow these instructions to set up the CodePop project on your machine.
 
 ## Backend Setup
 
-1. **Install Dependencies**
+1. **Download and Install PostgreSQL**
+
+   - **Install PostgreSQL before the Python packages.** `requirements.txt`
+     pins `psycopg2`, which is built from source against PostgreSQL's client
+     library and needs `pg_config` on your PATH. Running `pip install` first
+     fails with a build error that does not mention PostgreSQL.
+   - Download PostgreSQL from the following link:
+     [PostgreSQL Downloads](https://www.enterprisedb.com/downloads/postgres-postgresql-downloads)
+
+   - Refer to the installation guide for PostgreSQL:
+     [PostgreSQL Installation Guide](https://www.enterprisedb.com/docs/supported-open-source/postgresql/installing/windows/)
+
+   - **Important:** When installing PostgreSQL, use the following credentials (this will make it easier to pull from the repository):
+     - **Username:** `postgres`
+     - **Password:** `password`
+
+2. **Install Dependencies**
    - Navigate to the base directory of your project and run the following command to create the virtual enviroment for the backend
       ```bash
       python -m venv codepop_virtual_enviroment  
@@ -90,17 +106,6 @@ Follow these instructions to set up the CodePop project on your machine.
       - also please update what the expected output for the python -m pip list when you add new packages
 
       - git ignores the virtual enviroment directory but not the requirements.txt file. This is because the requirements.txt will be used by all developers to ensure proper dependancies are installed. So be sure to push your requirements.txt file when you make changes
-2. **Download and Install PostgreSQL**
-   - Download PostgreSQL from the following link:
-     [PostgreSQL Downloads](https://www.enterprisedb.com/downloads/postgres-postgresql-downloads)
-
-   - Refer to the installation guide for PostgreSQL:
-     [PostgreSQL Installation Guide](https://www.enterprisedb.com/docs/supported-open-source/postgresql/installing/windows/)
-
-   - **Important:** When installing PostgreSQL, use the following credentials (this will make it easier to pull from the repository):
-     - **Username:** `postgres`
-     - **Password:** `password`
-
 3. **Sign in to PostgreSQL**
    - After installation, sign in to PostgreSQL as your user by running:
      ```bash
@@ -165,7 +170,43 @@ Once everything has been installed you should be able to run the code using the 
     npm run android
     ```
 ## Troubleshooting
-If you encounter any issues while setting up or running the application, feel free to reach out to Wesley for help!
+
+**Give a setup problem twenty minutes, then ask your team.**
+
+Post the exact error text in your team's Discord. Five other people have this
+application running, and one of them has almost certainly seen your error — the
+expensive part of a setup failure is not fixing it, it is working out which
+failure it is, and that part is free to somebody who has met it before.
+
+If the team is stuck too, bring it to Prof. Bastian in class or in office
+hours.
+
+[**When CodePop Won't Run**](https://gitlab.cs.usu.edu/duckiecorp/fa26-cs3450-lecture-notes/-/blob/master/Running_CodePop.md)
+in the lecture notes lists the common failures by symptom: the wrong `python3`,
+`psycopg2` needing PostgreSQL installed first, missing migrations, Metro
+serving a stale module graph, and the iOS app that quits instantly with nothing
+in the terminal.
+
+### Pointing the app at a backend
+
+`codepop/ip_address.js` works the backend address out at runtime, so the file
+is the same on every machine and needs no editing. The backend must be
+listening on all interfaces for this to work:
+
+```bash
+python3 manage.py runserver 0.0.0.0:8000
+```
+
+To point the app at a **different** machine — a teammate's, so that you do not
+need PostgreSQL or the backend on your own computer at all — put the address in
+a `.env.local` file in the `codepop` directory:
+
+```
+EXPO_PUBLIC_API_URL=http://192.168.1.42:8000
+```
+
+`.env.local` is git-ignored, so it is yours alone and will not conflict with
+anybody else's address.
 
 ### Pulling Down Changes To The Backend
 The backend database can get into a not so happy state when you pull new changes down from the repo where it doesn't see migrations to be made and as of such won't create needed tables in the database.
