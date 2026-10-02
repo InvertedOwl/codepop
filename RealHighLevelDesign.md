@@ -189,17 +189,30 @@
 ## **7\. User Interface (UI) Design Overview**
 
 * **UI/UX Principles**: High-level UI/UX principles (e.g., responsiveness, accessibility).  
- 
+- Each page shall have an equal style and design language to improve readability
+- The intention is to have the new pages be highly resposive
+- For the redesign, the goal is to not devaite too far from the original design considering user frustrating.
+  - Ideally we don't move things for no reason
     
-* **Mockups**: High-level mockups or wireframes of key screens.  
+* **Design Language**: Baseline information for the design of the app  
   * Color way  
-    
+    - Background/Accent Text: #FFFFFF
+    - Background Accent: #F7F7F7
+    - Text/Icons: #000000
+    - Accent: #F7A1FF
   * Style Guide  
-    
+    - Buttons have significant padding and all buttons use accent color for text and accent color for button
+    - Navigation buttons only show accent color on selected navigation
+    - All elements that float and move shall have box shadow below it
+    -
 
 * **Navigation Flow**: Overview of how users will navigate the app.   
   * Pages:  
-    
+  
+
+* **Mockups**: Wireframes of each page
+
+
 
 ## **8\. Input and Output (I/O)**
 
