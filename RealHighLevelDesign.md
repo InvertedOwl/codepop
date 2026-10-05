@@ -740,7 +740,9 @@ Purpose:
   Outputs:
   - Payment confirmation
 
-  * **Geolocation:** Mapbox  
+  * **Geolocation:** Mapbox 
+
+
   - API for map and navigation, needed for geolocation features
   - Aware of traffic, useful for geolocation-based freshly-made drinks.
   - Free tier should enable the functionality we need for geolocation-based drink readiness.
@@ -754,6 +756,8 @@ Purpose:
   - Time to reach a CodePop store
     
   * **AI Chatbot:** DialoGPT from huggingface.co  
+
+
   - Pre-trained, conversational response model (Needed for helper chatbot / feedback intake)
   - Huggingface offers a library to make implementation of the model easier.
   - Should be sufficient for AI creation of randomized drinks (requirements specify that an AI MUST create the 'random' drinks.)
@@ -769,36 +773,54 @@ Purpose:
   - A suggested dirty soda
 
 
-Notifications:
+**Notifications**:
 
-  Push:  Firebase
+  **Push:**  Firebase
+
+
     - Features cloud based notifications (needed for push notifications)
+
     - Features in-app targeted notifications (useful for app tutorial)
+
     - Provides authorization for close-to-backend users like managers and admins (useful for permission management)
+
     - Chosen for clear utility in terms of app-based notification support
 
    Inputs:
+
    - Customer phone number 
+
    - Group to recieve notification (can be a 1-1 identifier, or all who have opted into "notify me about promotions," etc.)
+
    - Message contents
 
    Outputs:
+
    - Notification to mobile users of CodePop app
 
   
       
-  Email: Django  
-    - Django features both an email module and some quick wrappers for basic functions like sending an email. Needed for customers who order without a phone number.
-    - Uses SMTP or ESMTP email protocols, enabling emails for all sorts of devices. 
-    - Chosen for ease of setup and use. Should be sufficient for notifiication purposes. 
-    - Sends normal emails, could be used for features like automatic alerts for managers or repair staff.
+  **Email**: Django  
 
-     Inputs:
-    - Target (customer) email address
-    - Body of message
-    - Subject of message
+   - Django features both an email module and some quick wrappers for basic functions like sending an email. Needed for customers who order without a phone number.
 
-     Outputs: SMTP email to target
+   - Uses SMTP or ESMTP email protocols, enabling emails for all sorts of devices. 
+
+   - Chosen for ease of setup and use. Should be sufficient for notifiication purposes. 
+
+   - Sends normal emails, could be used for features like automatic alerts for managers or repair staff.
+
+  Inputs:
+
+   - Target (customer) email address
+
+   - Body of message
+
+   - Subject of message
+
+  Outputs: 
+     
+   - SMTP email to target
       
 
 ## **7\. User Interface (UI) Design Overview**
