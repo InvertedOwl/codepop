@@ -1,5 +1,3 @@
-This document was created with assistance from ChatGPT.
-
 # **Code Pop High-Level Design Document**
 
 **Introduction**
@@ -97,432 +95,719 @@ This document was created with assistance from ChatGPT.
     * **On-Site Touchscreen Kiosks & Automated Fountain Hardware**: Each physical store location houses localized store-node hardware and automated beverage preparation kiosks. These machines feature integrated touchscreens for customer order check-in/pickup code entry, automated ingredient dispensing, and automated safety timers that execute immediate machine shutdowns if a "warning" status is not serviced within permitted thresholds.  
   * **Regional Supply Hub Infrastructure**:  
     * **Hub Terminals**: Dedicated regional supply hub hardware terminals deployed across the 7 designated US supply regions (Regions A–G: Chicago, New Jersey, Logan, Dallas, Atlanta, Phoenix, Boise) to facilitate inter-hub and hub-to-store logistics coordination within 1,000-mile operating radiuses.
+   
 
 ## **3\. Architecture Design**
 
-* **Architecture Overview**:   
-  * This will be a client-server architecture where the app run on the phone will be a client that will communicate and get information from our server and then display that information for the user.  
-* **Component Diagram**: Diagram showing major system components and their relationships.  
-* **Technology Stack**:  
-  Technologies and frameworks used (e.g., languages, databases, servers).  
-  * **React Native (Frontend):**   
-    * React native is a very popular front end development framework that is widely supported by most API’s and backend frameworks.  
-    * React is based on javascript which offers the best integration and flexibility for a lightweight client-server integration.  
-    * React’s hot reload feature offers much more flexibility to front end developers to see changes in real time, which leads to faster, more flexible front end development.   
-  * **Django(Backend):**  
-    * Django comes preloaded with user authentication and security built in which should help us save time in not having to develop those parts of the software.  
-    * Django also is widely supported by most tools because of its popularity.  
-  * **PostgreSQL(Database):**  
-    * PostgreSQL is well suited for databases that have complex relationships.  
-    * It is one of the most popular databases to be used with Django meaning there is a lot of community support and help for PostgreSQL.  
-    * PostgreSQL is very scalable meaning it will function well with both large and small amounts of data  
-  * **Artificial Intelligence (AI)**:  
-    * **Scikit-Learn** will be the AI library we use for both of the AI Models listed below (Content-Based Model & Item-Based Collaborative Filtering Model). We have chosen this library for the following reasons:  
-      * Is free  
-      * Is protected under the BSD license, which allows for free usage in personal and commercial projects  
-      * Easy to implement  
-      * Works well for small datasets  
-      * Is widely used in academia and industry, providing strong documentation for any of our future needs  
-      * Uses Python  
-    * **Content-Based AI Filtering Model by Scikit-Learn** will be used for the personalized drink suggestion for account users. We have decided this model for the following reasons:  
-      * **Does not require large amounts of user data**:  
-        As a startup, we will not have significant user data to rely on initially. This model allows for an enhanced customer experience from the start without the need for extensive data.  
-      * **Allows for cold-starts for new users**:  
-        Since the recommendations are item-based, the AI does not depend on other users for suggestions. This provides personalized recommendations to new users even before we gather large-scale user interaction.  
-      * **Is highly personal and customizable**:  
-        This model operates solely on user A’s data, not on data from users B or C. As a result, the recommendations for each user will be entirely different, offering a deeply personalized and unique experience.  
-- The downside of this model is that it does not capture popularity trends.  
-  * **Item-Based Collaborative Filtering Model (Optional) by Scikit-Learn** for the random drink suggestion.   
-    * **Leverages User Behavior:** Identifies relationship between items and clicks, ratings, purchases, etc.  
-      * **Diverse Recommendations:** Unlike the content-based model, this model suggests items that the users might not have considered on their own  
-      * **Captures popularity trends**  
-- The downsides of this model is that new items can’t be recommended to users until there has been enough interaction. For this reason, we decided to use the content-based filtering model for more personal suggestions (especially because our drink preference data will be very scattered at the beginning)  
-  * **Gemini (AI Images)**  
-    * AI images will be used for smaller items like Loading Screens, Icons, Logos, etc.  
-      * Although AI is the future, we want to give our front-end team the opportunity to learn how to create a variety of custom images, animations, and backgrounds. AI Images will be a smaller part of the front-end team’s bigger creation.  
-    *   
-    * ![AISoda](misc/AISodaResized.jpg)
-    ![SodaRobot](misc/SodaRobotResized.jpg)
-    ![bob](misc/bobResized.jpg)
-    ![robotDrinkingSoda](misc/robotDrinkingSodaResized.jpg)
+**3.1 Architecture Overview**
+
+CodePop will use a distributed client-server architecture with modular store components and regional peer-to-peer communication.
+
+The customer-facing application will communicate with backend services responsible for accounts, orders, AI functionality, payments, and other shared services. Individual CodePop stores will maintain their own local store systems for operations such as inventory, order fulfillment, machine management, and pickup management.
+
+Unlike a traditional centralized client-server system, CodePop will not rely on a single central server for communication between stores. Stores within the same region will be able to communicate directly with one another and with their regional supply hub. This allows individual stores to continue operating during temporary network outages and synchronize their state when connectivity is restored.
+
+At a high level, the architecture can be divided into four areas:
+- Client: Customer and administrative web interfaces
+- Backend Services: Shared application functionality such as accounts, orders, AI, and payments
+- Store Systems: Local systems responsible for individual store operations
+- Regional Systems: Store-to-store communication and supply-hub coordination
+
+This architecture was selected because it accommodates the project's requirement for a nationwide multi-store system while also supporting decentralized operation and local store autonomy.   
+  
+### **3.2 Component Diagram**
+
+Diagram showing major system components and their relationships.
+
+![Component Diagram](misc/RealHighLevelDesign_ArchitectureDesign_ComponentDiagram.png)
+
+### Component Responsibilities
+**CodePop Web Application**
+Provides the user interface for customers and authorized CodePop personnel. The interface will be responsive so that it can be accessed from mobile devices, tablets, and desktop browsers.
+
+**Backend Services**
+Provides shared application functionality and serves as the primary interface between clients and the application's business logic.
+
+**Account & Authentication**
+Handles user accounts, authentication, preferences, and authorization.
+
+**Order Management**
+Handles creation and management of customer orders and communicates with the appropriate store system for fulfillment.
+
+**AI Services**
+Provides the project's AI functionality, including personalized drink recommendations, drink generation, and other AI-assisted functionality identified in the requirements.
+
+**Payment Processing**
+Handles communication with the payment-processing system and provides payment status to the order system.
+
+**Dashboard Services**
+Provides the data and functionality required by the various administrative dashboards.
+
+**Store System**
+Represents the software running at an individual CodePop location. Each store maintains its own local operational functionality.
+
+**Inventory**
+Maintains the store's ingredient and supply information.
+
+**Machine Management**
+Tracks automated drink-making machines and their operational/maintenance states.
+
+**Pickup / Cooler Management**
+Manages completed orders waiting for customer pickup.
+
+**Local Order Processing**
+Handles fulfillment of orders at the individual store.
+
+**Regional Communication**
+Provides communication between stores within the same region and between stores and their regional supply hub.
+
+**Regional Supply Hub**
+Coordinates supply information and logistics for the stores assigned to that region.
+
+### **3.3 Technology Stack**:  
+The following technologies are proposed for the initial implementation of CodePop.
+
+#### **Frontend - React**
+
+  React will be used to develop the CodePop web application.
+
+  React was selected because:
+  - It supports component-based user interface development.
+  - It is well suited for responsive web applications.
+  - It has broad community and library support.
+  - Components can be reused across customer and administrative interfaces.
+  - It integrates well with backend APIs.
+  
+  The application will be designed to support the required desktop and mobile browser environments.
+
+#### **Backend - Django(Backend)**
+
+  Django will be used for the primary backend application.
+
+  Django was selected because:
+  - It provides a mature web application framework.
+  - It includes built-in authentication functionality.
+  - It provides tools for handling database-backed applications.
+  - It is written in Python, which allows integration with the project's AI and machine-learning functionality.
+  - The development team already has experience with Python.
+  
+  Django will provide the primary API and application services used by the frontend.
+    
+#### **Database - PostgreSQL(Database):**  
+
+  PostgreSQL will be used for persistent application data.
+
+  PostgreSQL was selected because CodePop has many interconnected data types, including:
+  - Customers
+  - Orders
+  - Drinks
+  - Stores
+  - Employees
+  - Inventory
+  - Machines
+  - Maintenance records
+  - Supply hubs
+  - Regional relationships
+
+  A relational database is appropriate because these entities have well-defined relationships with one another.
+
+  PostgreSQL also integrates well with Django and provides a mature and scalable database platform.
+  
+#### **Artificial Intelligence (AI)**:  
+
+  Scikit-Learn will be used where appropriate for the project's machine-learning functionality.
+
+  Python provides a natural integration point between Django and the AI components because Django itself is Python-based.
+
+  Potential AI functionality includes:
+  - Personalized drink recommendations
+  - Drink generation/recommendation
+  - Inventory analysis
+  - Supply analysis
+
+  The exact machine-learning models used for each feature will be determined as the corresponding functionality is developed.
+
+  The architecture intentionally treats AI as a separate component rather than embedding machine-learning logic directly into the ordering or inventory components. This allows AI functionality to be modified or replaced without requiring major changes to the rest of the application.
 
 ## **4\. Modules and Components (Internal Interfaces)** 
 
 * **User Management Module:** Manages customer profiles, authentication, and user interactions.  
   * Responsibilities  
-    * User registration and login  
-      * Email confirmation (Django)  
-    * Profile management  
-    * Preferences and order history  
+    * User registration and login
+      * Includes email confirmation
+      * Authenticates users and manages sessions so that users are not required to reenter their username/email and password every time they open the app
+      * Manages which interfaces the user will have access to (i.e. manager dashboard, if applicable)
+    * Profile management
+      * Handles the deletion and editing of customer profiles by users
+      * Allows admins of individual stores to manage accounts for their store, including viewing user data, deleting problematic accounts, and adding a manager account
+      * Allows super admins to perform the same actions as admins for any store
+    * Preferences and order history
+      * Handles the storage and retrieval of user data and past drink order history
+      * Handles storing favorite/saved drinks and retrieving them
+      * Handles storing the user's ratings for past drinks
   * Components  
-    * User service: Handles user data storage and retrieval  
-    * Authentication service: Manages login, sessions, and secure password management  
-    * Recommendation service: Manages preferences and order history  
+    * User service: Handles user data storage and retrieval
+    * Authentication service: Manages login, authorization, sessions, and secure password management
+    * Recommendation service: Manages ratings, favorites, and order history
+   
 * **Soda Catalog Module:** Manages the inventory of soda products and custom drink options.  
-  * Responsibilities  
-    * Product listing and categorization  
-    * Custom drink creation  
-    * Inventory management  
+  * Responsibilities
+    * Product listing and categorization
+      * Retrieves the listing of existing pre-made dirty soda options and details of each, including an icon, product name, and add-ins
+      * Retrieves individual products including sodas, syrups, and add-ins, which are stored in CSV files organized by category
+    * Custom drink creation
+      * Manages storing the options the user selects for their drink on the ordering screen, including drink size, ice level, soda, syrups, and add-ins
+    * Inventory Management
+      * Handles storing and retrieving the quantities of each product in a store's inventory, as well as the date and time that the information of each product was updated
+      * Sends a notification to the manager/admin dashboard if the quantity/stock of a product drops below its respective threshold level
+      * Handles updating the quantity of each product when used in an order or when the manager/admin marks it as restocked
+        * If an order is canceled before starts being made, the module will not decrease the stock of the ordered products
   * Components  
-    * Product service: Manages operations for soda products  
-    * Customization service: Allows users to create custom sodas  
-    * Inventory service: Tracks stock levels and alerts for low inventory  
+    * Product service: Manages operations for soda products such as pre-made dirty soda options and individual sodas, syrups, and add-ins
+    * Customization service: Allows users to create custom sodas
+    * Inventory service: Tracks stock levels and alerts for low inventory
 * **Order Management Module:** Handles the order lifecycle from creation to delivery.  
   * Responsibilities  
-    * Order placement and tracking  
-    * Payment processing  
-    * Order completion scheduling  
-  * Components  
-    * Order service: Manages order creation, updates, and status  
-    * Payment service: Handles payment transactions  
-    * Order completion service: Manages scheduling of orders and geolocation tracking  
+    * Order placement and tracking
+      * Handles the creation of orders using the user's custom selections or pre-made dirty soda configurations
+      * Manages updating the status of orders (i.e. waiting, in progress, ready)
+    * Payment processing
+      * Handles storing and retrieving payment for orders
+      * Handles refund processing
+      * Uses Stripe to manage and verify payments
+    * Order completion scheduling
+      * Handles scheduling of orders at times in the future while the store is open should the user prefer to pick up the drink at a much later time than when the drink is ordered, even if nearby
+      * If the user grants location permissions, this module will use geolocation to determine when to start making the soda (generally if the user is within 500 yards of the store at the scheduled time)
+      * If the user does not grant location permissions, they may press a button that allows them to start the order immediately.
+        * Also provides a list of CodePop stores in order of location (or, if the user does not grant location permissions, provides a list of all stores), along with pickup time, and handles sending each order to the selected store
+  * Components
+    * Order service: Manages order placement and status tracking
+    * Payment service: handles payment transactions, including refunds
+    * Order completion service: Manages scheduling of orders and geolocation tracking
 * **AI Recommendation Module:** Provides personalized and randomized soda recommendations using AI.  
-  * Responsibilities  
-    * Analyze user preferences and behavior  
-    * Generate product suggestions based on preferences  
-    * Improve recommendations over time  
-    * Generate random product suggestions  
+  * Responsibilities
+    * Analyze user preferences and behavior
+      * Used to gain insights on popular products and user behavior to determine which products should have extra stock
+    * Generate product suggestions based on preferences
+      * Using the user's past order history, drink ratings, and favorites, provide recommendations based on products they've used in their drinks
+    * Improve recommendations over time as more data is gathered
+    * Generate random product suggestions
+      * Handles generating new drink configurations based on sodas and add-ins they use the most, as well as some they may have never used so the user can find new favorites
   * Components  
-    * Data Analysis Service: Analyzes user data and preferences for insights  
+    * Data Analysis Service: Analyzes user data and preferences for insights to help stores operate more efficiently
     * AI Model: Generates recommendations based on past behavior and trends
+* **AI Chatbot Module:**
+  * Responsibilities
+    * Initiate refund process
+      * Asks the user if they want a refund or a drink remade if the user's message includes the word "refund" or "return"
+      * Walks user through what is required for a refund to be issued
+      * Does not process refunds itself, as this must be approved by a human
+    * Initiates remake of a drink
+    * Respond to the user's inquiries
+      * Responds in under two seconds
+  * Components:
+    * Chatbot Service: Uses a local language model to respond to the user's prompts in a conversational manner
+    * Refund Service: Notifies a human in customer service that a user has requested a refund and waits for them to approve it
+* **Machine Maintenance Module:**
+  * Responsibilities
+    * Repair schedules
+      * Handles the storage and retrieval of established machine repair schedules
+      * Allows repair schedules to be imported from CSV files
+    * Machine status
+      * Handles the storage and retrieval of current machine statuses and the last repair/service date
+    * Scheduled repairs/service notifications
+      * Notifies the repair staff on the repair staff dashboard of upcoming and overdue scheduled repairs/service
+  * Components
+    * Schedule Service: Handles repair schedules
+    * Status Service: Handles machine statuses
+    * Notification service: Handles alerts and notifications on the repair staff dashboard
+
 
 ## **5\. Data Design**
 
 ### **Data Model:**
 
-* **Key Entities**  
-  * **User:** Represents a person who uses the application, whether as a general user or an account user. The User entity stores all the necessary information about the user, such as login credentials and profile details.  
-    * **UserID:** (Primary Key) A unique identifier for each user.  
-    * **Username:** The user's chosen name for logging in and identification within the app.  
-    * **Password:** The user's password, stored securely  
-      * Encryption: **Yes**   
-    * **Email:** The user’s email address  
-      * Encryption: **Yes**  
-    * **UserRole:** Defines the role of the user (e.g., admin, manager, account user)  
-    * **OrderHistory:** A reference to all orders made by the user.  
-  * **Preference**: Stores individual drink preferences for each user. This table adheres to First Normal Form (1NF), meaning that each preference is stored as an atomic value rather than as a comma-separated list.  
-    * **PreferenceID**: (Primary Key) A unique identifier for each preference entry.  
-    * **UserID**: (Foreign Key) Links the preference to the user who selected it.  
-    * **Preference**: A string representing the individual drink preference (e.g., "Strawberry", "Vanilla").  
-    * Example:  
-      ![preferences](misc/preferences.png) 
-  * **Order:** Represents a purchase made by a user, containing details about the drinks ordered, their status, and payment information.  
-    * **OrderID:** (Primary Key) A unique identifier for each order.  
-    * **UserID:** (Foreign Key) Links the order to the user who placed it.  
-    * **DrinkDetails:** Information about the drinks included in the order.  
-    * **OrderStatus:** The current status of the order (e.g., pending, completed, canceled).  
-    * **PaymentStatus:** Indicates whether payment has been completed, pending, or refunded.  
-    * **PickupTime:** The scheduled or expected time for the order to be picked up.  
-    * **CreationTime:** The time when the order was placed.  
-  * **Drink:** Represents the various drink combinations that can be ordered by users. It includes information about the ingredients used and the drink's price.  
-    * **DrinkID:** (Primary Key) A unique identifier for each drink.  
-    * **SyrupsUsed:** A list of syrups included in the drink.  
-    * **SodaUsed:** The type of soda used in the drink.  
-    * **AddIns:** Any additional ingredients added to the drink (e.g., ice, fruit).  
-    * **Rating:** Optional, allows users to rate the drink.  
-    * **Price:** The cost of the drink.  
-  * **Inventory:** Represents the items available in the store's inventory, including syrups, sodas, and add-ins. Tracks the quantity and threshold levels for restocking.  
-    * **InventoryID:** (Primary Key) A unique identifier for each inventory item.  
-    * **ItemName:** The name of the inventory item (e.g., a specific syrup or soda brand).  
-    * **Quantity:** The current amount of the item in stock.  
-    * **Threshold Level:** The minimum quantity before a restock notification is triggered.  
-    * **LastUpdated:** The date and time when the inventory was last updated.  
-  * **Payment:** Represents payment transactions associated with orders. It stores information about the payment process and its status.  
-    * **PaymentID:** (Primary Key) A unique identifier for each payment transaction.  
-    * **OrderID:** (Foreign Key) Links the payment to the specific order.  
-    * **UserID:** (Foreign Key) Links the payment to the user who made it.  
-    * **Amount:** The total amount paid.  
-    * **PaymentMethod:** The method of payment used (e.g., credit card, PayPal)  
-    * **PaymentStatus:** Indicates whether the payment was successful, pending, or failed.  
-    * **RefundStatus:** Indicates if a refund has been issued  
-      * Encryption: **Yes** (Sensitive information such as payment details should be encrypted).  
-  * **Notifications:** Represents notifications sent to users, informing them of order status updates, inventory issues, or other important messages.  
-    * **NotificationID:** (Primary Key) A unique identifier for each notification.  
-    * **UserID:** (Foreign Key) Links the notification to the specific user.  
-    * **Message:** The content of the notification.  
-    * **Timestamp:** The time when the notification was sent.  
-    * **Type:** The type of notification (e.g., order update, promotional message).  
-  * **QRCode:**  
-    * **QRCodeID:** (Primary Key) A unique identifier for each QR code entry.  
-    * **OrderID:** (Foreign Key) Links the QR code to a specific order that contains soda.  
-    * **QRCodeData:** The data or link that the QR code contains (e.g., a link to open the fridge).  
-    * **ExpirationTime:** The time when the QR code expires and is no longer usable.  
-  * **Revenue:**  
-    * **RevenueID:** (Primary Key) A unique identifier for each revenue entry.  
-    * **TotalAmount:** The total revenue generated from completed orders.  
-    * **Date:** The date when the revenue was recorded (e.g., daily, weekly, or monthly).  
-    * **ManagerID:** (Foreign Key) Links to the manager who has access to the revenue data.  
+* **General Conventions**
+  * All primary keys are UUIDs rather than auto-incrementing integers, so store nodes never generate conflicting IDs while syncing or operating offline (see Data Access Layer).
+  * Every synced entity also stores **updatedAt**, **originStoreId**, and **version** (a hybrid logical clock timestamp) for synchronization and conflict resolution. These fields are not repeated in each entity below.
+  * These tables adhere to First Normal Form (1NF), meaning that each thing is stored as an atomic value rather than as a comma-separated list.
+  * In this list of key entities, sections may be labeled as *(S)* or *(C)*, which follow the same conventions as the MoSCoW Analysis in the Requirements Document. They indicate functionality that may be added to the program in the future. The unlabeled tables or fields indicate that they should be implemented now.
+  * **Key Entities**
+  * **Accounts and Locations**
+    * **User:** Represents a person who uses the application with an account, whether a customer or a staff member. General users without an account do not have a User entry. The User entity stores all the necessary information about the user, such as login credentials and profile details.
+      * **id:** (Primary Key) A unique identifier for each user.
+      * **username:** The user's chosen name for logging in and identification within the app.
+      * **email:** The user's email address
+        * Encryption: **Yes**, since this is personally-identifiable data
+      * **emailHash:** A keyed hash (HMAC-SHA256) of the email address with a unique index, used to look up a user by email at login since the email itself is encrypted.
+      * **password:** The user's password, stored securely
+        * Hashed: **Yes** (PBKDF2/Argon2), since a database breach would result in every user having their accounts vulnerable
+      * **role:** Defines the role of the user (general account user, staff, manager, logistics_manager, repair_staff, admin, super_admin)
+      * **preferredStoreId:** *(C)* (Foreign Key, nullable) The user's preferred store, used as the default location for their orders.
+      * **regionId:** (Foreign Key, nullable) The region a logistics manager is responsible for. Null for other roles.
+      * **homeStoreId:** (Foreign Key) The store node that approves actions that must never happen twice for this account, such as spending loyalty points.
+      * **tutorialCompleted:** *(S)* Whether the user has completed the current version of the tutorial.
+      * **tutorialOptOut:** *(C)* Whether the user has disabled future interface tutorials.
+      * **isFrozen:** Whether the user account is frozen by an admin
+      * **dateJoined:** A timestamp of the day the user made their account
+      * **lastLogin:** A timestamp of when this user last logged into their account
+    * **StaffAssignment:** A join table linking staff members (staff, managers, admins, and repair staff) to the stores they are responsible for. This is used to enforce store-level data isolation. The pair (userId, storeId) is unique.
+      * **id:** (Primary Key) A unique identifier for each assignment.
+      * **userId:** (Foreign Key) Links the assignment to the staff member.
+      * **storeId:** (Foreign Key) Links the assignment to the store.
+    * **Region:** Represents one of the 7 geographic regions that stores and supply hubs belong to.
+      * **id:** (Primary Key) A unique identifier for each region.
+      * **name:** The display name of the region.
+    * **Store:** Represents a specific store location
+      * **id:** (Primary Key) A unique identifier for each store location
+      * **name:** The display name of the store
+      * **regionId:** (Foreign Key) Links the store to its region.
+      * **publicKey:** The public key for cryptographically signing messages from this store to other stores. Since this is a public key, it does not need to be encrypted.
+      * **address:** This store's physical address
+      * **latitude / longitude:** The store's coordinates, used for nearby store suggestions and delivery distance calculations.
+      * **openingHours:** The store's hours for each day of the week, used to decide whether orders can be started now or only scheduled.
+      * **isActive:** Whether the store is currently operating.
+    * **SupplyHub:** Represents a regional supply hub that stocks and delivers supplies to stores. A hub must be within 1,000 miles of every store it supplies.
+      * **id:** (Primary Key) A unique identifier for each supply hub.
+      * **name:** The display name of the supply hub.
+      * **regionId:** (Foreign Key) Links the hub to its region.
+      * **address:** The hub's physical address.
+      * **latitude / longitude:** The hub's coordinates, used to enforce the 1,000-mile delivery limit.
+  * **Drinks and Preferences**
+    * **Ingredient:** Represents an ingredient that goes into a drink, such as a soda flavor, syrup, cream, or add-in. Ingredients are shared by all stores; each store's stock of an ingredient is tracked in Inventory.
+      * **id**: (Primary Key) A unique identifier for each drink ingredient
+      * **name**: The display name of the ingredient (e.g., "Diet Coke", "Vanilla")
+      * **category**: The type of ingredient (soda, syrup, cream, or add-in)
+      * **unit**: How the ingredient is measured (e.g., tablespoons, cups)
+      * **isActive**: Whether this ingredient is currently offered
+    * **Preference**: Stores individual drink preferences for each user. The pair (userId, ingredientId) is unique.
+      * **id**: (Primary Key) A unique identifier for each preference entry.  
+      * **userId**: (Foreign Key) Links the preference to the user who selected it.  
+      * **ingredientId**: (Foreign Key) A link to the ingredient the associated user has a preference for (e.g., "Diet Coke", "Vanilla").
+      * **preferenceType**: Whether the user likes the ingredient (the AI is more likely to suggest it) or dislikes it (the AI will never suggest it).
+    * **Drink:** Represents a drink recipe. This includes set menu drinks, seasonal drinks, and custom drinks created manually or by the AI. Drinks are immutable once they have been ordered; editing a drink creates a new Drink entry so past orders keep their original recipe.
+      * **id**: (Primary Key) A unique identifier for each drink
+      * **name**: The display name of the drink (e.g., "Dirty Dr Pepper", or a user-chosen name for a custom drink)
+      * **source**: How the drink was created (menu, manual, or AI-generated)
+      * **createdByUserId**: (Foreign Key, nullable) Links a custom drink to the user who created it. This field is null for menu drinks and for drinks created by general users without an account.
+      * **size**: The size of the drink (e.g., small, medium, large), which affects price and loyalty point cost
+      * **iceLevel**: The amount of ice in the drink (none, light, medium, or heavy)
+      * **basePrice**: The current price of the drink
+      * **isSeasonal**: *(C)* Whether this is a seasonal menu drink
+      * **availableFrom / availableUntil**: *(C)* The dates a seasonal drink is offered. Null for drinks that are always available.
+      * **isActive**: Whether this drink can currently be ordered (e.g., a menu drink may be retired)
+      * **createdAt**: A timestamp of when this drink was created
+    * **DrinkIngredient:** A join table linking a drink to the ingredients it contains, along with how much of each ingredient is used.
+      * **id**: (Primary Key) A unique identifier for each drink-ingredient entry
+      * **drinkId**: (Foreign Key) Links this entry to a drink
+      * **ingredientId**: (Foreign Key) Links this entry to an ingredient
+      * **amount**: The amount of this ingredient used in the drink, measured in the ingredient's unit
+    * **FavoriteDrink:** A join table recording which drinks a user has favorited. The pair (userId, drinkId) is unique. Favorites belong to the user, not a store, so they can be ordered at any store that stocks the drink's ingredients.
+      * **id**: (Primary Key) A unique identifier for each favorite entry
+      * **userId**: (Foreign Key) Links the favorite to the user
+      * **drinkId**: (Foreign Key) Links the favorite to the drink
+      * **createdAt**: A timestamp of when the drink was favorited
+    * **Rating:** Allows users to rate drinks they have ordered
+      * **id**: (Primary Key) A unique identifier to each rating.
+      * **userId**: (Foreign Key) Links the rating to the user that made it
+      * **drinkId**: (Foreign Key) Links the rating to the drink being rated. The pair (userId, drinkId) is unique, so a user can rate each drink at most once.
+      * **orderId**: (Foreign Key) Links the rating to the order the drink came from, so only drinks the user has ordered can be rated.
+      * **rating**: The rating the user gave the drink (e.g. zero to five stars)
+      * **comment**: An optional written review
+      * **createdAt**: A timestamp of when the rating was made
+    * **SharedDrinkLink** *(C)*: Represents a link a user shares on social media so others can load the drink.
+      * **id**: (Primary Key) A unique identifier for each shared link
+      * **drinkId**: (Foreign Key) Links the shared link to the drink
+      * **sharedByUserId**: (Foreign Key) Links the shared link to the user who shared it
+      * **code**: The unique code used in the link
+      * **createdAt**: A timestamp of when the link was created
+  * **Orders and Payments**
+    * **Order:** Represents a purchase made by a user, containing details about the drinks ordered, their status, and pickup information.
+      * **id:** (Primary Key) A unique identifier for each order.
+      * **userId:** (Foreign Key, nullable) Links the order to the user who placed it. Null for general users ordering without an account.
+      * **storeId:** (Foreign Key) Links the order to the store that made it.
+      * **status:** The current status of the order (scheduled, waiting to start, in-progress, ready, picked up, thrown out, canceled).
+      * **startMethod:** How the order is started (start button, scheduled time, or geolocation).
+      * **scheduledReadyTime:** The time the user wants the order ready, if scheduled.
+      * **pickupCode:** The code the customer enters at the pickup cooler to collect their order. This is also encoded in the order's QR code.
+      * **coolerId:** (Foreign Key, nullable) The pickup cooler the finished order was placed in.
+      * **totalPrice:** The total price of the order.
+      * **originalOrderId:** (Foreign Key, nullable) If this order is a free remake, links to the original order.
+      * **createdAt:** The time when the order was placed.  
+      * **startedAt:** The time the store began making the order.
+      * **readyAt:** The time the order was placed in a pickup cooler.
+      * **pickedUpAt:** The time the customer picked up the order. Together with startedAt and readyAt, this is used for the dashboard's wait time and pickup time statistics.
+    * **OrderItem:** Represents a single drink within an order, either a set menu drink or a custom drink.
+      * **id:** (Primary Key) A unique identifier for each order item.
+      * **orderId:** (Foreign Key) Links this item to its order.
+      * **drinkId:** (Foreign Key) Links this item to the drink ordered.
+      * **quantity:** How many of this drink were ordered.
+      * **unitPrice:** The price of one drink at the time the order was placed.
+    * **Payment:** Represents payment transactions associated with orders. It stores information about the payment process and its status.
+      * **id:** (Primary Key) A unique identifier for each payment transaction.
+      * **orderId:** (Foreign Key) Links the payment to the specific order.
+      * **userId:** (Foreign Key, nullable) Links the payment to the user who made it. This may differ from the user who placed the order (e.g., when a bill is split), and is null for general users.
+      * **amount:** The total amount paid.
+      * **paymentMethod:** How the payment was made (e.g., card or loyalty points).
+      * **processorPaymentId:** The ID of the payment in the third-party payment processor (e.g., Stripe). Null for payments made with loyalty points.
+      * **paymentStatus:** Indicates whether the payment was queued (made while the store was offline), pending, successful, or failed.
+      * **createdAt:** A timestamp for when this order was paid for. If the payment failed for some reason, then the time this order's payment failed.
+    * **Refund:** Represents a full or partial refund of a payment. A payment can have multiple refunds. Refunds require a human to approve them, except automatic refunds when an order is canceled before it is made.
+      * **id:** (Primary Key) A unique identifier for each refund.
+      * **paymentId:** (Foreign Key) Links the refund to the payment being refunded.
+      * **amount:** The amount refunded (used for revenue calculations).
+      * **reason:** Why the refund was issued (e.g., canceled order, complaint).
+      * **approvedByUserId:** (Foreign Key, nullable) The manager or admin who approved the refund. Null for automatic cancellation refunds.
+      * **status:** The status of the refund (requested, approved, denied, completed).
+      * **createdAt:** A timestamp of when the refund was requested.
+    * **Revenue:** A derived summary table used for manager dashboards and for keeping historical records. Revenue is calculated from successful payments, minus refunds and store expenses.
+      * **id:** (Primary Key) A unique identifier for each revenue entry.
+      * **storeId:** (Foreign Key) Links this revenue report to a specific store.
+      * **date:** The date for the recorded revenue data. This date is unique for (storeId, date), since the revenue calculation should be a distinct time period for one store (i.e. not overlap).
+      * **grossAmount:** The total amount of gross income from successful orders for the date the revenue is calculated
+      * **refundAmount:** The total amount of money refunded for the date the revenue is calculated
+      * **expenseAmount:** The total store spending (from StoreExpense) for the date the revenue is calculated
+      * **netAmount:** The gross amount minus refunds and expenses.
+      * **createdAt:** A timestamp indicating when this revenue data was generated
+    * **StoreExpense:** Represents money a store spends, such as restocking supplies or machine repairs, so spending can be tracked for each location.
+      * **id:** (Primary Key) A unique identifier for each expense.
+      * **storeId:** (Foreign Key) Links the expense to the store.
+      * **category:** The type of expense (e.g., supplies, repair, other).
+      * **amount:** The amount spent.
+      * **description:** A short description of the expense.
+      * **date:** The date of the expense.
+    * **LoyaltyAccount** *(C)*: Represents a user's loyalty program membership. The balance is derived from the user's point transactions.
+      * **id:** (Primary Key) A unique identifier for each loyalty account.
+      * **userId:** (Foreign Key) Links the loyalty account to the user. Each user has at most one.
+      * **level:** The user's current loyalty level.
+    * **PointsTransaction** *(C)*: Represents points being earned, spent, or refunded. The account balance is the sum of these entries.
+      * **id:** (Primary Key) A unique identifier for each transaction.
+      * **loyaltyAccountId:** (Foreign Key) Links the transaction to the loyalty account.
+      * **orderId:** (Foreign Key) Links the transaction to the order it came from.
+      * **type:** Whether the points were earned, spent, or refunded.
+      * **points:** The number of points (positive when earned or refunded, negative when spent).
+      * **createdAt:** A timestamp of when the transaction occurred.
+  * **Pickup**
+    * **PickupCooler:** Represents a pickup cooler at a store where finished orders wait for the customer.
+      * **id:** (Primary Key) A unique identifier for each cooler.
+      * **storeId:** (Foreign Key) Links the cooler to its store.
+      * **status:** Whether the cooler is empty, in use, or out of service.
+      * **currentOrderId:** (Foreign Key, nullable) The order currently in the cooler.
+      * **occupiedSince:** When the current order was placed in the cooler, used to show how long it has been waiting and to throw out old orders.
+    * **QRCode:** Represents QR codes used in stores for opening the fridges so the user can get their order. The QR code encodes the order's pickup code.
+      * **id:** (Primary Key) A unique identifier for each QR code entry.
+      * **orderId:** (Foreign Key) Links the QR code to a specific order that contains soda.
+      * **qrCodeData:** The data or link that the QR code contains (e.g., a link to open the fridge).
+      * **usedAt:** A timestamp for when the QR code is used to access the fridge, if it is used.
+      * **expirationTime:** The time when the QR code expires and is no longer usable.  
+  * **Inventory and Supply**
+    * **Inventory:** Represents a store's or supply hub's stock of one ingredient. Tracks the quantity and threshold levels for restocking. Each inventory entry belongs to either a store or a supply hub, but not both. The pairs (storeId, ingredientId) and (supplyHubId, ingredientId) are unique.
+      * **id:** (Primary Key) A unique identifier for each inventory item.
+      * **ingredientId:** (Foreign Key) Links the inventory to the ingredient being stocked.
+      * **storeId:** (Foreign Key, nullable) Links the inventory to a specific store
+      * **supplyHubId:** (Foreign Key, nullable) Links the inventory to a specific supply hub
+      * **quantity:** The current amount of the item in stock, derived from InventoryUsage entries
+      * **thresholdLevel:** The minimum quantity before a restock notification is triggered.
+      * **lastUpdated:** The date and time when the inventory was last updated.
+    * **InventoryUsage:** A log of every change to an inventory item. This history is used by the AI to estimate usage rates and predict when stock will run low, and it allows inventory changes from multiple nodes to merge correctly.
+      * **id:** (Primary Key) A unique identifier for each usage entry.
+      * **inventoryId:** (Foreign Key) Links the entry to the inventory item.
+      * **orderId:** (Foreign Key, nullable) The order that used the stock, if any.
+      * **changeAmount:** The change in quantity (negative for usage, positive for restocks).
+      * **reason:** Why the quantity changed (order, restock, waste, or correction).
+      * **createdAt:** A timestamp of when the change occurred.
+    * **Shipment:** Represents a delivery of supplies from a supply hub to a store, managed by logistics managers.
+      * **id:** (Primary Key) A unique identifier for each shipment.
+      * **supplyHubId:** (Foreign Key) The hub the shipment is sent from.
+      * **storeId:** (Foreign Key) The store the shipment is sent to.
+      * **status:** The status of the shipment (planned, in transit, delivered, canceled).
+      * **scheduledDate:** The date the shipment is scheduled to arrive.
+      * **deliveredAt:** A timestamp of when the shipment was delivered.
+    * **ShipmentItem:** Represents one ingredient within a shipment.
+      * **id:** (Primary Key) A unique identifier for each shipment item.
+      * **shipmentId:** (Foreign Key) Links the item to its shipment.
+      * **ingredientId:** (Foreign Key) Links the item to the ingredient being shipped.
+      * **quantity:** The amount being shipped.
+    * **SupplySchedule:** Represents a recurring supply plan for a store, created or updated by logistics managers based on usage patterns.
+      * **id:** (Primary Key) A unique identifier for each supply schedule.
+      * **supplyHubId:** (Foreign Key) The hub supplying the store.
+      * **storeId:** (Foreign Key) The store being supplied.
+      * **ingredientId:** (Foreign Key) The ingredient being supplied.
+      * **quantity:** The amount delivered each time.
+      * **frequency:** How often the delivery occurs (e.g., weekly).
+      * **createdByUserId:** (Foreign Key) The logistics manager who created the schedule.
+  * **Machines and Maintenance**
+    * **Machine:** Represents an automated drink-making machine at a store.
+      * **id:** (Primary Key) A unique identifier for each machine.
+      * **storeId:** (Foreign Key) Links the machine to its store.
+      * **machineType:** The type of machine.
+      * **status:** The machine's current status (operational, warning, shut down, or under repair).
+      * **statusRecordedAt:** A timestamp of when the current status was recorded.
+      * **operationalSince:** The date the machine began being operational.
+      * **warningStartedAt:** When the machine entered warning status. Null if it is not in warning.
+      * **maxWarningDuration:** The maximum time the machine may run in warning status before it is automatically shut down.
+    * **MaintenanceSchedule:** Represents a scheduled repair or maintenance visit for a machine. These can be imported from CSV files.
+      * **id:** (Primary Key) A unique identifier for each maintenance entry.
+      * **machineId:** (Foreign Key) Links the entry to the machine being serviced.
+      * **assignedToUserId:** (Foreign Key) The repair staff member assigned to the visit.
+      * **scheduledDate:** The date the visit is scheduled for.
+      * **completedAt:** A timestamp of when the work was completed. Null if not yet done.
+      * **notes:** Notes about the work performed.
+  * **Support and Notifications**
+    * **SupportTicket:** Represents a customer complaint or support request, whether opened through the AI help bot or from a low rating. Managers can view tickets for their store.
+      * **id:** (Primary Key) A unique identifier for each ticket.
+      * **userId:** (Foreign Key, nullable) The user who opened the ticket.
+      * **storeId:** (Foreign Key, nullable) The store the issue relates to.
+      * **orderId:** (Foreign Key, nullable) The order the issue relates to.
+      * **ratingId:** (Foreign Key, nullable) The low rating that triggered the ticket, if any.
+      * **type:** The type of request (e.g., complaint, refund request, remake request).
+      * **status:** The ticket's status (open, escalated to a human, resolved).
+      * **resolvedByUserId:** (Foreign Key, nullable) The staff member who resolved the ticket.
+      * **createdAt:** A timestamp of when the ticket was opened.
+    * **ChatMessage:** Represents a single message in a support conversation between a user and the AI help bot or a human.
+      * **id:** (Primary Key) A unique identifier for each message.
+      * **ticketId:** (Foreign Key) Links the message to its support ticket.
+      * **sender:** Who sent the message (user, AI, or staff).
+      * **message:** The content of the message.
+      * **createdAt:** A timestamp of when the message was sent.
+    * **Notification:** Represents notifications sent to users, informing them of order status updates, inventory issues, machine warnings, or other important messages.  
+      * **id:** (Primary Key) A unique identifier for each notification.  
+      * **userId:** (Foreign Key) Links the notification to the specific user.  
+      * **storeId:** (Foreign Key, nullable) The store the notification relates to, for store alerts sent to managers.
+      * **orderId:** (Foreign Key, nullable) The order the notification relates to.
+      * **inventoryId:** (Foreign Key, nullable) The inventory item the notification relates to (e.g., low stock).
+      * **machineId:** (Foreign Key, nullable) The machine the notification relates to (e.g., machine warning).
+      * **message:** The content of the notification.  
+      * **type:** The type of notification (e.g., order update, pickup reminder, low stock, machine warning, promotional message).
+      * **qrCodeId:** (Foreign Key) Links this notification to a QR code. This field may be null if there is no QR code associated with this notification. 
+      * **isRead:** Whether the user has read the notification.
+      * **timestamp:** The time when the notification was sent.  
+  * **System**
+    * **CSVImport:** Represents an uploaded CSV file of machine maintenance records or supply usage data.
+      * **id:** (Primary Key) A unique identifier for each import.
+      * **uploadedByUserId:** (Foreign Key) The repair staff member or logistics manager who uploaded the file.
+      * **importType:** The kind of data in the file (maintenance records or supply usage).
+      * **status:** The result of the import (validating, succeeded, or failed).
+      * **errors:** The line-by-line validation errors (line number, field, and message), if any.
+      * **createdAt:** A timestamp of when the file was uploaded.
+    * **SyncOutbox:** Stores changes waiting to be sent to other store nodes. A row is written in the same transaction as the change it describes (see Data Access Layer).
+      * **id:** (Primary Key) A unique identifier for each outbox entry.
+      * **entityType:** The type of entity that changed (e.g., Order, Preference).
+      * **entityId:** The ID of the entity that changed.
+      * **operation:** The kind of change (create, update, or delete).
+      * **payload:** The changed data.
+      * **version:** The hybrid logical clock timestamp of the change.
+      * **sentAt:** A timestamp of when the change was sent to peers. Null if not yet sent.
 * **Relationships**  
-  * **User to Order:** One-to-Many (A user an place multiple orders)  
-  * **User to Preferences:** One-to-Many (Each user can have multiple preferences, and each preference is a unique value for that user).  
-  * **Order to Drink:** Many-to-Many (An order and include multiple drinks, and a drink can be part of many orders)  
-  * **Revenue to Order:** One-to-Many (Revenue is updated when an order is completed)  
-  * **Revenue to User:** One-to-Many (Only a User with the Manager role has access to view revenue)  
-  * **Inventory to Drink:** Many-to-Many (A drink can use multiple inventory items, and an inventory item can be used in multiple drinks.)  
-  * **User to Payments:** One-to-Many (A user can have multiple payments)  
-  * **User to notifications:** One-to-Many (A user can receive multiple notifications)  
-  * **Order to QRCode:** One-to-One (A QR code is generated an order)  
-  * **Notification to QRCode:** One-to-One (The QR code is sent to the user as  notification)
+  * **Accounts and Locations**
+    * **Region to Store:** One-to-Many (A region contains many stores; each store is in one region.)
+    * **Region to SupplyHub:** One-to-Many (A region has one or more supply hubs.)
+    * **Region to User:** One-to-Many (A logistics manager is responsible for one region.)
+    * **User to Store:** Many-to-Many through StaffAssignment (A staff member can be assigned to multiple stores, and a store can have multiple staff members.)
+    * **Store to User:** One-to-Many (A store can be the preferred store or home store of many users.)
+  * **Drinks and Preferences**
+    * **User to Preference:** One-to-Many (Each user can have multiple preferences, and each preference is a unique value for that user).
+    * **Ingredient to Preference:** One-to-Many (One ingredient may be the preference of multiple users).
+    * **User to Drink:** One-to-Many (A user can create multiple custom drinks; set menu drinks have no creator.)
+    * **User to Drink:** Many-to-Many through FavoriteDrink (A user can favorite many drinks, and a drink can be favorited by many users.)
+    * **Drink to Ingredient:** Many-to-Many through DrinkIngredient (A drink contains multiple ingredients, and one ingredient may be part of many drinks.)
+    * **User to Rating:** One-to-Many (A user can have multiple ratings, one for each drink)
+    * **Drink to Rating:** One-to-Many (A drink can be rated by many users.)
+    * **Drink to SharedDrinkLink:** One-to-Many (A drink can be shared many times.)
+  * **Orders and Payments**
+    * **User to Order:** One-to-Many (A user can place multiple orders; general users' orders have no user.)
+    * **Store to Order:** One-to-Many (A store fulfills many orders.)
+    * **Order to OrderItem:** One-to-Many (An order can include multiple drinks, and each order item belongs to exactly one order)
+    * **Drink to OrderItem:** One-to-Many (A drink can be ordered many times; each order item is exactly one drink.)
+    * **Order to Order:** One-to-Zero-Or-One (A remake order links back to the original order.)
+    * **Order to Payment:** One-to-Many (An order may have multiple payments. For example, if a bill is split between two cards, or between a card and loyalty points).
+    * **User to Payment:** One-to-Many (A user can pay multiple times for different orders)
+    * **Payment to Refund:** One-to-Many (A payment can be refunded in several partial refunds.)
+    * **Store to Revenue:** One-to-Many (A store has one revenue entry per day.)
+    * **Store to StoreExpense:** One-to-Many (A store has many expenses.)
+    * **User to LoyaltyAccount:** One-to-Zero-Or-One (A user has at most one loyalty account.)
+    * **LoyaltyAccount to PointsTransaction:** One-to-Many (A loyalty account has many point transactions.)
+  * **Pickup**
+    * **Store to PickupCooler:** One-to-Many (A store has multiple pickup coolers.)
+    * **PickupCooler to Order:** One-to-Many (A cooler holds many orders over time, but at most one at a time.)
+    * **Order to QRCode:** One-to-One (A QR code is generated for an order.)
+  * **Inventory and Supply**
+    * **Ingredient to Inventory:** One-to-Many (An ingredient is stocked at many stores and supply hubs; each inventory entry is one ingredient at one location.)
+    * **Store to Inventory:** One-to-Many (A store stocks many ingredients.)
+    * **SupplyHub to Inventory:** One-to-Many (A supply hub stocks many ingredients.)
+    * **Inventory to InventoryUsage:** One-to-Many (An inventory item has many usage and restock entries.)
+    * **SupplyHub to Shipment:** One-to-Many (A hub sends many shipments.)
+    * **Store to Shipment:** One-to-Many (A store receives many shipments.)
+    * **Shipment to ShipmentItem:** One-to-Many (A shipment contains multiple ingredients.)
+    * **Store to SupplySchedule:** One-to-Many (A store can have supply schedules for many ingredients.)
+  * **Machines and Maintenance**
+    * **Store to Machine:** One-to-Many (A store has multiple machines.)
+    * **Machine to MaintenanceSchedule:** One-to-Many (A machine has many maintenance visits over time.)
+    * **User to MaintenanceSchedule:** One-to-Many (A repair staff member is assigned many maintenance visits.)
+  * **Support and Notifications**
+    * **User to SupportTicket:** One-to-Many (A user can open many support tickets.)
+    * **Store to SupportTicket:** One-to-Many (A store can have many complaints.)
+    * **SupportTicket to ChatMessage:** One-to-Many (A ticket contains a conversation of many messages.)
+    * **Rating to SupportTicket:** One-to-Zero-Or-One (A low rating may open a support ticket.)
+    * **User to Notification:** One-to-Many (A user can receive multiple notifications.) 
+    * **Notification to QRCode:** One-to-Zero-Or-One (The QR code is sent to the user as a notification, but not all notifications have a QR code associated with them.)
+  * **System**
+    * **User to CSVImport:** One-to-Many (A repair staff member or logistics manager can upload many CSV files.)
 
 ### **Database Design:**
 
-* **Relational Database (PostgreSQL):** Well-suited for managing complex relationships and ensuring transactional integrity. PostgreSQL supports advanced features like JSONB fields, which can be useful for storing unstructured data like user preferences or dynamic order details  
-* **Major Tables in PostgreSQL** (Mapped from Django Models):  
-  * **Auth\_user Table:**  
-    * Stores user data.   
-    * Columns: id: username, email, password, role, dataJoined, lastLogin  
-  * **Order Table**  
-    * Stores order data.   
-    * Columns: id, userId, status, paymentStatus pickupTime, createdAt  
-  * **Drink Table**  
-    * Stores drink details.   
-    * Columns id, itemName, quantity, thresholdLevel, lastUpdated  
-  * **Inventory Table:**  
-    * Stores inventory data.   
-    * Columns: id, itemName, quantity, thresholdLevel, lastUpdated  
-  * **Payment Table:**  
-    * Stores payment information.   
-    * Columns: id orderId, userId, amount, paymentMethod, paymentStatus, createdAt  
-  * **Notification Table:**  
-    * Stores notifications.   
-    * Columns: id, userId, message, timestamp, type  
-  * **Preference Table:**   
-    * Stores user preferences for drinks  
-    * Columns: id, userID preferences  
-  * **Revenu Table:**  
-    * Stores store revenue data accessible to managers  
-    * Columns: id, totalAmount, date, managerId  
-  * **QRCode Table:**  
-    * Stores QR codes for orders that include sodas. These codes allow users to open the fridge   
-    * Columns: id, orderId, QRCodeData, expirationTime  
+* **Relational Database (PostgreSQL):** Well-suited for managing complex relationships and ensuring transactional integrity. PostgreSQL is mature, open-source, reliable, and robust. 
 * **Relationships in PostgreSQL:**  
-  * Defined through Foreign Keys and Many-to-Many relationships in Django models. Django automatically handles join tables for Many-to-Many relationships.  
+  * Defined through Foreign Keys and Many-to-Many relationships in Django models. Django automatically handles join tables for Many-to-Many relationships.
 * **Indexes**  
   * Django creates indexes on primary keys and foreign keys by default. You can create additional indexes using the db\_index=True option in model fields or Meta class options for performance optimization.
 
-![diagram0](misc/diagram0.png)
-
 ### **Data Access Layer:**
 
-* In Django, the data access layer is primarily handled through the ORM, which abstracts SQL queries into Python code.  
+* In Django, the data access layer is primarily handled through the ORM, which abstracts SQL queries into Python code.
+* **Data Distribution:** To meet the decentralization, peer-to-peer synchronization, offline autonomy, and no-central-lock requirements, there is no central CodePop database. Every store runs its own PostgreSQL node, and data is split into three tiers based on who owns and writes it.
+  * **Global Data:** User, Preference, Drink, DrinkIngredient, FavoriteDrink, Rating, Ingredient, and loyalty data. This data is small and read everywhere, so every store node holds a full copy of it. A user can therefore be recognized at any store nationwide, even while that store is offline.
+  * **Store-Local Data:** Inventory, Order, OrderItem, Machine, PickupCooler, QRCode, and inventory usage records. This data is written frequently and mostly used by one store. The store's own node is the authoritative copy, and it is also copied to at least two peer stores in its region for backup.
+  * **Regional Data:** Supply hub inventory, shipments, and supply schedules. This data is stored on supply hub nodes and shared with the stores in that hub's region.
+  * Because each node holds both global and local tables in one database, Django uses a single local database per node. A sync app applies incoming changes from peers.
+  * External services such as Stripe and the AI services are third-party integrations, not a central CodePop database, and do not conflict with this requirement.
+* **Synchronization:**
+  * **Outbox Table:** Every write to synced data also inserts a row into a *SyncOutbox* table within the same transaction. A background worker (e.g., Celery) sends outbox rows to other nodes.
+  * **Gossip Propagation:** Within a region, stores send updates directly to every peer store, meeting the 5-second regional sync target. Between regions, a few designated relay nodes in each region (e.g., the regional supply hubs) pass global changes on to other regions. Cross-region propagation may take longer, which is acceptable for global data such as profile edits.
+  * **Identifiers:** All synced tables use UUID primary keys instead of auto-incrementing IDs, so nodes never generate conflicting IDs.
+  * **Versioning:** Each change carries a hybrid logical clock timestamp (a clock that stays consistent even when nodes' system clocks disagree) and its *originStoreId*, so any node can apply changes in a consistent order even if they arrive late or more than once.
+  * **Conflict Resolution:** No conflict rule requires a lock.
+    * Preferences and favorites are stored as add/remove sets (set CRDTs) that merge cleanly, so changes made at two stores at the same time are both kept.
+    * Single-value fields (e.g., email, preferred store, drink name) use last-write-wins based on the hybrid logical clock timestamp.
+    * Inventory quantities and loyalty point balances are derived from logged changes (counter CRDTs) rather than overwritten, so changes from multiple nodes merge correctly.
+    * Orders, machines, and coolers are only written by the store that owns them, so no conflicts can occur.
+    * Actions that must never happen twice, such as spending loyalty points, are approved by the account's home store. If the home store is offline, redeeming points is temporarily unavailable, while earning points still works.
+  * **Consistency Trade-Off:** Global data is eventually consistent. A change made in one region may take from a few seconds to a few minutes to appear everywhere.
+* **Offline Operation:**
+  * During a network outage, a store continues taking and fulfilling orders using its own node, which already holds all global data.
+  * Because a payment must be confirmed before a drink is made, card payments made while the store is offline are queued, and the drink is not started until the payment is confirmed.
+  * When the network is restored, the store sends its pending outbox rows and receives any changes it missed from its peers.
+* **Cross-Store Reporting:** Views that span multiple stores, such as a logistics manager's regional dashboard or a super admin's nationwide revenue, send the query to each relevant store node and combine the results. Daily Revenue rows are already per store, which keeps these queries inexpensive.
 * **Data Access Patterns:**   
-  * **ORM Queries**: Django’s ORM allows you to perform CRUD operations (Create, Read, Update, Delete) directly through model methods. For instance  
+  * **ORM Queries**: Django’s ORM allows you to perform CRUD operations (Create, Read, Update, Delete) directly through model methods. For instance 
     * *Order.objects.create(user=user, status='Pending', ...)*  
     * *Order.objects.filter(user=user).order\_by('-created\_at')*  
-  * **Raw SQL Queries:** Django allows executing raw SQL if needed using *Model.objects.raw()* or *connection.cursor()*. This is useful for complex queries or optimizations.  
-  * **Transitions:** Django provides transaction management via *transaction.atomic()*, ensuring that operations like placing an order and processing a payment are treated as a single transaction.  
-  * **Caching:**  Use Django's caching framework with backends like Redis for improving performance on frequently accessed data (e.g., drink menus, user preferences)  
+  * **Raw SQL Queries:** Django allows executing raw SQL if needed using *Model.objects.raw()* or *connection.cursor()*. This is useful for complex queries or optimizations.
+  * **Transactions:** Django provides transaction management via *transaction.atomic()*, ensuring that operations like placing an order and processing a payment are treated as a single transaction.
+  * **Caching:** Use Django's caching framework with with a system such as Redis on each node for frequently read data (e.g., drink menus, ingredients, user preferences). Cache entries are cleared whenever a sync update changes the underlying data.
+* **CSV Imports:**
+  * Imports run in two passes. The first pass parses and validates every row without writing anything, collecting errors as line number, field, and message. Validation uses the same Django Forms or DRF serializers as the API (e.g., machine status codes, date formats, address formats).
+  * If there are no errors, the second pass writes all rows inside *transaction.atomic()* using *bulk\_create* to stay within the 2-second limit for 10,000 records.
+  * If any row fails validation, nothing is saved. The errors are stored with the import record and shown to the user, so existing data is never corrupted.
 * **Migration Management:**  
-  * Django handles database migrations through the makemigrations and migrate commands. This keeps the database schema in sync with your models.  
+  * Django handles database migrations through the makemigrations and migrate commands. This keeps the database schema in sync with your models. Migrations are rolled out to every store and supply hub node, and must stay backward compatible so nodes on different versions can keep syncing during a rollout.
 * **Data Encryption:**  
-  * Django automatically hashes passwords using PBKDF2 by default, and you can enhance this with Argon2 or bcrypt.  
-  * For sensitive data fields, consider using Django-encrypted-fields or custom encryption methods.  
+  * Django automatically hashes passwords using PBKDF2 by default, and you can enhance this with Argon2 or bcrypt.
+  * Sensitive data fields use Django-encrypted-fields or custom encryption methods.
+  * Because the email is encrypted but used to log in, an *emailHash* column (HMAC-SHA256 with a server-side key) with a unique index is used to look up users by email.
+* **Location Data:**
+  * Live user location is not stored long-term. It is kept in memory, or in a system such as Redis with a short expiration while an order is active, and is used only to suggest stores and decide when to start making a drink.
+  * Only what the business needs is saved (e.g., that an order was started by geolocation), not the path the user traveled.
+  * Any stored location (e.g., a last-known location for store suggestions) is encrypted at the field level and deleted after a set retention period (e.g., 24 hours after pickup).
 * **Access Control:**  
-  * Implement Django's built-in permissions and groups to enforce role-based access control.  
-  * Use Django's middleware and decorators (@login\_required, @permission\_required) to secure views.  
+  * Implement Django's built-in permissions and groups to enforce role-based access control.
+  * Use Django's middleware and decorators (@login\_required, @permission\_required) to secure views.
+  * **Decentralized Authentication:** Password hashes are part of the replicated global data, so any store node can verify a login. Login tokens (JWTs) are signed with keys that every node trusts, and new keys are created and shared between nodes on a schedule, so a token issued by one store is accepted at any other.
+  * **Store-Level Data Isolation:** Django permissions control which actions a role can take but not which rows it can see, so each user is also linked to the stores or region they cover (e.g., a *StaffAssignment(userId, storeId)* table and a *regionId* for logistics managers).
+    * A scoped model manager (e.g., *Order.objects.for\_user(request.user)*) filters data by the user's allowed stores. Managers, admins, and staff see only their store; logistics managers see the stores in their region; repair staff see the stores they are assigned to; super admins see all stores.
+    * This filter is enforced once in a shared DRF base viewset (*get\_queryset()*) and an object-level permission class, so individual views cannot skip it.
+    * Optionally, PostgreSQL Row-Level Security can be enabled on the most sensitive tables (e.g., payments and users) as a second layer of protection.
+    * Tests verify that requesting another store's data returns a 403 or 404 error.
 * **Backup and Recovery:**  
-  * Regularly back up the PostgreSQL database using tools like pg\_dump. Automate this process with cron jobs or Django management commands.  
+  * Each store's local data is copied to at least two peer stores in its region, and global data is held by every node. If a store's database is lost, it is rebuilt from its peers.
+  * Each node also takes regular backups using tools like pg\_dump. Automate this process with cron jobs or Django management commands.
   * Test recovery procedures to ensure data can be restored effectively.
 
 ## **6\. Integration Points (External Interfaces)**
 
 * **External Systems and APIs:**  
   * **Payment System:** Stripe  
-    * Free   
-    * Secure payments- offers built-in fraud prevention tools  
-    * Support for variety of payment methods- like Apple Pay or Google Pay  
-    * Erik is familiar with it- we can troubleshoot with him if needed  
+    
   * **Geolocation:** Mapbox  
-    * Offers Python SDKs (meaning we do not need to manually create HTTP requests. The SDK handles that for us)  
-    * Free for up to 50,000 geolocation requests/month  
-    * Many other tools require third-party libraries to implement features (ex. OpenStreetMap), creating a more extensive setup process. Mapbox does not have this  
+    
   * **AI Chatbot:** DialoGPT from huggingface.co  
-    * Basic AI to run the customer help/complaint center of the app  
-    * This is a Natural Processing model (NPL)  
-    * DialoGPT is trained on conversational datasets, making it naturally suited for a chatbot  
-    * Low configuration, making it a quick setup (We aren’t too concerned with this being a super high functioning bot. Most of our concern will be with the drink suggestion AI models)  
-    * Free   
-    * Can be implemented with Python  
+      
   * **Notifications**  
-    * **Push:** Firebase Cloud Messaging (FCM)  
-      * One of the most widely used and robust push notification services  
-      * Free  
-      * Integrates well with mobile platforms (Android and iOS), web push notifications, and backend server to send notifications  
-        * Firebase Admin SDK includes option for Python in the backend (which is likely where we will implement the push notifications)  
-        * By using the SDK instead of REST API we will not have to worry about HTTP requests  
+    * **Push:** 
+      
     * **Email:** Django  
-      * When the user signs up to the app or website, they will be sent a confirmation email to ensure they used the right email address and that they are the ones signing up.  
-      * Django’s email functions can be used to accomplish this (send\_mail()), using a token to verify the email. While this isn’t external, it is included in this section since it is related and putting it here makes it easy to find.
+      
 
 ## **7\. User Interface (UI) Design Overview**
 
 * **UI/UX Principles**: High-level UI/UX principles (e.g., responsiveness, accessibility).  
-  * We aim to keep the app simple and intuitive so as to provide a frustration free user experience for all our users as our app has a wide target audience.  
-  * The design focus will be primarily for a phone application but we will also make sure the interface is responsive and compatible with any interface. We will utilize flex-box in the CSS design to ensure this because it is good for responsive design.   
-  * Design color choices and navigation style will stay consistent for all types of users including managers and admin accounts so users remain familiar with the layout.   
-  * Navigation will primarily happen through a nav bar containing descriptive graphic icons that will persist on all pages of the app. With this, a user is able to access all the app’s functionality more easily from one to two clicks.   
-    * Some exceptions to this include obvious and brightly colored buttons for navigation to pages such as the account creation page or the payment page which is accessed from the cart.   
-  * Accessibility  
-    * Color blindness  
-      * The color palette chosen is shown in the following graphics as seen by some of the more common forms of color blindness.   
-      * Based on this analysis, colors like teal and purple will not be used right next to each other in the app so as to keep easy readability for all users.   
-      ![ColorPallet0](misc/ColorPallet0.png) 
-      ![ColorPallet1](misc/ColorPallet1.png)
-    * Each page will have screen-reader compatibility and tab-controlled navigation options.   
-    * Web Content Accessibility Guidelines (WCAG) 
+ 
     
 * **Mockups**: High-level mockups or wireframes of key screens.  
   * Color way  
-    * The color way has been chosen specifically to reflect the bright colorful nature of the app while also providing good contrast for useability.   
-    * Hex values (L-R)  
-      * D30C7B  
-      * 8DF1D3  
-      * C6C8EE  
-      * F92758  
-      * FFA686  
+    
   * Style Guide  
-    * Corners of boxes and buttons will be rounded.
-    ![ColorPallet2](misc/ColorPallet2.png)
+    
 
-* **Navigation Flow**: Overview of how users will navigate the app.  
-  * Pages will not be more than 2-3 clicks deep  
+* **Navigation Flow**: Overview of how users will navigate the app.   
   * Pages:  
-    * Home page  
-      * Nav bar  
-        * Cart button \- link to cart page  
-        * Link to drink design page  
-        * Link to Account user home page  
-        * Link to complaints page  
-      * Seasonal drinks menu carousel  
-      * Generate random button (from AI)  
-      * Create account button (for non-account users)  
-    * Sign in page  
-      * Simple page with text entry boxes for username and password  
-      * Login button  
-      * Automatically displayed error message or taken to home page after login  
-    * Complaints page  
-      * Simple page with a text entry box with a complaint prompt \- users will receive AI generated response messages after entering complaints  
-    * Account user home page  
-      * Saved drinks  
-      * Update preferences button  
-        * Favorite drinks and favorite ingredients for users to take into account  
-        * Option to enable/disable geolocation  
-    * Payment page  
-      * User is taken here from the “checkout” button in the cart  
-      * Stripe API used to take user payment information  
-      * After payment information is submitted, there is a notification for users   
-      * Option for user to track with geolocation (default selected) or select a time for it to be ready  
-        * If geolocation is disabled this button should be grayed out and there should be a message letting the user know how to enable geolocation  
-    * Cart page  
-      * Drinks   
-      * Options to remove things from cart  
-      * Button to checkout  
-    * Confirmation page  
-      * After a user pays for their drink, they are taken to a page with a link to the complaints page (Didn’t get their drink?” button) as well as a rate your drink section where a user can rate their drink out of 5\.   
-    * Drink design page  
-      * generative/responsive graphic created when a user makes drinks  
-      * Add-in options are displayed with easily identifiable graphics instead of a list so options are easy to choose  
-      * There is a way to search for options  
-      * A van bar for different add in options  
-      * Also a way to remove options \- have the graphics be selected (added) or unselected (removed) with a visible difference for ingredients that are added  
-      * Drink graphic, nav bar (soda (can choose more than one), syrups, juices (lemon, lime, pineapple, coconut etc.), ice (light, regular), extra, no ice), search bar  
-      * An add to cart button  
-      * A size and soda selection are required to add to cart, everything else is optional and the default is “none”. An error will pop up if the user tries to add a drink to the cart without selecting a drink size or soda.   
-    * Manager dashboard  
-      * A dashboard that contains links to a store revenue report and a store inventory report.   
-        * Data such as total revenue, inventory costs, total user accounts will be displayed in an easily understandable format  
-      * AI will be used to estimate when supplies need to be ordered to notify the manager and also find the best places to purchase ingredients.  
-    * Admin dashboard  
-      * A simple dashboard to view all functional user accounts with options to delete, disable, and reinstate accounts. An admin also has the permissions necessary to create manager accounts and grant managers permission to view certain data.   
-    * Loading screens  
-      * Typical loading screen:  
-      ![SodaRobot](misc/SodaRobotResized.jpg)
-      * Loading screen for customer service:  
-        * Bob  
-      ![bob](misc/bobResized.jpg)
-      *   
-  * UI diagrams:  
-  ![Proto0](misc/Proto0.jpg)
-  ![Proto1](misc/Proto1.jpg)
-  ![Proto2](misc/Proto2.jpg)
-  ![Proto3](misc/Proto3.jpg)
-  ![Proto4](misc/proto4.jpg)
-  ![Proto5](misc/Proto5.jpg)
-  ![Proto6](misc/Proto6.jpg)
-  ![Proto7](misc/proto7.jpg)
-  ![Proto8](misc/proto8.jpg)
-  ![Proto9](misc/Proto9.jpg)
     
 
 ## **8\. Input and Output (I/O)**
 
-Note: Much of this section may be a repeat of what has already been documented, but it is repeated here to make I/O items easier to find and relate to each other.
-
 * Input  
-  * User Information  
-    * Username  
-    * Email  
-    * Password  
-    * Preferences  
-    * Payment Method  
-    * Customer Complaints  
-  * Geolocation (MapBox)  
-    * How close the user is to a store location  
-    * If user does not consent to geolocation, an “I’m ready” button or a set time will be input by the user instead  
-  * Stripe  
-    * Confirmation that the user’s payment went through  
-  * AI  
-    * AI chatbot responds to user complaints and allows for further response (from user)  
-    * AI drink results are given back to the user with an option to confirm or rerandomize  
-  * Navigational Input  
-    * User will use buttons, drop-down menus, etc. to navigate through the app/website
+ 
 
 * Output  
-  * Notifications  
-    * User will get notifications either through email (sign up confirmation) or by push notification (drink-is-ready indicator, event notifications \[ex. Birthday, holiday, change to seasonal menu\], etc.)  
-  * Geolocation (MapBox)  
-    * Start tracking once the user has given consent  
-  * Stripe  
-    * Send user payment to simulate a purchase  
-  * AI  
-    * Customer complaints sent to an external AI chatbot  
-    * User preferences given to AI to randomize a more personalized drink (more likely to choose preferences over something completely random)  
-    * User ratings used to train the AI as to what flavors/drinks are more popular  
-  * UI Output  
-    * User navigation input will bring them to different screens/sections of the app that will be shown visually to the user  
-  * Store Information  
-    * API may be used to show the manager graphs of the store’s revenue, stock, etc.
+ 
 
 ## **9\. Security and Privacy**
 
 * **Authentication and Authorization**: Description of user roles and permission management.  
-  * Explanation of admin and manager access and roles:  
-    * Admins have access to user account information as well as permissions to add/remove general user accounts and create manager accounts.   
-    * Managers have access to store data such as revenue and expense reports.   
-  * Django comes with a built in user authentication system that handles user accounts, groups, permissions and cookie-based user sessions  
-    * This system can be expanded and customized to add things like   
-    * password strength checking to add more security.    
-  * To secure the application, the client and server will be separated.   
-    * The client and server will talk to each other through token authentication which is already included with Django.   
-  * Django security features: [https://docs.djangoproject.com/en/5.1/topics/security/](https://docs.djangoproject.com/en/5.1/topics/security/)  
-    * Includes injection protection because queries are constructed using query parameterization  
-    * Includes Cross site request forgery (CSRF) protection which prevents attacks that perform actions using other people’s credentials.  
-* **Data Encryption**: Explanation of how data will be encrypted (at rest and in transit).  
-  * Django user data encryption  
-  * Sha 256 encryption  
-* **Compliance**: Relevant data protection laws (GDPR, HIPAA).  
-  * Pay attention to the OWASP top 10: [https://owasp.org/www-project-top-ten/](https://owasp.org/www-project-top-ten/)  
-* **Sensitive data**  
-  * User data:  
-    * Payment information  
-    * Email  
-    * geolocation  
-  * Store data:  
-    * Revenue reports  
-* **Privacy**  
-  * We will make sure that the user has the option to opt into any of the features that handle personal data (geolocation, drink preferences, emails) to ensure that they are able to make an informed choice about their data.
+  *   Roles and scope: Every role has a scope: one store, one region or the whole country. The server checks both the role and the scope on every request, not just the login. The app never decides what a user is allowed to see.
+ 
+ | Role | Scope | Can do | Cannot do |
+|---|---|---|---|
+| general_user | None (no account) | Browse the menu, order and pay as a guest | Save preferences, earn points |
+| account_user | Own account, at any store | Orders, favorites, preferences, points, ratings | See anyone else's data |
+| manager | One store | Revenue, inventory and machine status for their own store, supply requests for it | See other stores, create accounts |
+| logistics_manager | One region | Manage supply requests and deliveries between hubs and stores | See user accounts or revenue |
+| repair_staff | Assigned stores | Update machine status, see the maintenance schedule | See revenue or user data |
+| admin | Whole country | Manage user accounts, create manager accounts | Change the store list or store keys |
+| super_admin | Whole country | Everything above, plus register stores and hubs and revoke store keys | n/a |
 
-### **10\. Testing Strategy**
+  * Each role is a Django group, and the store or region is checked on every request. The app and the server talk through token authentication, and password strength checks are added on top of that. 
+
+  * Stores share their data with each other, so every store already has a copy of each account, including the password hash. When an account_user opens the app at any store, that store checks the login on its own and does not need to contact any other store. This means that login still works when other stores are offline.
+  
+  * Without a central server, stores talk to each other directly (peer to peer), so each one has to decide whether a message really came from another store. Each store has its own key pair. It signs every batch of changes it sends with its private key. The receiver checks the signature with the senders public key. A super_admin adds a store's public key when the store is registered, and the key is copied to the other stores. If a store is lost or hacked, a super_admin revokes its key.
+    * Each store keeps track of what has changed since its last sync and sends those changes to the other stores every so often. If two stores changed the same thing, the newer change wins.
+
+* **Data Encryption**: Explanation of how data will be encrypted (at rest and in transit).  
+  * All traffic uses HTTPS, both between the app and a store and between one store and another.
+
+  * Passwords are hashed with Django's default PBKDF2. A hash can't be turned back into a password. Email and other fields are all 
+  encrypted, which means that the app can read them back when it needs to.
+
+  * Stripe handles our card payment data. We store only Stripe's payment reference and payment status.
+
+  * Stores only share what other stores needs to serve the user (the account, preferences, points), payment information and location are never copied.
+  
+* **Compliance**: Relevant data protection laws.  
+  * Using Stripe keeps card numbers off our servers, which helps reduce what we are responsible for.
+   
+* **Sensitive data**  
+  * User data: payment information (Stripe), email, location, password hash
+  * Store data: revenue reports, inventory and supply levels
+  * Machine maintenance logs, messages between stores, and store signing keys. The signing keys are the most important because anyone holding one can pretend to be that store.
+ 
+* **Privacy**  
+  * Users opt in to every feature that uses personal data: location, drink preferences and email.
+  * Because stores copy accounts to eaach other, a user's data lives in many different places. We limit this by only sharing the fields other stores need, and never payment or location data.
+  * Deleting an account is a change like any other. It reaches every store the next time they sync, and each store removes its copy.
+
+  
+## **10\. Testing Strategy**
 
 * **Unit Testing**:  
   * Automated unit tests will be developed alongside core modules to validate functionality prior to code merges.  
@@ -536,104 +821,65 @@ Note: Much of this section may be a repeat of what has already been documented, 
   * **CSV Edge-Case & Error Reporting**: Manually verify line-by-line error reporting for malformed CSV uploads (e.g., invalid machine status codes or improper date formats) without database state corruption.  
   * **Supply Hub Failover**: Simulate supply requests across the 7 regional hubs (Chicago, New Jersey, Logan, Dallas, Atlanta, Phoenix, Boise) to confirm cross-region delivery within 1,000 miles.
 
+
 ## **11\. Risks and Mitigations**
 
 * **Identified Risks**: List of known risks (e.g., technology choice, dependencies).  
 * **Mitigation Plans**: Strategies for addressing these risks.  
     
 * **User Geolocation**  
-  * **Risk:** Geolocation will be used to track how close the user is to the CodePop location. However, there is a chance this gets hacked and the user’s location will be revealed and tracked by unknown parties  
-  * **Mitigation:** User location will be encrypted/hashed so it is more secure, and location will be accessed sparingly throughout the program. The user also has the option to opt out of geolocation and set a time for their drink to be ready instead.  
+  * Risk: Geolocation shows how close a user is to the store. If it leaks, someone else could track the user.
+  * Mitigation: Location is sent over HTTPS, it's only used to work out distance, and not stored after. Users can turn it off and pick a pickup time instead
+
 * **User Input (AI)**  
-  * **Risk:** AI could get fed bad input from the user preventing it from working properly or causing it to reveal secure information.  
-  * **Mitigation:** Users will either not be able to directly input into the AI, or in cases where they do input (i.g. Preferences, complaints) user input will be searched for any risky words or symbols, which will then get parsed out before being sent to the AI.  
+  * Risk: Bad input could make the AI reveal information it should not have.
+  * Mitigation: Users do not type directly into the recommendation AI. Where they do type (preferences, complaints), the input is checked and cleaned before it reaches the model.
+
 * **Payment Information**  
-  * **Risk:** Anytime we deal with people’s money there is a big risk that relevant data will be hacked resulting in financial harm to our customers   
-  * **Mitigation:** We will be using Stripe’s payment API so that we avoid directly handling our customers' sensitive information. This will allow our customer’s data to be kept safe by Stripe who has much more time and money to create robust security than we do.  
+  * Risk: Handling payments means a breach could cause financial harm.
+  * Mitigation: Stripe handles all our card details, so our server never stores them.
+
 * **Allergies**  
-  * **Risk:** Some of our customers may have food allergies that could result in bodily harm if they get contaminated drinks.  
-  * **Mitigation:** We will need to clearly label what allergens a drink contains so that a user can make an informed decision when they purchase a drink and ensure that it won’t cause harm to them.  
+  * Risk: A customer with an allergy could get sick or be seriously harmed by one of our drinks.
+  * Mitigation: Every drink lists its allergens clearly before the user buys it.
+ 
 * **User Information**  
-  * **Risk:** User accounts may be hacked and information may be stolen or used to buy items through the app.  
-  * **Mitigation:** We will encrypt sensitive user information in the database (i.e. email, password). We will also allow users to contact administrators if they fear their data has been compromised to allow them to either freeze their account or change passwords.   
-* **Location Revenue Information**  
-  * **Risk:** Manager accounts may be hacked and information may be stolen.  
-  * **Mitigation:** We will encrypt sensitive user information in the database (i.e. email, password). We will have a stricter password policy for managers and admins that will require them to have longer, more complicated passwords.  
+  * Risk: An account could be taken over and used to buy drinks or read personal data.
+  * Mitigation: Passwords are hashed, sensitive fields are encrypted, and a user can contact an admin to freeze an account or reset a password.
+     
+* **Store Revenue Information**  
+  * Risk: A manager account could be hacked and revenue data could be stolen.
+  * Mitigation: Managers and admins must use longer passwords, with special characters. Managers only see their own store's data.
+
 * **Legal Issues**  
-  * **Risk:** Customers may try to hold the company liable if something were to happen such as the AI generating them a drink that has something they are allergic to in it.  
-  * **Mitigation:** We will have a warning statement for non account users when they order a drink created though AI. Account users will sign an agreement upon account creation to agree to not hold the company liable for personal harm. 
+  * Risk: A customer could try to hold the company responsible, for example, if an AI made a drink that has something they are allergic to.
+  * Mitigation: Guests see a warning when they order an AI made drink. Account users agree to terms when they sign up.
+
+* **Hacked Store**
+  * Risk: Someone takes over one store's machine or steals its signing key. Because every store holds a copy of every account, they would also get every user's email and password hash.
+  * Mitigation: Hashes are salted and slow to guess, so a stolen hash is hard to use. A stolen key only lets the attacker act as that one store, and a super_admin can revoke it. Every request between stores is logged.
+  * Tradeoff: We copy accounts to every store so that any store can log a user in without asking another. That makes one hacked store cost more. We accept this because keeping each account at one store locks users out when that store is down.
+
+* **Fake Timestamps**
+  * Risk: The newest change wins, so someone with a stolen store key could mark a change with a future time and it would beat real data.
+  * Mitigation: Every change is signed. A store ignores changes with a time too far ahead of its own clock, and ignores anything signed by a revoked key.
+
+* **Conflicting Data**
+  * Risk: Two stores can change the same thing before they sync, and one change gets lost. Points are the worst case, because a user could spend the same points at two stores.
+  * Mitigation: Points are saved as a list of earn and spend entries instead of one number. Stores only add entries, and the lists are combined when they sync, so nothing gets overwritten.
+
+* **Slow Updates**
+  * Risk: A change only reaches other stores at the next sync. If an admin freezes a hacked account, other stores keep accepting it until then.
+  * Mitigation: Freezing an account and revoking a store key are sent right away instead of waiting for the next sync.
+
+* **Role or Scope Bypass**
+  * Risk: A manager sees another store's revenue, or a repair worker sees user data.
+  * Mitigation: The server checks the role and the scope on every request using the user's token, not anything the app sends. We test every role against what they should be able to do.
+
+* **Fake Supply Requests or Machine Records**
+  * Risk: Someone creates a fake supply request, or changes a machine's status to hide an overdue repair. An error must be fixed within a week and schedule service within a month, so a changed status can hide a missed deadline
+  * Mitigation: Only logistics_manager and manager can make supply requests, and only for their own scope. Only repair_staff and the machine can change a machine's status. Every change is logged with who made it and when.    
 
 **Interactions Diagram**
 
-Below is a breakdown of interactions in the CodePop app. 
-
- graph LR 
-  %% System Actors & Clients
-  subgraph Actors["System Actors & Clients"]
-    App["CodePop Mobile/Web App (Customer)"]
-    LogisticsMgr["Logistics Manager Dashboard"]
-    RepairStaff["Repair Staff Dashboard"]
-  end
-
-  %% Protocols & AI Engines
-  subgraph Protocols["Communication Protocols & Engines"]
-    HTTP["HTTP Request / REST APIs"]
-    ORM["Django's ORM (Local Store DB)"]
-    P2P["Peer-to-Peer (P2P) Protocol"]
-    LogisticsAI["CSV Ingestion & Logistics AI Engine"]
-    RouteAI["CSV Ingestion & Route Optimizer AI"]
-  end
-  
-  %% External APIs
-  subgraph External["External Cloud Services & APIs"]
-    FCM["Firebase Cloud Messaging (Push Notifications)"]
-    Stripe["Stripe API (Payments & Refunds)"]
-    DialoGPT["DialoGPT / HuggingFace (AI Complaint Bot)"]
-    MapBox["MapBox SDK (Geolocation & Store Suggestions)"]
-  end
-  
-  %% Local Store DB
-  subgraph LocalDB["Local Store Database (PostgreSQL)"]
-    DB_Cooler["Cooler Storage & Order Codes"]
-    DB_Orders["Orders & Drink Customizations"]
-    DB_Inventory["Store Inventory & Syrup Levels"]
-    DB_Accounts["Login & Accounts (Store RBAC)"]
-    DB_Maintenance["Machine Status & Fail-Safe State"]
-    DB_Analytics["Store Revenue & Analytics"]
-  end
-  
-  %% Decentralized Network
-  subgraph Decentralized["Nationwide Decentralized Network & Logistics"]
-    Hubs["7 Regional Supply Hubs (Regions A-G)"]
-    Stores["Regional Store Nodes (Region C: 20 stores)"]
-    Machines["Automated Machine Kiosks (Auto Safety Shutdown)"]
-  end
-  
-  %% Connections
-  App -->|HTTPS / REST| HTTP
-  App -->|Local Node Operations| ORM
-  
-  HTTP -->|Handled by SDK| FCM
-  HTTP -->|Payment Auth| Stripe
-  HTTP -->|Complaints Prompt| DialoGPT
-  HTTP -->|Handled by SDK| MapBox
-  
-  ORM --> DB_Cooler
-  ORM --> DB_Orders
-  ORM --> DB_Inventory
-  ORM --> DB_Accounts
-  ORM --> DB_Maintenance
-  ORM --> DB_Analytics
-
-  ORM <-->|Direct Regional Sync| P2P
-  P2P <-->|Inter-Store Network| Stores
-  
-  LogisticsMgr -->|Upload Supply CSV| LogisticsAI
-  LogisticsAI -->|AI Pattern Analysis| Hubs
-  Hubs -->|Hub Delivery < 1000 mi| Stores
-  
-  RepairStaff -->|Upload Maintenance CSV| RouteAI
-  RouteAI -->|Optimized Travel Itinerary| Machines
-  Machines <-->|Status Sync & Safety Shutdown| DB_Maintenance
-
-## 
+##
