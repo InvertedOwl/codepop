@@ -728,14 +728,72 @@ The following technologies are proposed for the initial implementation of CodePo
 * **External Systems and APIs:**  
   * **Payment System:** Stripe  
     
+Purpose:
+  - Handles payments either on a separate, pre-built linked page or an in-built one
+  - Provides versatility, enabling payments with most cards and Google/Apple wallet
+  - Handles payment fraud and security 
+  - Chosen for ease of implementation, security, and access to all features for free (they have a processing fee = part of the order, we will not actually sell any soda as students)
+
+  Inputs:
+  - Payment info
+  Outputs:
+  - Payment confirmation
+
   * **Geolocation:** Mapbox  
+  - API for map and navigation, needed for geolocation features
+  - Aware of traffic, useful for geolocation-based freshly-made drinks.
+  - Free tier should enable the functionality we need for geolocation-based drink readiness.
+  - Chosen for API specifically made to handle getting drivers to our locations, which is a necessary part of the company.
+  - Possible applications for assisting resupply manager in their duties.
+
+  Inputs: 
+  - Position of user
+  Output: 
+  - Time to reach a CodePop store
     
   * **AI Chatbot:** DialoGPT from huggingface.co  
-      
+  - Pre-trained, conversational response model (Needed for helper chatbot / feedback intake)
+  - Huggingface offers a library to make implementation of the model easier.
+  - Should be sufficient for AI creation of randomized drinks (requirements specify that an AI MUST create the 'random' drinks.)
+  - (Appears to be considered inferior to a different, similar model, Godel. While Dialo should be more than enough for our purposes, this deserves a mention)
+  - Chosen for its suitability to the tasks at hand, free and easy implementability, and suitability to the tasks at hand.
+
+  Input:
+  - User queries
+  - Prompt to suggest a dirty soda 
+  Output:
+  - Answer to query
+  - A suggested dirty soda.
+
+
   * **Notifications**  
-    * **Push:** 
+    * **Push:**  Firebase
+    - Features cloud based notifications (needed for push notifications)
+    - Features in-app targeted notifications (useful for app tutorial)
+    - Provides authorization for close-to-backend users like managers and admins (useful for permission management)
+    - Chosen for clear utility in terms of app-based notification support
+
+   Input:
+   - Customer phone number 
+   - Group to recieve notification (can be a 1-1 identifier, or all who have opted into "notify me about promotions," etc.)
+   - Message contents
+
+   Outputs:
+   - Notification to mobile users of CodePop app.
+
+  
       
     * **Email:** Django  
+    - Django features both an email module and some quick wrappers for basic functions like sending an email. Needed for customers who order without a phone number.
+    - Uses SMTP or ESMTP email protocols, enabling emails for all sorts of devices. 
+    - Chosen for ease of setup and use. Should be sufficient for notifiication purposes. 
+    - Sends normal emails, could be used for features like automatic alerts for managers or repair staff.
+
+     Inputs:
+    - Target (customer) email address
+    - Body of message
+    - Subject of message
+     Outputs: SMTP email to target. 
       
 
 ## **7\. User Interface (UI) Design Overview**
@@ -846,9 +904,50 @@ The following technologies are proposed for the initial implementation of CodePo
 ## **8\. Input and Output (I/O)**
 
 * Input  
- 
+  * User Information  
+    * Username  
+    * Email  
+    * Password  
+    * Preferences  
+    * Payment Method  
+    * Customer Complaints  
+    *
+  * Geolocation (MapBox)  
+    * How close the user is to a store location  
+    * If user does not consent to geolocation, an “I’m ready” button or a set time will be input by the user instead  
+  * Stripe  
+    * User's payment information 
+  * AI  
+    * Users provide feedback to the AI chatbot.
+    * Users may ask the AI for a randomized drink.
+    * User ratings used to train the AI as to what flavors/drinks are more popular
+  * Navigational Input  
+    * User will use buttons, drop-down menus, etc. to navigate through the app/website
+  * Supply Requests
+    * Store managers can send supply requests to nearby supply hub as supplies get low.
+    * Supply levels can be changed manually or have status requested by logistics managers to keep stock levels accurate.
+  * Machine Status
+    * Machine status is reduced over time, (prompting regular maintenance from repair staff).
+    * Machine status can be manually changed if unforeseen failures occur.
+    * Repair staff, admins, managers can request machine status at any time to judge if the machines are being properly upkept.
+    
+  
 
 * Output  
+  * Notifications(Firebase/Django)
+    * User will get notifications either through email (sign up confirmation) or by push notification (drink-is-ready indicator, event notifications \[ex. Birthday, holiday, change to seasonal menu\], etc.)  
+  * Geolocation (MapBox)  
+    * Predicts time until user reaches a CodePop store.
+  * Stripe  
+    * Send user confirmation that a purchase has been made.
+  * AI(DialoGPT)
+    * Responds to user feedback and offers to start refund/remake appeal.
+    * Creates a drink suggestion for the user
+  * UI Output  
+    * User navigation input will bring them to different screens/sections of the app that will be shown visually to the user.
+  * Store Information  
+    * API may be used to show the manager graphs of the store’s revenue, stock, etc.
+    * Reports are sent automatically when machine status is low or stock of an ingredient is low to the manager.
  
 
 ## **9\. Security and Privacy**
