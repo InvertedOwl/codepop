@@ -725,102 +725,117 @@ The following technologies are proposed for the initial implementation of CodePo
 
 ## **6\. Integration Points (External Interfaces)**
 
-* **External Systems and APIs:**  
+* **External Systems and APIs:**
   * **Payment System:** Stripe  
     
 Purpose:
   - Handles payments either on a separate, pre-built linked page or an in-built one
+
   - Provides versatility, enabling payments with most cards and Google/Apple wallet
+
   - Handles payment fraud and security 
+
   - Chosen for ease of implementation, security, and access to all features for free (they have a processing fee = part of the order, we will not actually sell any soda as students)
 
   Inputs:
+
   - Payment info
   
   Outputs:
+
   - Payment confirmation
 
   * **Geolocation:** Mapbox 
 
 
   - API for map and navigation, needed for geolocation features
+
   - Aware of traffic, useful for geolocation-based freshly-made drinks.
+
   - Free tier should enable the functionality we need for geolocation-based drink readiness.
+
   - Chosen for API specifically made to handle getting drivers to our locations, which is a necessary part of the company.
+
   - Possible applications for assisting resupply manager in their duties.
 
   Inputs: 
+
   - Position of user
   
   Outputs: 
+
   - Time to reach a CodePop store
     
   * **AI Chatbot:** DialoGPT from huggingface.co  
 
-
   - Pre-trained, conversational response model (Needed for helper chatbot / feedback intake)
+
   - Huggingface offers a library to make implementation of the model easier.
+
   - Should be sufficient for AI creation of randomized drinks (requirements specify that an AI MUST create the 'random' drinks.)
+
   - (Appears to be considered inferior to a different, similar model, Godel. While Dialo should be more than enough for our purposes, this deserves a mention)
+
   - Chosen for its suitability to the tasks at hand, free and easy implementability, and suitability to the tasks at hand.
 
   Inputs:
+
   - User queries
+
   - Prompt to suggest a dirty soda 
 
   Outputs:
+
   - Answer to query
+
   - A suggested dirty soda
 
 
-**Notifications**:
+* **Notifications**:
 
-  **Push:**  Firebase
-
-
-    - Features cloud based notifications (needed for push notifications)
-
-    - Features in-app targeted notifications (useful for app tutorial)
-
-    - Provides authorization for close-to-backend users like managers and admins (useful for permission management)
-
-    - Chosen for clear utility in terms of app-based notification support
-
-   Inputs:
-
-   - Customer phone number 
-
-   - Group to recieve notification (can be a 1-1 identifier, or all who have opted into "notify me about promotions," etc.)
-
-   - Message contents
-
-   Outputs:
-
-   - Notification to mobile users of CodePop app
-
+  * **Push:**  Firebase
   
-      
-  **Email**: Django  
-
-   - Django features both an email module and some quick wrappers for basic functions like sending an email. Needed for customers who order without a phone number.
-
-   - Uses SMTP or ESMTP email protocols, enabling emails for all sorts of devices. 
-
-   - Chosen for ease of setup and use. Should be sufficient for notifiication purposes. 
-
-   - Sends normal emails, could be used for features like automatic alerts for managers or repair staff.
-
+  - Features cloud based notifications (needed for push notifications)
+  
+  - Features in-app targeted notifications (useful for app tutorial)
+  
+  - Provides authorization for close-to-backend users like managers and admins (useful for permission management)
+  
+  - Chosen for clear utility in terms of app-based notification support
+  
   Inputs:
+  
+  - Customer phone number 
+  
+  - Group to recieve notification (can be a 1-1 identifier, or all who have opted into "notify me about promotions," etc.) 
+  
+- Message contents
 
-   - Target (customer) email address
-
-   - Body of message
-
-   - Subject of message
-
+  Outputs:
+  
+  - Notification to mobile users of CodePop app
+  
+  * **Email**: Django  
+  
+  - Django features both an email module and some quick wrappers for basic functions like sending an email. Needed for customers who order without a phone number.
+  
+  - Uses SMTP or ESMTP email protocols, enabling emails for all sorts of devices. 
+  
+  - Chosen for ease of setup and use. Should be sufficient for notifiication purposes. 
+  
+  - Sends normal emails, could be used for features like automatic alerts for managers or repair staff.
+  
+  Inputs:
+  
+  - Target (customer) email address
+  
+  - Body of message
+  
+  - Subject of message
+  
   Outputs: 
-     
-   - SMTP email to target
+  
+  - SMTP email to target
       
 
 ## **7\. User Interface (UI) Design Overview**
