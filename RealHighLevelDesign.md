@@ -1072,7 +1072,7 @@ Purpose:
 **Interactions Diagram**
 
 Below is a breakdown of interactions in the CodePop app. 
-
+```mermaid
  graph LR 
   %% System Actors & Clients
   subgraph Actors["System Actors & Clients"]
@@ -1141,5 +1141,7 @@ Below is a breakdown of interactions in the CodePop app.
   RepairStaff -->|Upload Maintenance CSV| RouteAI
   RouteAI -->|Optimized Travel Itinerary| Machines
   Machines <-->|Status Sync & Safety Shutdown| DB_Maintenance
+
+  ```
 
 ##
