@@ -744,15 +744,15 @@
   * Risk: The newest change wins, so someone with a stolen store key could mark a change with a future time and it would beat real data.
   * Mitigation: Every change is signed. A store ignores changes with a time too far ahead of its own clock, and ignores anything signed by a revoked key.
 
- * **Conflicting Data**
+* **Conflicting Data**
   * Risk: Two stores can change the same thing before they sync, and one change gets lost. Points are the worst case, because a user could spend the same points at two stores.
   * Mitigation: Points are saved as a list of earn and spend entries instead of one number. Stores only add entries, and the lists are combined when they sync, so nothing gets overwritten.
 
-  * **Slow Updates**
-    * Risk: A change only reaches other stores at the next sync. If an admin freezes a hacked account, other stores keep accepting it until then.
-    * Mitigation: Freezing an account and revoking a store key are sent right away instead of waiting for the next sync.
+* **Slow Updates**
+  * Risk: A change only reaches other stores at the next sync. If an admin freezes a hacked account, other stores keep accepting it until then.
+  * Mitigation: Freezing an account and revoking a store key are sent right away instead of waiting for the next sync.
 
- * **Role or Scope Bypass**
+* **Role or Scope Bypass**
   * Risk: A manager sees another store's revenue, or a repair worker sees user data.
   * Mitigation: The server checks the role and the scope on every request using the user's token, not anything the app sends. We test every role against what they should be able to do.
 
