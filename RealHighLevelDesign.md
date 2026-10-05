@@ -215,33 +215,402 @@
 
 ### **Data Model:**
 
-* **Key Entities**  
- 
+* **General Conventions**
+  * All primary keys are UUIDs rather than auto-incrementing integers, so store nodes never generate conflicting IDs while syncing or operating offline (see Data Access Layer).
+  * Every synced entity also stores **updatedAt**, **originStoreId**, and **version** (a hybrid logical clock timestamp) for synchronization and conflict resolution. These fields are not repeated in each entity below.
+  * These tables adhere to First Normal Form (1NF), meaning that each thing is stored as an atomic value rather than as a comma-separated list.
+  * In this list of key entities, sections may be labeled as *(S)* or *(C)*, which follow the same conventions as the MoSCoW Analysis in the Requirements Document. They indicate functionality that may be added to the program in the future. The unlabeled tables or fields indicate that they should be implemented now.
+  * **Key Entities**
+  * **Accounts and Locations**
+    * **User:** Represents a person who uses the application with an account, whether a customer or a staff member. General users without an account do not have a User entry. The User entity stores all the necessary information about the user, such as login credentials and profile details.
+      * **id:** (Primary Key) A unique identifier for each user.
+      * **username:** The user's chosen name for logging in and identification within the app.
+      * **email:** The user's email address
+        * Encryption: **Yes**, since this is personally-identifiable data
+      * **emailHash:** A keyed hash (HMAC-SHA256) of the email address with a unique index, used to look up a user by email at login since the email itself is encrypted.
+      * **password:** The user's password, stored securely
+        * Hashed: **Yes** (PBKDF2/Argon2), since a database breach would result in every user having their accounts vulnerable
+      * **role:** Defines the role of the user (general account user, staff, manager, logistics_manager, repair_staff, admin, super_admin)
+      * **preferredStoreId:** *(C)* (Foreign Key, nullable) The user's preferred store, used as the default location for their orders.
+      * **regionId:** (Foreign Key, nullable) The region a logistics manager is responsible for. Null for other roles.
+      * **homeStoreId:** (Foreign Key) The store node that approves actions that must never happen twice for this account, such as spending loyalty points.
+      * **tutorialCompleted:** *(S)* Whether the user has completed the current version of the tutorial.
+      * **tutorialOptOut:** *(C)* Whether the user has disabled future interface tutorials.
+      * **isFrozen:** Whether the user account is frozen by an admin
+      * **dateJoined:** A timestamp of the day the user made their account
+      * **lastLogin:** A timestamp of when this user last logged into their account
+    * **StaffAssignment:** A join table linking staff members (staff, managers, admins, and repair staff) to the stores they are responsible for. This is used to enforce store-level data isolation. The pair (userId, storeId) is unique.
+      * **id:** (Primary Key) A unique identifier for each assignment.
+      * **userId:** (Foreign Key) Links the assignment to the staff member.
+      * **storeId:** (Foreign Key) Links the assignment to the store.
+    * **Region:** Represents one of the 7 geographic regions that stores and supply hubs belong to.
+      * **id:** (Primary Key) A unique identifier for each region.
+      * **name:** The display name of the region.
+    * **Store:** Represents a specific store location
+      * **id:** (Primary Key) A unique identifier for each store location
+      * **name:** The display name of the store
+      * **regionId:** (Foreign Key) Links the store to its region.
+      * **publicKey:** The public key for cryptographically signing messages from this store to other stores. Since this is a public key, it does not need to be encrypted.
+      * **address:** This store's physical address
+      * **latitude / longitude:** The store's coordinates, used for nearby store suggestions and delivery distance calculations.
+      * **openingHours:** The store's hours for each day of the week, used to decide whether orders can be started now or only scheduled.
+      * **isActive:** Whether the store is currently operating.
+    * **SupplyHub:** Represents a regional supply hub that stocks and delivers supplies to stores. A hub must be within 1,000 miles of every store it supplies.
+      * **id:** (Primary Key) A unique identifier for each supply hub.
+      * **name:** The display name of the supply hub.
+      * **regionId:** (Foreign Key) Links the hub to its region.
+      * **address:** The hub's physical address.
+      * **latitude / longitude:** The hub's coordinates, used to enforce the 1,000-mile delivery limit.
+  * **Drinks and Preferences**
+    * **Ingredient:** Represents an ingredient that goes into a drink, such as a soda flavor, syrup, cream, or add-in. Ingredients are shared by all stores; each store's stock of an ingredient is tracked in Inventory.
+      * **id**: (Primary Key) A unique identifier for each drink ingredient
+      * **name**: The display name of the ingredient (e.g., "Diet Coke", "Vanilla")
+      * **category**: The type of ingredient (soda, syrup, cream, or add-in)
+      * **unit**: How the ingredient is measured (e.g., tablespoons, cups)
+      * **isActive**: Whether this ingredient is currently offered
+    * **Preference**: Stores individual drink preferences for each user. The pair (userId, ingredientId) is unique.
+      * **id**: (Primary Key) A unique identifier for each preference entry.  
+      * **userId**: (Foreign Key) Links the preference to the user who selected it.  
+      * **ingredientId**: (Foreign Key) A link to the ingredient the associated user has a preference for (e.g., "Diet Coke", "Vanilla").
+      * **preferenceType**: Whether the user likes the ingredient (the AI is more likely to suggest it) or dislikes it (the AI will never suggest it).
+    * **Drink:** Represents a drink recipe. This includes set menu drinks, seasonal drinks, and custom drinks created manually or by the AI. Drinks are immutable once they have been ordered; editing a drink creates a new Drink entry so past orders keep their original recipe.
+      * **id**: (Primary Key) A unique identifier for each drink
+      * **name**: The display name of the drink (e.g., "Dirty Dr Pepper", or a user-chosen name for a custom drink)
+      * **source**: How the drink was created (menu, manual, or AI-generated)
+      * **createdByUserId**: (Foreign Key, nullable) Links a custom drink to the user who created it. This field is null for menu drinks and for drinks created by general users without an account.
+      * **size**: The size of the drink (e.g., small, medium, large), which affects price and loyalty point cost
+      * **iceLevel**: The amount of ice in the drink (none, light, medium, or heavy)
+      * **basePrice**: The current price of the drink
+      * **isSeasonal**: *(C)* Whether this is a seasonal menu drink
+      * **availableFrom / availableUntil**: *(C)* The dates a seasonal drink is offered. Null for drinks that are always available.
+      * **isActive**: Whether this drink can currently be ordered (e.g., a menu drink may be retired)
+      * **createdAt**: A timestamp of when this drink was created
+    * **DrinkIngredient:** A join table linking a drink to the ingredients it contains, along with how much of each ingredient is used.
+      * **id**: (Primary Key) A unique identifier for each drink-ingredient entry
+      * **drinkId**: (Foreign Key) Links this entry to a drink
+      * **ingredientId**: (Foreign Key) Links this entry to an ingredient
+      * **amount**: The amount of this ingredient used in the drink, measured in the ingredient's unit
+    * **FavoriteDrink:** A join table recording which drinks a user has favorited. The pair (userId, drinkId) is unique. Favorites belong to the user, not a store, so they can be ordered at any store that stocks the drink's ingredients.
+      * **id**: (Primary Key) A unique identifier for each favorite entry
+      * **userId**: (Foreign Key) Links the favorite to the user
+      * **drinkId**: (Foreign Key) Links the favorite to the drink
+      * **createdAt**: A timestamp of when the drink was favorited
+    * **Rating:** Allows users to rate drinks they have ordered
+      * **id**: (Primary Key) A unique identifier to each rating.
+      * **userId**: (Foreign Key) Links the rating to the user that made it
+      * **drinkId**: (Foreign Key) Links the rating to the drink being rated. The pair (userId, drinkId) is unique, so a user can rate each drink at most once.
+      * **orderId**: (Foreign Key) Links the rating to the order the drink came from, so only drinks the user has ordered can be rated.
+      * **rating**: The rating the user gave the drink (e.g. zero to five stars)
+      * **comment**: An optional written review
+      * **createdAt**: A timestamp of when the rating was made
+    * **SharedDrinkLink** *(C)*: Represents a link a user shares on social media so others can load the drink.
+      * **id**: (Primary Key) A unique identifier for each shared link
+      * **drinkId**: (Foreign Key) Links the shared link to the drink
+      * **sharedByUserId**: (Foreign Key) Links the shared link to the user who shared it
+      * **code**: The unique code used in the link
+      * **createdAt**: A timestamp of when the link was created
+  * **Orders and Payments**
+    * **Order:** Represents a purchase made by a user, containing details about the drinks ordered, their status, and pickup information.
+      * **id:** (Primary Key) A unique identifier for each order.
+      * **userId:** (Foreign Key, nullable) Links the order to the user who placed it. Null for general users ordering without an account.
+      * **storeId:** (Foreign Key) Links the order to the store that made it.
+      * **status:** The current status of the order (scheduled, waiting to start, in-progress, ready, picked up, thrown out, canceled).
+      * **startMethod:** How the order is started (start button, scheduled time, or geolocation).
+      * **scheduledReadyTime:** The time the user wants the order ready, if scheduled.
+      * **pickupCode:** The code the customer enters at the pickup cooler to collect their order. This is also encoded in the order's QR code.
+      * **coolerId:** (Foreign Key, nullable) The pickup cooler the finished order was placed in.
+      * **totalPrice:** The total price of the order.
+      * **originalOrderId:** (Foreign Key, nullable) If this order is a free remake, links to the original order.
+      * **createdAt:** The time when the order was placed.  
+      * **startedAt:** The time the store began making the order.
+      * **readyAt:** The time the order was placed in a pickup cooler.
+      * **pickedUpAt:** The time the customer picked up the order. Together with startedAt and readyAt, this is used for the dashboard's wait time and pickup time statistics.
+    * **OrderItem:** Represents a single drink within an order, either a set menu drink or a custom drink.
+      * **id:** (Primary Key) A unique identifier for each order item.
+      * **orderId:** (Foreign Key) Links this item to its order.
+      * **drinkId:** (Foreign Key) Links this item to the drink ordered.
+      * **quantity:** How many of this drink were ordered.
+      * **unitPrice:** The price of one drink at the time the order was placed.
+    * **Payment:** Represents payment transactions associated with orders. It stores information about the payment process and its status.
+      * **id:** (Primary Key) A unique identifier for each payment transaction.
+      * **orderId:** (Foreign Key) Links the payment to the specific order.
+      * **userId:** (Foreign Key, nullable) Links the payment to the user who made it. This may differ from the user who placed the order (e.g., when a bill is split), and is null for general users.
+      * **amount:** The total amount paid.
+      * **paymentMethod:** How the payment was made (e.g., card or loyalty points).
+      * **processorPaymentId:** The ID of the payment in the third-party payment processor (e.g., Stripe). Null for payments made with loyalty points.
+      * **paymentStatus:** Indicates whether the payment was queued (made while the store was offline), pending, successful, or failed.
+      * **createdAt:** A timestamp for when this order was paid for. If the payment failed for some reason, then the time this order's payment failed.
+    * **Refund:** Represents a full or partial refund of a payment. A payment can have multiple refunds. Refunds require a human to approve them, except automatic refunds when an order is canceled before it is made.
+      * **id:** (Primary Key) A unique identifier for each refund.
+      * **paymentId:** (Foreign Key) Links the refund to the payment being refunded.
+      * **amount:** The amount refunded (used for revenue calculations).
+      * **reason:** Why the refund was issued (e.g., canceled order, complaint).
+      * **approvedByUserId:** (Foreign Key, nullable) The manager or admin who approved the refund. Null for automatic cancellation refunds.
+      * **status:** The status of the refund (requested, approved, denied, completed).
+      * **createdAt:** A timestamp of when the refund was requested.
+    * **Revenue:** A derived summary table used for manager dashboards and for keeping historical records. Revenue is calculated from successful payments, minus refunds and store expenses.
+      * **id:** (Primary Key) A unique identifier for each revenue entry.
+      * **storeId:** (Foreign Key) Links this revenue report to a specific store.
+      * **date:** The date for the recorded revenue data. This date is unique for (storeId, date), since the revenue calculation should be a distinct time period for one store (i.e. not overlap).
+      * **grossAmount:** The total amount of gross income from successful orders for the date the revenue is calculated
+      * **refundAmount:** The total amount of money refunded for the date the revenue is calculated
+      * **expenseAmount:** The total store spending (from StoreExpense) for the date the revenue is calculated
+      * **netAmount:** The gross amount minus refunds and expenses.
+      * **createdAt:** A timestamp indicating when this revenue data was generated
+    * **StoreExpense:** Represents money a store spends, such as restocking supplies or machine repairs, so spending can be tracked for each location.
+      * **id:** (Primary Key) A unique identifier for each expense.
+      * **storeId:** (Foreign Key) Links the expense to the store.
+      * **category:** The type of expense (e.g., supplies, repair, other).
+      * **amount:** The amount spent.
+      * **description:** A short description of the expense.
+      * **date:** The date of the expense.
+    * **LoyaltyAccount** *(C)*: Represents a user's loyalty program membership. The balance is derived from the user's point transactions.
+      * **id:** (Primary Key) A unique identifier for each loyalty account.
+      * **userId:** (Foreign Key) Links the loyalty account to the user. Each user has at most one.
+      * **level:** The user's current loyalty level.
+    * **PointsTransaction** *(C)*: Represents points being earned, spent, or refunded. The account balance is the sum of these entries.
+      * **id:** (Primary Key) A unique identifier for each transaction.
+      * **loyaltyAccountId:** (Foreign Key) Links the transaction to the loyalty account.
+      * **orderId:** (Foreign Key) Links the transaction to the order it came from.
+      * **type:** Whether the points were earned, spent, or refunded.
+      * **points:** The number of points (positive when earned or refunded, negative when spent).
+      * **createdAt:** A timestamp of when the transaction occurred.
+  * **Pickup**
+    * **PickupCooler:** Represents a pickup cooler at a store where finished orders wait for the customer.
+      * **id:** (Primary Key) A unique identifier for each cooler.
+      * **storeId:** (Foreign Key) Links the cooler to its store.
+      * **status:** Whether the cooler is empty, in use, or out of service.
+      * **currentOrderId:** (Foreign Key, nullable) The order currently in the cooler.
+      * **occupiedSince:** When the current order was placed in the cooler, used to show how long it has been waiting and to throw out old orders.
+    * **QRCode:** Represents QR codes used in stores for opening the fridges so the user can get their order. The QR code encodes the order's pickup code.
+      * **id:** (Primary Key) A unique identifier for each QR code entry.
+      * **orderId:** (Foreign Key) Links the QR code to a specific order that contains soda.
+      * **qrCodeData:** The data or link that the QR code contains (e.g., a link to open the fridge).
+      * **usedAt:** A timestamp for when the QR code is used to access the fridge, if it is used.
+      * **expirationTime:** The time when the QR code expires and is no longer usable.  
+  * **Inventory and Supply**
+    * **Inventory:** Represents a store's or supply hub's stock of one ingredient. Tracks the quantity and threshold levels for restocking. Each inventory entry belongs to either a store or a supply hub, but not both. The pairs (storeId, ingredientId) and (supplyHubId, ingredientId) are unique.
+      * **id:** (Primary Key) A unique identifier for each inventory item.
+      * **ingredientId:** (Foreign Key) Links the inventory to the ingredient being stocked.
+      * **storeId:** (Foreign Key, nullable) Links the inventory to a specific store
+      * **supplyHubId:** (Foreign Key, nullable) Links the inventory to a specific supply hub
+      * **quantity:** The current amount of the item in stock, derived from InventoryUsage entries
+      * **thresholdLevel:** The minimum quantity before a restock notification is triggered.
+      * **lastUpdated:** The date and time when the inventory was last updated.
+    * **InventoryUsage:** A log of every change to an inventory item. This history is used by the AI to estimate usage rates and predict when stock will run low, and it allows inventory changes from multiple nodes to merge correctly.
+      * **id:** (Primary Key) A unique identifier for each usage entry.
+      * **inventoryId:** (Foreign Key) Links the entry to the inventory item.
+      * **orderId:** (Foreign Key, nullable) The order that used the stock, if any.
+      * **changeAmount:** The change in quantity (negative for usage, positive for restocks).
+      * **reason:** Why the quantity changed (order, restock, waste, or correction).
+      * **createdAt:** A timestamp of when the change occurred.
+    * **Shipment:** Represents a delivery of supplies from a supply hub to a store, managed by logistics managers.
+      * **id:** (Primary Key) A unique identifier for each shipment.
+      * **supplyHubId:** (Foreign Key) The hub the shipment is sent from.
+      * **storeId:** (Foreign Key) The store the shipment is sent to.
+      * **status:** The status of the shipment (planned, in transit, delivered, canceled).
+      * **scheduledDate:** The date the shipment is scheduled to arrive.
+      * **deliveredAt:** A timestamp of when the shipment was delivered.
+    * **ShipmentItem:** Represents one ingredient within a shipment.
+      * **id:** (Primary Key) A unique identifier for each shipment item.
+      * **shipmentId:** (Foreign Key) Links the item to its shipment.
+      * **ingredientId:** (Foreign Key) Links the item to the ingredient being shipped.
+      * **quantity:** The amount being shipped.
+    * **SupplySchedule:** Represents a recurring supply plan for a store, created or updated by logistics managers based on usage patterns.
+      * **id:** (Primary Key) A unique identifier for each supply schedule.
+      * **supplyHubId:** (Foreign Key) The hub supplying the store.
+      * **storeId:** (Foreign Key) The store being supplied.
+      * **ingredientId:** (Foreign Key) The ingredient being supplied.
+      * **quantity:** The amount delivered each time.
+      * **frequency:** How often the delivery occurs (e.g., weekly).
+      * **createdByUserId:** (Foreign Key) The logistics manager who created the schedule.
+  * **Machines and Maintenance**
+    * **Machine:** Represents an automated drink-making machine at a store.
+      * **id:** (Primary Key) A unique identifier for each machine.
+      * **storeId:** (Foreign Key) Links the machine to its store.
+      * **machineType:** The type of machine.
+      * **status:** The machine's current status (operational, warning, shut down, or under repair).
+      * **statusRecordedAt:** A timestamp of when the current status was recorded.
+      * **operationalSince:** The date the machine began being operational.
+      * **warningStartedAt:** When the machine entered warning status. Null if it is not in warning.
+      * **maxWarningDuration:** The maximum time the machine may run in warning status before it is automatically shut down.
+    * **MaintenanceSchedule:** Represents a scheduled repair or maintenance visit for a machine. These can be imported from CSV files.
+      * **id:** (Primary Key) A unique identifier for each maintenance entry.
+      * **machineId:** (Foreign Key) Links the entry to the machine being serviced.
+      * **assignedToUserId:** (Foreign Key) The repair staff member assigned to the visit.
+      * **scheduledDate:** The date the visit is scheduled for.
+      * **completedAt:** A timestamp of when the work was completed. Null if not yet done.
+      * **notes:** Notes about the work performed.
+  * **Support and Notifications**
+    * **SupportTicket:** Represents a customer complaint or support request, whether opened through the AI help bot or from a low rating. Managers can view tickets for their store.
+      * **id:** (Primary Key) A unique identifier for each ticket.
+      * **userId:** (Foreign Key, nullable) The user who opened the ticket.
+      * **storeId:** (Foreign Key, nullable) The store the issue relates to.
+      * **orderId:** (Foreign Key, nullable) The order the issue relates to.
+      * **ratingId:** (Foreign Key, nullable) The low rating that triggered the ticket, if any.
+      * **type:** The type of request (e.g., complaint, refund request, remake request).
+      * **status:** The ticket's status (open, escalated to a human, resolved).
+      * **resolvedByUserId:** (Foreign Key, nullable) The staff member who resolved the ticket.
+      * **createdAt:** A timestamp of when the ticket was opened.
+    * **ChatMessage:** Represents a single message in a support conversation between a user and the AI help bot or a human.
+      * **id:** (Primary Key) A unique identifier for each message.
+      * **ticketId:** (Foreign Key) Links the message to its support ticket.
+      * **sender:** Who sent the message (user, AI, or staff).
+      * **message:** The content of the message.
+      * **createdAt:** A timestamp of when the message was sent.
+    * **Notification:** Represents notifications sent to users, informing them of order status updates, inventory issues, machine warnings, or other important messages.  
+      * **id:** (Primary Key) A unique identifier for each notification.  
+      * **userId:** (Foreign Key) Links the notification to the specific user.  
+      * **storeId:** (Foreign Key, nullable) The store the notification relates to, for store alerts sent to managers.
+      * **orderId:** (Foreign Key, nullable) The order the notification relates to.
+      * **inventoryId:** (Foreign Key, nullable) The inventory item the notification relates to (e.g., low stock).
+      * **machineId:** (Foreign Key, nullable) The machine the notification relates to (e.g., machine warning).
+      * **message:** The content of the notification.  
+      * **type:** The type of notification (e.g., order update, pickup reminder, low stock, machine warning, promotional message).
+      * **qrCodeId:** (Foreign Key) Links this notification to a QR code. This field may be null if there is no QR code associated with this notification. 
+      * **isRead:** Whether the user has read the notification.
+      * **timestamp:** The time when the notification was sent.  
+  * **System**
+    * **CSVImport:** Represents an uploaded CSV file of machine maintenance records or supply usage data.
+      * **id:** (Primary Key) A unique identifier for each import.
+      * **uploadedByUserId:** (Foreign Key) The repair staff member or logistics manager who uploaded the file.
+      * **importType:** The kind of data in the file (maintenance records or supply usage).
+      * **status:** The result of the import (validating, succeeded, or failed).
+      * **errors:** The line-by-line validation errors (line number, field, and message), if any.
+      * **createdAt:** A timestamp of when the file was uploaded.
+    * **SyncOutbox:** Stores changes waiting to be sent to other store nodes. A row is written in the same transaction as the change it describes (see Data Access Layer).
+      * **id:** (Primary Key) A unique identifier for each outbox entry.
+      * **entityType:** The type of entity that changed (e.g., Order, Preference).
+      * **entityId:** The ID of the entity that changed.
+      * **operation:** The kind of change (create, update, or delete).
+      * **payload:** The changed data.
+      * **version:** The hybrid logical clock timestamp of the change.
+      * **sentAt:** A timestamp of when the change was sent to peers. Null if not yet sent.
 * **Relationships**  
- 
+  * **Accounts and Locations**
+    * **Region to Store:** One-to-Many (A region contains many stores; each store is in one region.)
+    * **Region to SupplyHub:** One-to-Many (A region has one or more supply hubs.)
+    * **Region to User:** One-to-Many (A logistics manager is responsible for one region.)
+    * **User to Store:** Many-to-Many through StaffAssignment (A staff member can be assigned to multiple stores, and a store can have multiple staff members.)
+    * **Store to User:** One-to-Many (A store can be the preferred store or home store of many users.)
+  * **Drinks and Preferences**
+    * **User to Preference:** One-to-Many (Each user can have multiple preferences, and each preference is a unique value for that user).
+    * **Ingredient to Preference:** One-to-Many (One ingredient may be the preference of multiple users).
+    * **User to Drink:** One-to-Many (A user can create multiple custom drinks; set menu drinks have no creator.)
+    * **User to Drink:** Many-to-Many through FavoriteDrink (A user can favorite many drinks, and a drink can be favorited by many users.)
+    * **Drink to Ingredient:** Many-to-Many through DrinkIngredient (A drink contains multiple ingredients, and one ingredient may be part of many drinks.)
+    * **User to Rating:** One-to-Many (A user can have multiple ratings, one for each drink)
+    * **Drink to Rating:** One-to-Many (A drink can be rated by many users.)
+    * **Drink to SharedDrinkLink:** One-to-Many (A drink can be shared many times.)
+  * **Orders and Payments**
+    * **User to Order:** One-to-Many (A user can place multiple orders; general users' orders have no user.)
+    * **Store to Order:** One-to-Many (A store fulfills many orders.)
+    * **Order to OrderItem:** One-to-Many (An order can include multiple drinks, and each order item belongs to exactly one order)
+    * **Drink to OrderItem:** One-to-Many (A drink can be ordered many times; each order item is exactly one drink.)
+    * **Order to Order:** One-to-Zero-Or-One (A remake order links back to the original order.)
+    * **Order to Payment:** One-to-Many (An order may have multiple payments. For example, if a bill is split between two cards, or between a card and loyalty points).
+    * **User to Payment:** One-to-Many (A user can pay multiple times for different orders)
+    * **Payment to Refund:** One-to-Many (A payment can be refunded in several partial refunds.)
+    * **Store to Revenue:** One-to-Many (A store has one revenue entry per day.)
+    * **Store to StoreExpense:** One-to-Many (A store has many expenses.)
+    * **User to LoyaltyAccount:** One-to-Zero-Or-One (A user has at most one loyalty account.)
+    * **LoyaltyAccount to PointsTransaction:** One-to-Many (A loyalty account has many point transactions.)
+  * **Pickup**
+    * **Store to PickupCooler:** One-to-Many (A store has multiple pickup coolers.)
+    * **PickupCooler to Order:** One-to-Many (A cooler holds many orders over time, but at most one at a time.)
+    * **Order to QRCode:** One-to-One (A QR code is generated for an order.)
+  * **Inventory and Supply**
+    * **Ingredient to Inventory:** One-to-Many (An ingredient is stocked at many stores and supply hubs; each inventory entry is one ingredient at one location.)
+    * **Store to Inventory:** One-to-Many (A store stocks many ingredients.)
+    * **SupplyHub to Inventory:** One-to-Many (A supply hub stocks many ingredients.)
+    * **Inventory to InventoryUsage:** One-to-Many (An inventory item has many usage and restock entries.)
+    * **SupplyHub to Shipment:** One-to-Many (A hub sends many shipments.)
+    * **Store to Shipment:** One-to-Many (A store receives many shipments.)
+    * **Shipment to ShipmentItem:** One-to-Many (A shipment contains multiple ingredients.)
+    * **Store to SupplySchedule:** One-to-Many (A store can have supply schedules for many ingredients.)
+  * **Machines and Maintenance**
+    * **Store to Machine:** One-to-Many (A store has multiple machines.)
+    * **Machine to MaintenanceSchedule:** One-to-Many (A machine has many maintenance visits over time.)
+    * **User to MaintenanceSchedule:** One-to-Many (A repair staff member is assigned many maintenance visits.)
+  * **Support and Notifications**
+    * **User to SupportTicket:** One-to-Many (A user can open many support tickets.)
+    * **Store to SupportTicket:** One-to-Many (A store can have many complaints.)
+    * **SupportTicket to ChatMessage:** One-to-Many (A ticket contains a conversation of many messages.)
+    * **Rating to SupportTicket:** One-to-Zero-Or-One (A low rating may open a support ticket.)
+    * **User to Notification:** One-to-Many (A user can receive multiple notifications.) 
+    * **Notification to QRCode:** One-to-Zero-Or-One (The QR code is sent to the user as a notification, but not all notifications have a QR code associated with them.)
+  * **System**
+    * **User to CSVImport:** One-to-Many (A repair staff member or logistics manager can upload many CSV files.)
 
 ### **Database Design:**
 
-* **Relational Database (PostgreSQL):**
-* **Major Tables in PostgreSQL** (Mapped from Django Models):  
-   
+* **Relational Database (PostgreSQL):** Well-suited for managing complex relationships and ensuring transactional integrity. PostgreSQL is mature, open-source, reliable, and robust. 
 * **Relationships in PostgreSQL:**  
-  
+  * Defined through Foreign Keys and Many-to-Many relationships in Django models. Django automatically handles join tables for Many-to-Many relationships.
 * **Indexes**  
+  * Django creates indexes on primary keys and foreign keys by default. You can create additional indexes using the db\_index=True option in model fields or Meta class options for performance optimization.
 
 ### **Data Access Layer:**
 
-
+* In Django, the data access layer is primarily handled through the ORM, which abstracts SQL queries into Python code.
+* **Data Distribution:** To meet the decentralization, peer-to-peer synchronization, offline autonomy, and no-central-lock requirements, there is no central CodePop database. Every store runs its own PostgreSQL node, and data is split into three tiers based on who owns and writes it.
+  * **Global Data:** User, Preference, Drink, DrinkIngredient, FavoriteDrink, Rating, Ingredient, and loyalty data. This data is small and read everywhere, so every store node holds a full copy of it. A user can therefore be recognized at any store nationwide, even while that store is offline.
+  * **Store-Local Data:** Inventory, Order, OrderItem, Machine, PickupCooler, QRCode, and inventory usage records. This data is written frequently and mostly used by one store. The store's own node is the authoritative copy, and it is also copied to at least two peer stores in its region for backup.
+  * **Regional Data:** Supply hub inventory, shipments, and supply schedules. This data is stored on supply hub nodes and shared with the stores in that hub's region.
+  * Because each node holds both global and local tables in one database, Django uses a single local database per node. A sync app applies incoming changes from peers.
+  * External services such as Stripe and the AI services are third-party integrations, not a central CodePop database, and do not conflict with this requirement.
+* **Synchronization:**
+  * **Outbox Table:** Every write to synced data also inserts a row into a *SyncOutbox* table within the same transaction. A background worker (e.g., Celery) sends outbox rows to other nodes.
+  * **Gossip Propagation:** Within a region, stores send updates directly to every peer store, meeting the 5-second regional sync target. Between regions, a few designated relay nodes in each region (e.g., the regional supply hubs) pass global changes on to other regions. Cross-region propagation may take longer, which is acceptable for global data such as profile edits.
+  * **Identifiers:** All synced tables use UUID primary keys instead of auto-incrementing IDs, so nodes never generate conflicting IDs.
+  * **Versioning:** Each change carries a hybrid logical clock timestamp (a clock that stays consistent even when nodes' system clocks disagree) and its *originStoreId*, so any node can apply changes in a consistent order even if they arrive late or more than once.
+  * **Conflict Resolution:** No conflict rule requires a lock.
+    * Preferences and favorites are stored as add/remove sets (set CRDTs) that merge cleanly, so changes made at two stores at the same time are both kept.
+    * Single-value fields (e.g., email, preferred store, drink name) use last-write-wins based on the hybrid logical clock timestamp.
+    * Inventory quantities and loyalty point balances are derived from logged changes (counter CRDTs) rather than overwritten, so changes from multiple nodes merge correctly.
+    * Orders, machines, and coolers are only written by the store that owns them, so no conflicts can occur.
+    * Actions that must never happen twice, such as spending loyalty points, are approved by the account's home store. If the home store is offline, redeeming points is temporarily unavailable, while earning points still works.
+  * **Consistency Trade-Off:** Global data is eventually consistent. A change made in one region may take from a few seconds to a few minutes to appear everywhere.
+* **Offline Operation:**
+  * During a network outage, a store continues taking and fulfilling orders using its own node, which already holds all global data.
+  * Because a payment must be confirmed before a drink is made, card payments made while the store is offline are queued, and the drink is not started until the payment is confirmed.
+  * When the network is restored, the store sends its pending outbox rows and receives any changes it missed from its peers.
+* **Cross-Store Reporting:** Views that span multiple stores, such as a logistics manager's regional dashboard or a super admin's nationwide revenue, send the query to each relevant store node and combine the results. Daily Revenue rows are already per store, which keeps these queries inexpensive.
 * **Data Access Patterns:**   
-  
+  * **ORM Queries**: Django’s ORM allows you to perform CRUD operations (Create, Read, Update, Delete) directly through model methods. For instance 
+    * *Order.objects.create(user=user, status='Pending', ...)*  
+    * *Order.objects.filter(user=user).order\_by('-created\_at')*  
+  * **Raw SQL Queries:** Django allows executing raw SQL if needed using *Model.objects.raw()* or *connection.cursor()*. This is useful for complex queries or optimizations.
+  * **Transactions:** Django provides transaction management via *transaction.atomic()*, ensuring that operations like placing an order and processing a payment are treated as a single transaction.
+  * **Caching:** Use Django's caching framework with with a system such as Redis on each node for frequently read data (e.g., drink menus, ingredients, user preferences). Cache entries are cleared whenever a sync update changes the underlying data.
+* **CSV Imports:**
+  * Imports run in two passes. The first pass parses and validates every row without writing anything, collecting errors as line number, field, and message. Validation uses the same Django Forms or DRF serializers as the API (e.g., machine status codes, date formats, address formats).
+  * If there are no errors, the second pass writes all rows inside *transaction.atomic()* using *bulk\_create* to stay within the 2-second limit for 10,000 records.
+  * If any row fails validation, nothing is saved. The errors are stored with the import record and shown to the user, so existing data is never corrupted.
 * **Migration Management:**  
-  
+  * Django handles database migrations through the makemigrations and migrate commands. This keeps the database schema in sync with your models. Migrations are rolled out to every store and supply hub node, and must stay backward compatible so nodes on different versions can keep syncing during a rollout.
 * **Data Encryption:**  
-  
+  * Django automatically hashes passwords using PBKDF2 by default, and you can enhance this with Argon2 or bcrypt.
+  * Sensitive data fields use Django-encrypted-fields or custom encryption methods.
+  * Because the email is encrypted but used to log in, an *emailHash* column (HMAC-SHA256 with a server-side key) with a unique index is used to look up users by email.
+* **Location Data:**
+  * Live user location is not stored long-term. It is kept in memory, or in a system such as Redis with a short expiration while an order is active, and is used only to suggest stores and decide when to start making a drink.
+  * Only what the business needs is saved (e.g., that an order was started by geolocation), not the path the user traveled.
+  * Any stored location (e.g., a last-known location for store suggestions) is encrypted at the field level and deleted after a set retention period (e.g., 24 hours after pickup).
 * **Access Control:**  
-  
+  * Implement Django's built-in permissions and groups to enforce role-based access control.
+  * Use Django's middleware and decorators (@login\_required, @permission\_required) to secure views.
+  * **Decentralized Authentication:** Password hashes are part of the replicated global data, so any store node can verify a login. Login tokens (JWTs) are signed with keys that every node trusts, and new keys are created and shared between nodes on a schedule, so a token issued by one store is accepted at any other.
+  * **Store-Level Data Isolation:** Django permissions control which actions a role can take but not which rows it can see, so each user is also linked to the stores or region they cover (e.g., a *StaffAssignment(userId, storeId)* table and a *regionId* for logistics managers).
+    * A scoped model manager (e.g., *Order.objects.for\_user(request.user)*) filters data by the user's allowed stores. Managers, admins, and staff see only their store; logistics managers see the stores in their region; repair staff see the stores they are assigned to; super admins see all stores.
+    * This filter is enforced once in a shared DRF base viewset (*get\_queryset()*) and an object-level permission class, so individual views cannot skip it.
+    * Optionally, PostgreSQL Row-Level Security can be enabled on the most sensitive tables (e.g., payments and users) as a second layer of protection.
+    * Tests verify that requesting another store's data returns a 403 or 404 error.
 * **Backup and Recovery:**  
-  
+  * Each store's local data is copied to at least two peer stores in its region, and global data is held by every node. If a store's database is lost, it is rebuilt from its peers.
+  * Each node also takes regular backups using tools like pg\_dump. Automate this process with cron jobs or Django management commands.
+  * Test recovery procedures to ensure data can be restored effectively.
+
 ## **6\. Integration Points (External Interfaces)**
 
 * **External Systems and APIs:**  
@@ -393,4 +762,4 @@
 
 **Interactions Diagram**
 
-## 
+##
