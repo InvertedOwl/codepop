@@ -882,4 +882,75 @@ The following technologies are proposed for the initial implementation of CodePo
 
 **Interactions Diagram**
 
+Below is a breakdown of interactions in the CodePop app. 
+
+ graph LR 
+  %% System Actors & Clients
+  subgraph Actors["System Actors & Clients"]
+    App["CodePop Mobile/Web App (Customer)"]
+    LogisticsMgr["Logistics Manager Dashboard"]
+    RepairStaff["Repair Staff Dashboard"]
+  end
+
+  %% Protocols & AI Engines
+  subgraph Protocols["Communication Protocols & Engines"]
+    HTTP["HTTP Request / REST APIs"]
+    ORM["Django's ORM (Local Store DB)"]
+    P2P["Peer-to-Peer (P2P) Protocol"]
+    LogisticsAI["CSV Ingestion & Logistics AI Engine"]
+    RouteAI["CSV Ingestion & Route Optimizer AI"]
+  end
+  
+  %% External APIs
+  subgraph External["External Cloud Services & APIs"]
+    FCM["Firebase Cloud Messaging (Push Notifications)"]
+    Stripe["Stripe API (Payments & Refunds)"]
+    DialoGPT["DialoGPT / HuggingFace (AI Complaint Bot)"]
+    MapBox["MapBox SDK (Geolocation & Store Suggestions)"]
+  end
+  
+  %% Local Store DB
+  subgraph LocalDB["Local Store Database (PostgreSQL)"]
+    DB_Cooler["Cooler Storage & Order Codes"]
+    DB_Orders["Orders & Drink Customizations"]
+    DB_Inventory["Store Inventory & Syrup Levels"]
+    DB_Accounts["Login & Accounts (Store RBAC)"]
+    DB_Maintenance["Machine Status & Fail-Safe State"]
+    DB_Analytics["Store Revenue & Analytics"]
+  end
+  
+  %% Decentralized Network
+  subgraph Decentralized["Nationwide Decentralized Network & Logistics"]
+    Hubs["7 Regional Supply Hubs (Regions A-G)"]
+    Stores["Regional Store Nodes (Region C: 20 stores)"]
+    Machines["Automated Machine Kiosks (Auto Safety Shutdown)"]
+  end
+  
+  %% Connections
+  App -->|HTTPS / REST| HTTP
+  App -->|Local Node Operations| ORM
+  
+  HTTP -->|Handled by SDK| FCM
+  HTTP -->|Payment Auth| Stripe
+  HTTP -->|Complaints Prompt| DialoGPT
+  HTTP -->|Handled by SDK| MapBox
+  
+  ORM --> DB_Cooler
+  ORM --> DB_Orders
+  ORM --> DB_Inventory
+  ORM --> DB_Accounts
+  ORM --> DB_Maintenance
+  ORM --> DB_Analytics
+
+  ORM <-->|Direct Regional Sync| P2P
+  P2P <-->|Inter-Store Network| Stores
+  
+  LogisticsMgr -->|Upload Supply CSV| LogisticsAI
+  LogisticsAI -->|AI Pattern Analysis| Hubs
+  Hubs -->|Hub Delivery < 1000 mi| Stores
+  
+  RepairStaff -->|Upload Maintenance CSV| RouteAI
+  RouteAI -->|Optimized Travel Itinerary| Machines
+  Machines <-->|Status Sync & Safety Shutdown| DB_Maintenance
+
 ##
