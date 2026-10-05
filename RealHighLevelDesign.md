@@ -736,6 +736,7 @@ Purpose:
 
   Inputs:
   - Payment info
+  
   Outputs:
   - Payment confirmation
 
@@ -748,7 +749,8 @@ Purpose:
 
   Inputs: 
   - Position of user
-  Output: 
+  
+  Outputs: 
   - Time to reach a CodePop store
     
   * **AI Chatbot:** DialoGPT from huggingface.co  
@@ -758,32 +760,34 @@ Purpose:
   - (Appears to be considered inferior to a different, similar model, Godel. While Dialo should be more than enough for our purposes, this deserves a mention)
   - Chosen for its suitability to the tasks at hand, free and easy implementability, and suitability to the tasks at hand.
 
-  Input:
+  Inputs:
   - User queries
   - Prompt to suggest a dirty soda 
-  Output:
+
+  Outputs:
   - Answer to query
-  - A suggested dirty soda.
+  - A suggested dirty soda
 
 
-  * **Notifications**  
-    * **Push:**  Firebase
+Notifications:
+
+  Push:  Firebase
     - Features cloud based notifications (needed for push notifications)
     - Features in-app targeted notifications (useful for app tutorial)
     - Provides authorization for close-to-backend users like managers and admins (useful for permission management)
     - Chosen for clear utility in terms of app-based notification support
 
-   Input:
+   Inputs:
    - Customer phone number 
    - Group to recieve notification (can be a 1-1 identifier, or all who have opted into "notify me about promotions," etc.)
    - Message contents
 
    Outputs:
-   - Notification to mobile users of CodePop app.
+   - Notification to mobile users of CodePop app
 
   
       
-    * **Email:** Django  
+  Email: Django  
     - Django features both an email module and some quick wrappers for basic functions like sending an email. Needed for customers who order without a phone number.
     - Uses SMTP or ESMTP email protocols, enabling emails for all sorts of devices. 
     - Chosen for ease of setup and use. Should be sufficient for notifiication purposes. 
@@ -793,7 +797,8 @@ Purpose:
     - Target (customer) email address
     - Body of message
     - Subject of message
-     Outputs: SMTP email to target. 
+
+     Outputs: SMTP email to target
       
 
 ## **7\. User Interface (UI) Design Overview**
