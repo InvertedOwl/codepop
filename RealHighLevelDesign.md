@@ -741,17 +741,107 @@ The following technologies are proposed for the initial implementation of CodePo
 ## **7\. User Interface (UI) Design Overview**
 
 * **UI/UX Principles**: High-level UI/UX principles (e.g., responsiveness, accessibility).  
- 
+- Each page shall have an equal style and design language to improve readability
+- The intention is to have the new pages be highly resposive
+- For the redesign, the goal is to not devaite too far from the original design because of consideration of user frustration.
+  - Ideally we don't move things for no reason
+- Each page should be accessible to screen readers
+- Each page should be high contrast for people with poor eyesight
+- Each page should be responsive to screen size (Including horizontal for android)
     
-* **Mockups**: High-level mockups or wireframes of key screens.  
+* **Design Language**: Baseline information for the design of the app  
   * Color way  
-    
+    - Background/Accent Text: #FFFFFF
+    - Background Accent: #F7F7F7
+    - Text/Icons: #000000
+    - Accent: #F7A1FF
   * Style Guide  
-    
+    - Buttons have significant padding and all buttons use accent color for text and accent color for button
+    - Navigation buttons only show accent color on selected navigation
+    - All elements that float and move shall have box shadow below it
 
-* **Navigation Flow**: Overview of how users will navigate the app.   
-  * Pages:  
-    
+* **Navigation Flow And Contents**: Overview of how users will navigate the app.   
+  * Pages:
+    - Nav Bar:
+      - Home button -> Home page
+      - Drink creator button -> Drink creator page
+      - Cart button -> Cart page
+      - AI Chat button -> AI Chat page
+      - Admin dashboard button (Only admins) -> Admin dashboard page
+      - Repair Schedule button (Only repair staff) -> Repair scheudle page
+      - Supply staff button (Only supply staff) -> Supply page
+      - Super admin dashboard button (Only super admins) -> Super admin dashboard page
+    - Home Page:
+      - Logo
+      - Account Header -> Account page
+      - Popular drink carousel -> drink creator/cart
+      - Generate drink button -> drink creator
+    - Sign in Page:
+      - Logo
+      - Text entry for username and password
+      - Login button
+      - "No account? Sign up" button -> sign up page
+    - Sign up Page:
+      - Logo
+      - name, username, password, password again text input
+      - Sign up button
+    - Account page:
+      - Saved drinks
+      - Update favorites button
+        - Choose favorites for drinks and ingedients
+      - Settings (geolocation/push notifications/etc)
+    - Cart Page:
+      - List of current drinks
+        - Shows all ingedients 
+        - Shows cost
+        - Shows picture
+      - Sub total text
+      - Checkout button -> Checkout page
+    - Checkout page
+      - Sub total
+      - Tax
+      - Payment button (Pay google, type in credit card)
+      - Choose location (with or without geo location)
+    - Confirmation page
+      - Thanks for purchasing!
+      - Estimated pick up time
+      - Location
+      - Close button
+    - Drink design page
+      - Mostly unchanged other than styling
+      - addins, searchibg, removing
+      - Add to card button -> cart page
+    - Admin Dashboard
+      - Revenue, inventory, etc report for own store same as manager
+      - Admin stuff for specific store, create store accounts etc
+      - Does not show multiple stores information
+    - Super admin Dashboard
+      - Shows list of stores
+      - when clicked, shows admin dashboard for each store, can go back and choose different store
+    - Repair schedule dashboard
+      - Table of priority repairs to be done and where
+        - Links to more detailed information 
+      - Button to show all stores machine statuses
+    - Supply dashboard
+      - Shows all supply hubs and all store inventories in a pleasing way
+      - Auto route button
+      - Manual routing of supplies (pick one store or supply to send to another store)
+  
+
+* **Mockups**: Wireframes of each page (some are full mockups) **Any gray boxes mean its not styled yet**
+- Navigation ![nav bar](misc/image.png)
+- Home Page ![alt text](misc/image-1.png)
+- Login Page ![alt text](misc/image-2.png)
+- Signup Page ![alt text](misc/image-3.png)
+- Account Page ![alt text](misc/image-4.png)
+- Cart page ![alt text](misc/image-5.png)
+- Checkout page ![alt text](misc/image-6.png)
+- Confirmation page ![alt text](misc/image-7.png)
+- Drink Design Page (Same as before but with new styling)
+- Admin Dashboard (Same as before but with new styling)
+- Super admin dashboard ![alt text](misc/image-8.png)
+- Repair Schedule Dashboard ![alt text](misc/image-9.png)
+
 
 ## **8\. Input and Output (I/O)**
 
