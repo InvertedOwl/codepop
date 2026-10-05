@@ -104,18 +104,135 @@
 
 ## **3\. Architecture Design**
 
-* **Architecture Overview**:   
+**3.1 Architecture Overview**
+
+CodePop will use a distributed client-server architecture with modular store components and regional peer-to-peer communication.
+
+The customer-facing application will communicate with backend services responsible for accounts, orders, AI functionality, payments, and other shared services. Individual CodePop stores will maintain their own local store systems for operations such as inventory, order fulfillment, machine management, and pickup management.
+
+Unlike a traditional centralized client-server system, CodePop will not rely on a single central server for communication between stores. Stores within the same region will be able to communicate directly with one another and with their regional supply hub. This allows individual stores to continue operating during temporary network outages and synchronize their state when connectivity is restored.
+
+At a high level, the architecture can be divided into four areas:
+- Client: Customer and administrative web interfaces
+- Backend Services: Shared application functionality such as accounts, orders, AI, and payments
+- Store Systems: Local systems responsible for individual store operations
+- Regional Systems: Store-to-store communication and supply-hub coordination
+
+This architecture was selected because it accommodates the project's requirement for a nationwide multi-store system while also supporting decentralized operation and local store autonomy.   
   
-* **Component Diagram**: Diagram showing major system components and their relationships.  
-* **Technology Stack**:  
-  Technologies and frameworks used (e.g., languages, databases, servers).  
-  * **React Native (Frontend):**   
-    
-  * **Django(Backend):**  
-    
-  * **PostgreSQL(Database):**  
+### **3.2 Component Diagram**
+
+Diagram showing major system components and their relationships.
+
+![Component Diagram](misc/RealHighLevelDesign_ArchitectureDesign_ComponentDiagram.png)
+
+### Component Responsibilities
+**CodePop Web Application**
+Provides the user interface for customers and authorized CodePop personnel. The interface will be responsive so that it can be accessed from mobile devices, tablets, and desktop browsers.
+
+**Backend Services**
+Provides shared application functionality and serves as the primary interface between clients and the application's business logic.
+
+**Account & Authentication**
+Handles user accounts, authentication, preferences, and authorization.
+
+**Order Management**
+Handles creation and management of customer orders and communicates with the appropriate store system for fulfillment.
+
+**AI Services**
+Provides the project's AI functionality, including personalized drink recommendations, drink generation, and other AI-assisted functionality identified in the requirements.
+
+**Payment Processing**
+Handles communication with the payment-processing system and provides payment status to the order system.
+
+**Dashboard Services**
+Provides the data and functionality required by the various administrative dashboards.
+
+**Store System**
+Represents the software running at an individual CodePop location. Each store maintains its own local operational functionality.
+
+**Inventory**
+Maintains the store's ingredient and supply information.
+
+**Machine Management**
+Tracks automated drink-making machines and their operational/maintenance states.
+
+**Pickup / Cooler Management**
+Manages completed orders waiting for customer pickup.
+
+**Local Order Processing**
+Handles fulfillment of orders at the individual store.
+
+**Regional Communication**
+Provides communication between stores within the same region and between stores and their regional supply hub.
+
+**Regional Supply Hub**
+Coordinates supply information and logistics for the stores assigned to that region.
+
+### **3.3 Technology Stack**:  
+The following technologies are proposed for the initial implementation of CodePop.
+
+#### **Frontend - React**
+
+  React will be used to develop the CodePop web application.
+
+  React was selected because:
+  - It supports component-based user interface development.
+  - It is well suited for responsive web applications.
+  - It has broad community and library support.
+  - Components can be reused across customer and administrative interfaces.
+  - It integrates well with backend APIs.
   
-  * **Artificial Intelligence (AI)**:  
+  The application will be designed to support the required desktop and mobile browser environments.
+
+#### **Backend - Django(Backend)**
+
+  Django will be used for the primary backend application.
+
+  Django was selected because:
+  - It provides a mature web application framework.
+  - It includes built-in authentication functionality.
+  - It provides tools for handling database-backed applications.
+  - It is written in Python, which allows integration with the project's AI and machine-learning functionality.
+  - The development team already has experience with Python.
+  
+  Django will provide the primary API and application services used by the frontend.
+    
+#### **Database - PostgreSQL(Database):**  
+
+  PostgreSQL will be used for persistent application data.
+
+  PostgreSQL was selected because CodePop has many interconnected data types, including:
+  - Customers
+  - Orders
+  - Drinks
+  - Stores
+  - Employees
+  - Inventory
+  - Machines
+  - Maintenance records
+  - Supply hubs
+  - Regional relationships
+
+  A relational database is appropriate because these entities have well-defined relationships with one another.
+
+  PostgreSQL also integrates well with Django and provides a mature and scalable database platform.
+  
+#### **Artificial Intelligence (AI)**:  
+
+  Scikit-Learn will be used where appropriate for the project's machine-learning functionality.
+
+  Python provides a natural integration point between Django and the AI components because Django itself is Python-based.
+
+  Potential AI functionality includes:
+  - Personalized drink recommendations
+  - Drink generation/recommendation
+  - Inventory analysis
+  - Supply analysis
+
+  The exact machine-learning models used for each feature will be determined as the corresponding functionality is developed.
+
+  The architecture intentionally treats AI as a separate component rather than embedding machine-learning logic directly into the ordering or inventory components. This allows AI functionality to be modified or replaced without requiring major changes to the rest of the application.
 
 ## **4\. Modules and Components (Internal Interfaces)** 
 
