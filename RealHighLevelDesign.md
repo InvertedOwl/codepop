@@ -70,36 +70,31 @@
 
 ## **1\. Introduction**
 
-**Purpose**: 
+* **Purpose**: This document provides an architectural reference for developers building the CodePop platform, ensuring that independent development teams maintain strict alignment across frontend, store-level, and regional logistics systems. It establishes technical standards for decentralized store nodes, regional supply hub routing, machine maintenance tracking, and multi-tenant access control.  
 
-**Scope**: 
+* **Scope**: The scope encompasses the full software lifecycle of the nationwide CodePop platform. It covers peer-to-peer (P2P) store node synchronization, 7 regional supply hub interfaces, AI-driven supply usage pattern analysis from CSV files, repair route scheduling, automated machine fail-safe constraints, and role-based data isolation.  
 
-**Audience**: 
+* **Audience**: This document is intended for software developers, system architects, regional supply chain managers (logistics\_manager), field technicians (repair\_staff), and project stakeholders across all 7 operational regions.
 
 ## **2\. System Overview**
 
-**Problem Statement**: 
-
-**Proposed Solution**: 
-
-**Hardware Platform**:  
-
-
-* **Mobile**:  
-  * **App**:  
-    
-  * **Website**:  
-    
-  * **Touchscreen**:  
-   
-  * **Gestures**:  
-    
-  * **Portrait vs. Landscape**:  
-    
-* **Laptop/Desktop**:  
-  * **Website**:  
-    
-  * **Touchscreen Laptops**:  
+* **Problem Statement**: In the world of dirty soda shops, there are too many options and many long lines, resulting in a confusing and overwhelming customer experience. Furthermore, as retail operations expand nationally, traditional centralized server architectures introduce single points of failure, severe network latency, and rigid administrative bottlenecks. Managing multi-store supply chains across vast geographic distances leads to ingredient shortages, uncoordinated machine maintenance, and inefficient travel scheduling for field technicians without specialized oversight tools.  
+* **Proposed Solution**: CodePop will provide a simple, AI-powered ordering experience to help eliminate the confusion and pressure typically associated with dirty soda shops. To support nationwide expansion without central server dependence, CodePop implements a **decentralized, peer-to-peer (P2P) multi-store network**. The system incorporates **7 regional supply hubs** managed by logistics\_manager accounts utilizing AI pattern analysis from CSV logs, automated machine maintenance tracking and travel route optimization managed by repair\_staff, automated fail-safe machine shutdowns, and intelligent store suggestions for customers based on location, preferred pickup times, or store preferences.  
+* **Hardware Platform**: CodePop is designed to be accessible to a wide variety of users. Our goal is to create software that is easy/quick to use. This section outlines the hardware platforms CodePop could be built on, including priorities and possibilities:  
+  * **Mobile**:  
+    * **App**: CodePop’s priority hardware will be a mobile application. Phones are generally very easy to use and carry around. Since users will need to travel to a CodePop location to pick up their drinks, having a device they can easily bring with them is essential. Touchscreens make it easy for users to navigate the app quickly. A mobile app is more prioritized than a website because we believe it best fits the client’s needs.  
+    * **Website**: The mobile app can be converted to a mobile-optimized website with the same functionality and layout as the app. To ensure accessibility, the app and website will be designed to work on both Android and iOS devices. However, due to easier testing methods, we will begin by developing the app for Android.  
+    * **Touchscreen**: Since touchscreen functionality is key to accessibility and usability, it will be prioritized in the app’s UI. Buttons and sections will be larger in size to make them easy to tap without zooming in. Other actions, such as swiping and holding, will also be considered.  
+    * **Gestures**: Gestures will not be included in the first version of the app. They are less reliable than touchscreen interactions, and our focus will remain on perfecting the core features of the app instead.  
+    * **Portrait vs. Landscape**: The app/website will be optimized for portrait mode to allow easy access to all points of the screen and to enable comfortable use with one hand. Landscape mode may be considered in future versions or when laptop/desktop accessibility is introduced.  
+  * **Laptop / Desktop**:  
+    * **Website**: While phones are the primary use-case for the customer-facing CodePop app/website, a laptop/desktop customer UI will not be a high priority initially. A desktop-friendly customer UI may be added after mobile functionality is complete, provided it doesn't divert resources from more critical features. Laptop/desktop customer access will be limited to the website only, not an app, to avoid over-scoping.  
+    * **Touchscreen Laptops**: Although touchscreen laptops exist, their dimensions differ significantly from mobile devices, and they will not be prioritized in the initial development phase. Their prioritization will remain consistent with every other laptop device.  
+    * **Administrative Workstations**: Laptop and desktop web interfaces serve as primary workstations for administrative roles. Specifically, logistics\_manager users rely on desktop displays to upload supply CSV files, run AI usage pattern models, and manage regional supply hub distribution across 1,000-mile boundaries. Similarly, repair\_staff users utilize workstation dashboards to import maintenance CSV logs and run route optimization algorithms for field service planning.  
+  * **Store Nodes & Automated Kiosks**:  
+    * **On-Site Touchscreen Kiosks & Automated Fountain Hardware**: Each physical store location houses localized store-node hardware and automated beverage preparation kiosks. These machines feature integrated touchscreens for customer order check-in/pickup code entry, automated ingredient dispensing, and automated safety timers that execute immediate machine shutdowns if a "warning" status is not serviced within permitted thresholds.  
+  * **Regional Supply Hub Infrastructure**:  
+    * **Hub Terminals**: Dedicated regional supply hub hardware terminals deployed across the 7 designated US supply regions (Regions A–G: Chicago, New Jersey, Logan, Dallas, Atlanta, Phoenix, Boise) to facilitate inter-hub and hub-to-store logistics coordination within 1,000-mile operating radiuses.
    
 
 ## **3\. Architecture Design**
@@ -814,9 +809,17 @@ The following technologies are proposed for the initial implementation of CodePo
   
 ## **10\. Testing Strategy**
 
-* **Unit Testing**
-
-* **Manual Testing**
+* **Unit Testing**:  
+  * Automated unit tests will be developed alongside core modules to validate functionality prior to code merges.  
+  * **P2P Network & Synchronization**: Validate direct store-to-store P2P state synchronization within regional clusters and offline local transaction caching during network outages.  
+  * **CSV Ingestion Modules**: Test validation logic for repair\_staff maintenance logs (verifying fields: store address, machine type code, operational date, status date, and machine status codes: normal, repair-start, repair-end, warning, error, out-of-order, schedule-service) and logistics\_manager supply records.  
+  * **Safety Constraints & Route Optimization**: Verify that automated machine shutdown routines trigger immediately when a warning status operational timer expires. Test the route optimization algorithm to ensure travel time minimization for scheduled repair stops.  
+  * **Distance & Geographic Validation**: Test supply hub delivery constraints to enforce the 1,000-mile max delivery limit from supply hubs.  
+  * **Role-Based Access Control (RBAC)**: Validate strict store-level boundaries ensuring admin, manager, and staff roles cannot query data outside their assigned store, while super\_admin retains nationwide access.  
+* **Manual & Integration Testing**:  
+  * **Regional Cluster Deployment**: Test multi-store network behavior using the 20-store test cluster in Region C (Logan, UT) and neighboring regional store clusters (minimum 5 stores per region within 200 miles across Regions A–G).  
+  * **CSV Edge-Case & Error Reporting**: Manually verify line-by-line error reporting for malformed CSV uploads (e.g., invalid machine status codes or improper date formats) without database state corruption.  
+  * **Supply Hub Failover**: Simulate supply requests across the 7 regional hubs (Chicago, New Jersey, Logan, Dallas, Atlanta, Phoenix, Boise) to confirm cross-region delivery within 1,000 miles.
 
 
 ## **11\. Risks and Mitigations**
