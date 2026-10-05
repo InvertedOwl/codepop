@@ -729,6 +729,7 @@ The following technologies are proposed for the initial implementation of CodePo
   * **Payment System:** Stripe  
     
 Purpose:
+
   - Handles payments either on a separate, pre-built linked page or an in-built one
 
   - Provides versatility, enabling payments with most cards and Google/Apple wallet
@@ -745,8 +746,9 @@ Purpose:
 
   - Payment confirmation
 
-  * **Geolocation:** Mapbox 
+    * **Geolocation:** Mapbox 
 
+Purpose:
 
   - API for map and navigation, needed for geolocation features
 
@@ -766,7 +768,9 @@ Purpose:
 
   - Time to reach a CodePop store
     
-  * **AI Chatbot:** DialoGPT from huggingface.co  
+    * **AI Chatbot:** DialoGPT from huggingface.co  
+
+Purpose:
 
   - Pre-trained, conversational response model (Needed for helper chatbot / feedback intake)
 
@@ -778,13 +782,13 @@ Purpose:
 
   - Chosen for its suitability to the tasks at hand, free and easy implementability, and suitability to the tasks at hand.
 
-  Inputs:
+Inputs:
 
   - User queries
 
   - Prompt to suggest a dirty soda 
 
-  Outputs:
+Outputs:
 
   - Answer to query
 
@@ -793,8 +797,10 @@ Purpose:
 
 * **Notifications**:
 
-  * **Push:**  Firebase
-  
+    * **Push:**  Firebase
+
+Purpose:
+
   - Features cloud based notifications (needed for push notifications)
   
   - Features in-app targeted notifications (useful for app tutorial)
@@ -803,21 +809,26 @@ Purpose:
   
   - Chosen for clear utility in terms of app-based notification support
   
-  Inputs:
+Inputs:
   
   - Customer phone number 
   
   - Group to recieve notification (can be a 1-1 identifier, or all who have opted into "notify me about promotions," etc.) 
   
-- Message contents
+  - Message contents
 
-  Outputs:
+Outputs:
+
+  - Notification to mobile users of CodePop app    
   
-  - Notification to mobile users of CodePop app
+
+    * **Email**: Django  
+
+Purpose:
+
+  - Django features both an email module and some quick wrappers for basic functions like sending an email. 
   
-  * **Email**: Django  
-  
-  - Django features both an email module and some quick wrappers for basic functions like sending an email. Needed for customers who order without a phone number.
+  - Needed for customers who order without a phone number.
   
   - Uses SMTP or ESMTP email protocols, enabling emails for all sorts of devices. 
   
