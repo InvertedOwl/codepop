@@ -25,8 +25,8 @@
   **Modules and Components (Internal Interfaces)**
 
 * Module Overview: Description of key modules or components, their responsibilities, and interactions  
-* Data Flow Diagram (DFD): Illustration of how data moves between components  
 * Component Interaction: Details on how system components will communicate (e.g., APIs, web services)  
+
   **Data Design**  
 * Data Model: High-level structure of data, including key entities and relationships  
 * Database Design: Type of database used (relational, NoSQL, etc.), major tables, and relationships  
@@ -301,13 +301,13 @@ The following technologies are proposed for the initial implementation of CodePo
     * Initiate refund process
       * Asks the user if they want a refund or a drink remade if the user's message includes the word "refund" or "return"
       * Walks user through what is required for a refund to be issued
-      * Does not process refunds itself, as this must be approved by a human
+      * Does not process refunds itself, as this must be approved by a human (the manager)
     * Initiates remake of a drink
     * Respond to the user's inquiries
       * Responds in under two seconds
   * Components:
     * Chatbot Service: Uses a local language model to respond to the user's prompts in a conversational manner
-    * Refund Service: Notifies a human in customer service that a user has requested a refund and waits for them to approve it
+    * Refund Service: Notifies the manager of the store that the user made a purchase at that the user has requested a refund, then waits for them to approve it
 * **Machine Maintenance Module:**
   * Responsibilities
     * Repair schedules
