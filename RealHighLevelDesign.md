@@ -940,19 +940,51 @@ Purpose:
   
 
 * **Mockups**: Wireframes of each page (some are full mockups) **Any gray boxes mean its not styled yet**
-- Navigation ![nav bar](misc/image.png)
-- Home Page ![alt text](misc/image-1.png)
-- Login Page ![alt text](misc/image-2.png)
-- Signup Page ![alt text](misc/image-3.png)
-- Account Page ![alt text](misc/image-4.png)
-- Cart page ![alt text](misc/image-5.png)
-- Checkout page ![alt text](misc/image-6.png)
-- Confirmation page ![alt text](misc/image-7.png)
-- Drink Design Page (Same as before but with new styling)
-- Admin Dashboard (Same as before but with new styling)
-- Super admin dashboard ![alt text](misc/image-8.png)
-- Repair Schedule Dashboard ![alt text](misc/image-9.png)
+**Navigation**
 
+**Navigation**
+
+<img src="misc/image.png" alt="Navigation bar" width="300">
+
+**Home Page**
+
+<img src="misc/image-1.png" alt="Home page" width="300">
+
+**Login Page**
+
+<img src="misc/image-2.png" alt="Login page" width="300">
+
+**Signup Page**
+
+<img src="misc/image-3.png" alt="Signup page" width="300">
+
+**Account Page**
+
+<img src="misc/image-4.png" alt="Account page" width="300">
+
+**Cart Page**
+
+<img src="misc/image-5.png" alt="Cart page" width="300">
+
+**Checkout Page**
+
+<img src="misc/image-6.png" alt="Checkout page" width="300">
+
+**Confirmation Page**
+
+<img src="misc/image-7.png" alt="Confirmation page" width="300">
+
+**Drink Design Page:** Same as before but with new styling.
+
+**Admin Dashboard:** Same as before but with new styling.
+
+**Super Admin Dashboard**
+
+<img src="misc/image-8.png" alt="Super admin dashboard" width="300">
+
+**Repair Schedule Dashboard**
+
+<img src="misc/image-9.png" alt="Repair schedule dashboard" width="300">
 
 ## **8\. Input and Output (I/O)**
 
