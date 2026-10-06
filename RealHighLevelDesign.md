@@ -736,7 +736,9 @@ Purpose:
 
   - Handles payment fraud and security 
 
-  - Chosen for ease of implementation, security, and access to all features for free (they have a processing fee = part of the order, we will not actually sell any soda as students)
+  - Chosen for ease of implementation, security, and access to all features for free.
+
+  - Charges a processing fee as part of the amount of money collected on an order. Since we are not selling any sodas as students, this is irrelevant.
 
   Inputs:
 
@@ -780,7 +782,7 @@ Purpose:
 
   - (Appears to be considered inferior to a different, similar model, Godel. While Dialo should be more than enough for our purposes, this deserves a mention)
 
-  - Chosen for its suitability to the tasks at hand, free and easy implementability, and suitability to the tasks at hand.
+  - Chosen for its suitability to the tasks at hand, it's free, and easy to implement.
 
 Inputs:
 
@@ -911,7 +913,7 @@ Purpose:
     - Checkout page
       - Sub total
       - Tax
-      - Payment button (Pay google, type in credit card)
+      - Payment button (Google Pay, type in credit card)
       - Choose location (with or without geo location)
     - Confirmation page
       - Thanks for purchasing!
