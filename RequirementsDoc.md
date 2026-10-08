@@ -67,7 +67,7 @@ There are three different ways to order sodas on CodePop:
 - *(M)* For all options, the user can order multiple sodas, remove, review, and edit sodas in the cart, or cancel before they make a payment.
 
 **Payment:** 
-*(M)* The user will pay for their soda(s) as soon as they submit their order either on the app or the website. If the cart is empty, no transactions will take place. If the user decides an order they have just recently paid for, they will get immediately reimbursed. The user should not be able to cancel their order once the drinks have been picked up. If the user wants a refund, refer to the Customer Support Chatbot section. To prevent theft, the user is given an order code after payment that they can input into their cooler at the location.  *(C)* There will also be an option to save credit/debit card or payment methods for future use. If the previous payment method is saved, a way to select it instead of entering payment details each time should be presented to the user.
+*(M)* The user will pay for their soda(s) as soon as they submit their order either on the app or the website. If the cart is empty, no transactions will take place. If the user cancels an order before its drinks have started being made, they must be refunded immediately. Once a drink has been made, the order cannot be canceled or refunded; if a drink is wrong, the user can request a remake through the Customer Support Chatbot. To prevent theft, the user is given an order code after payment that they can input into their cooler at the location.  *(C)* There will also be an option to save credit/debit card or payment methods for future use. If the previous payment method is saved, a way to select it instead of entering payment details each time should be presented to the user.
 
 **Geolocation and AI:**
 *(S)* Before submitting and paying for an order, the app will ask for the user’s location. Different options will be available depending on whether the user accepts to share their location:
@@ -90,7 +90,7 @@ There are three different ways to order sodas on CodePop:
 
 **Customer Support Chatbot:**
 *(S)* In order to improve the user experience, an AI chatbot should be accessible to the user. This chatbot will accept user queries and provide feedback in under two seconds to keep the user from waiting too long and should maintain an uptime of 99% or higher. The chatbot will handle problems the user may have, such as wanting a refund or a drink remade.
-- If the AI detects words in the user's prompt such as "refund" or "return", then it will ask if the user wants a refund. If the user says yes, then the AI will guide the user through getting a refund. A human must be involved in the process of getting a refund to prevent the support chatbot from making a financial error.
+- If the AI detects words in the user's prompt such as "refund" or "return", then it will ask if the user wants a refund. Refunds are only available for orders whose drinks have not started being made. If the order is eligible and the user says yes, then the AI will guide the user through getting a refund. A human must be involved in the process of getting a refund to prevent the support chatbot from making a financial error.
 - If the AI detects words in the user's prompt such as "redo", "remade", or "remake", then it will ask if the user wants their order remade. If the user says yes, then the AI will ask if the user wants the order remade at the same location they ordered from. If they agree, then the AI will automatically send an order to the location and give the user an estimate on when the order should be done. This should be done without charging the user again.
 
 ### Non-functional Requirements
@@ -144,7 +144,7 @@ There are three different ways to order sodas on CodePop:
 *(S)* Supply hub logistics calculations must accurately verify and enforce the 1,000-mile max delivery distance constraint between supply hubs and stores across all 7 designated regions.
 
 **Strict Role-Based Store Boundaries**
-*(M)* System authorization must strictly enforce data isolation at the store level. Local `admin`, `manager`, and `staff` roles must be restricted to accessing data for their assigned store only. Nationwide visibility must be restricted to `super_admin` accounts.
+*(M)* System authorization must strictly enforce data isolation at the store level. Local `admin` and `manager` roles must be restricted to accessing data for their assigned store only. Nationwide visibility must be restricted to `super_admin` accounts.
 
 **Multi-Store User Access Continuity**
 *(M)* User account profiles and preferences must remain globally accessible across all store locations nationwide, allowing users to receive store suggestions based on current proximity or preferred pickup location.
@@ -164,13 +164,13 @@ There are three different ways to order sodas on CodePop:
 
 **Payment System:** *(M)*
 
-- The app must have a method of processing payments whenever an order is placed, and ensuring that each payment has been properly received by the system *before* the drink begins being made at a store.
-- If the customer cancels their order *before* the order is fulfilled, a refund must be processed and sent to the customer.
+- The app must have a method of processing payments whenever an order is placed, and ensuring that each payment has been properly received by the system before the drink begins being made at a store.
+- If the customer cancels their order *before* the drink begins being made, a refund must be processed and sent to the customer. No refund is given once the drink has been made.
 - A system must be implemented to track revenue and spending for each location.
 
 **Flavor Syrup Tracking System:** *(M)*
 
-- There must be a system that allows authorized users (super admins, admins, managers, and staff) to remotely check levels of each syrup and add-in at their respective locations.
+- There must be a system that allows authorized users (super admins, admins, and managers) to remotely check levels of each syrup and add-in at their respective locations.
 - Warnings to order new inventory must be sent to the manager whenever a syrup or add-in gets low.
 - The app must have an analytics feature that can learn how much a syrup or add-in is used at each location in order to give the authorized user an estimation of how much of that syrup or add-in should be ordered for the upcoming month.
 
@@ -197,8 +197,10 @@ There are three different ways to order sodas on CodePop:
 
 - The app and web app must feature a dashboard for logistics managers to be able to view the same information that managers can manage, but logistics managers must be able to access this information for local stores in their region.
 - Logistics managers must be able to manage the routing of supplies used by stores they manage using the dashboard.
-- The dashboard must display an option to analyze patterns of supply usage from a CSV file using an AI.
-- The logistics manager dashboard must be able to update or create supply schedules based on supply usage patters for the locations they manage using the dashboard.
+- The dashboard must let the logistics manager import a CSV file of supply usage history (store, supply item, date, quantity used) and view a forecast of each store's usage of each supply item for the upcoming month.
+- The forecast must come from a seasonal time-series model (such as Prophet or SARIMA), since syrup consumption is seasonal. A large language model must not be used for forecasting.
+- The same forecasting model should also serve the store-level low-inventory prediction in Inventory Tracking.
+- The logistics manager dashboard must be able to update or create supply schedules based on supply usage patterns for the locations they manage using the dashboard.
 
 **Repair Staff Dashboard:** *(M)*
 
@@ -281,7 +283,7 @@ There are three different ways to order sodas on CodePop:
 - The suggestion must be based on either the users current location together with their pickup time, or their preferred location.
 - Users must be able to override the suggestion and pick a different store location.
 
-### User requirements
+### User Roles
 **Manager:**
 - Runs one store and can access that store's information only.
 - Needs to see inventory, complaints, revenue, machine status, and order flow for their store.
@@ -301,7 +303,7 @@ There are three different ways to order sodas on CodePop:
 
 **Admin:**
 - Manages user account data.
-- Can remove or unlock user accounts.
+- Can update, remove, or unlock user accounts.
 - Can add manager accounts and grant permissions
 
 **Super Admin:**
@@ -319,49 +321,56 @@ There are three different ways to order sodas on CodePop:
 - Needs to know the current condition of every machine they are responsible for.
 - Needs repair schedules that reduce travel between all locations.
 
-### MosCow analysis
+### MoSCoW Analysis
 **Must haves:**
 - Multiple stores must be supported
 - Stores must communicate with other stores
 - Stores must communicate with supply locations
 - The multi-store support must be decentralized
 - Super admins can access any store
-- Maintenence team access and keep track of the maintenence schedule
+- Maintenance team access and keep track of the maintenance schedule
 - Must support at least seven supply hubs
 - Supply hubs must supply stores within their own region
 - Supply hub regions must span within 1,000 miles.
-- Supply hubs must be able to corridante supplies with 
+- Supply hubs must be able to coordinate supplies with stores in their region and with other supply hubs within 1,000 miles
 - Logistics managers must be able to manage supply hubs
-- Logisitics managers must be able to manage supply routing
-- Logistics managers must be able to use AI to analyze supply usage
+- Logistics managers must be able to manage supply routing
+- Logistics managers must be able to forecast supply usage with a seasonal time-series model
 - Logistics managers must be able to create or update supply schedules
 - Repair staff must be able to view every assigned location
 - Repair staff must be able to import repair schedules from a CSV
-- Machines must report it's status: normal, repair-start, repair-end, warning, error, out-of-order, and schedule-service.
+- Machines must report one of seven statuses, and each status must be handled as follows:
+  - `normal`: The machine is operating with no known issues.
+  - `repair-start`: Servicing has started and the machine is offline.
+  - `repair-end`: Repair work is complete and the machine returns to service.
+  - `warning`: A non-critical issue, the machine stays operational but needs repair soon. It may keep operating only up to the maximum permitted warning time, after which it must be shut down automatically until serviced.
+  - `error`: The machine must be repaired within one week of the error status being recorded.
+  - `out-of-order`: The machine is not operational and cannot fill orders until it is repaired.
+  - `schedule-service`: The machine must be serviced within one month of the status being recorded.
+- Every machine must be serviced at least once within the maximum permitted service interval, regardless of status.
 - Repair staff must be able to track store addresses, statuses, type, dates, etc.
 - Repair schedules must reduce travel times for repair staff
 - Super admins must be able to access all information in any store
-- Admins, managers, and staff must be only able to access their own store's info
+- Admins and managers must only be able to access their own store's info
 - Users must be able to access their own information from any store
 - Customers must be recommended a store from their current location
 - Dashboards must be available to view roles: Logistics Manager, Repair staff
-- Test data must include seven hubs, twenty stores in region c, five stores within 200 miles
-- Individuals with new roles for each hub and region
+- Test data must meet the requirements in the Test Data section below.
 
 
 
 **Should haves:**
 - Stores respond quickly for super admins
 - Visualizations should be supplied for supply routes
-- Easy to use interface for logitstics managers to view supply usage patterns
+- Easy to use interface for logistics managers to view supply usage patterns
 - Easy to use interface for repair staff to use to see upcoming, overdue, warning, and critical repairs.
 - CSV importing and exporting system for schedules and supplies
 - Indicators for when supplies must come from another store, supplier or hub
 
 
 **Could haves:**
-- In depth visualation system for stores and hubs
-- Notifications for repair stuff
+- In depth visualization system for stores and hubs
+- Notifications for repair staff
 - Supply charts and trends analysis
 - Advanced filters
 - Export reports
@@ -369,10 +378,41 @@ There are three different ways to order sodas on CodePop:
 
 
 **Will not haves:**
-- None "will not haves" as of yet
+- Refunds after a drink has been made. A wrong drink can be remade, but not refunded.
+
+### Test Data
+
+*(M)* The system must be tested against a seeded dataset that reflects the real multi-store, multi-region setup. The test data must include:
+
+**Supply hubs and regions**
+
+| Region | Hub city | logistics_manager account | Supplies stocked at hub |
+|---|---|---|---|
+| A | Chicago, IL | 1 | Yes |
+| B | New Jersey, NY (inconsistent, needs confirmation) | 1 | Yes |
+| C | Logan, UT | 1 | Yes |
+| D | Dallas, TX | 1 | Yes |
+| E | Atlanta, GA | 1 | Yes |
+| F | Phoenix, AZ | 1 | Yes |
+| G | Boise, ID | 1 | Yes |
+
+- Each hub must have a recorded location (city and coordinates) so the 1,000-mile delivery limit between hubs and stores can be tested.
+- Each hub must have a logistics_manager account and a starting stock of supplies.
+
+**Stores**
+- Region C must have 20 stores.
+- Each region neighboring Region C must have at least 5 stores within 200 miles.
+- Each store must have a recorded location, a manager account, and starting inventory.
+
+**Repair staff and machines**
+- Region C must have a repair_staff account assigned to its stores.
+- Store machines must cover all seven machine statuses (normal, repair-start, repair-end, warning, error, out-of-order, schedule-service), so the error and schedule-service deadlines and the warning shutdown can be tested.
+
+**Users**
+- At least one account_user and one general_user, so cross-store account access and accountless ordering can be tested.
 
 ### Use case stories 
-**Customer  user stories:**
+**Customer user stories:**
 
 As a first-time customer, I want a tutorial on where to find all my options and how to use them so I can order my drink.
 
@@ -392,7 +432,7 @@ As a customer, I want to be able to put all my orders into a 'cart' so that I do
 
 As a customer, I want to be able to cancel my order if nobody has started making it to avoid accidental purchases.
 
-As a customer, I want to be able to request a refund so that if something goes wrong, I don't waste my money.
+As a customer, I want to be refunded if I cancel before my drink is made so that I don't pay for a drink I no longer want.
 
 As a customer, I want to be able to request a remade drink if mine is not what I ordered so that I get the drink I wanted.
 
@@ -422,7 +462,7 @@ As a customer with an account, I want my account and data to be secure so that m
 
 As a customer with an account, I want to receive notifications even if I don't provide a phone number so I don't have to give the store my phone number.
 
-As a customer with an account, I want to be reccommended drinks that I might like based off of my past orders so I can find new drinks to try. 
+As a customer with an account, I want to be recommended drinks that I might like based off of my past orders so I can find new drinks to try. 
 
 As a customer with an account, i want to be able to save my preferences so I don't need to manually re-enter them.
 
@@ -442,7 +482,7 @@ As a customer with an account, I want to be able to add payment options to my ac
 
 As a customer with an account, I want to be able to set specific stores as default locations for my orders so that I don't have to manually pick the same store every time I order near it.
 
-**Staff user stories**
+**On-site preparation stories (pending customer clarification)**
 
 As a staff member, I want to see how long all the ordered drinks will take to make so I can make them at the right time.
 
@@ -452,11 +492,13 @@ As a staff member, I want to be able to see how long a made drink has been avail
 
 As a staff member, I want to see the ordered drinks' mix-ins, sodas, flavors, cream and preferences so I can make them correctly.
 
-As a  repair staff member, I want to see what the status of all the machines I use is so that I know if they are running.
+**Repair staff user stories**
+
+As a repair staff member, I want to see what the status of all the machines I use is so that I know if they are running.
 
 As a repair staff member, I want a machine maintenance schedule so I know when to repair them.
 
-** Manager user stories **
+**Manager user stories**
 
 As a manager, I want to see the feedback my store gets so I can fix problems and keep customers happy.
 
@@ -472,25 +514,25 @@ As a manager, I want to be able to view revenue and order flow for the store to 
 
 As an Admin I want to be able to add manager accounts to the store I Administrate so they can take care of it.
 
-As an Admin I want to be able to manage accounts tied to the store I administrate so that I can add, remove, and grant permissions to staff and managers.
+As an Admin I want to be able to manage accounts tied to the store I administrate so that I can add, remove, and grant permissions to managers.
 
 As an Admin, I want to be able to send appeals to a Super Admin in regards to users I do not have authority over but may interact with like Logistics Managers.
 
 As a Super Admin, I would like to be able to manage all accounts in my region so that I can ensure accounts and privileges are being used appropriately.
 
-As a Super Admin, I want to be able to recieve appeals from admins regarding actions they want taken, but that are outside their jurisdiction, to ensure that accounts and privileges are not being misued at high levels.
+As a Super Admin, I want to be able to receive appeals from admins regarding actions they want taken, but that are outside their jurisdiction, to ensure that accounts and privileges are not being misused at high levels.
 
-** Logistics Manager user stories**
+**Logistics Manager user stories**
 
 As a Logistics Manager, I want to be able to send supplies to stores in my region so I can keep them well stocked.
 
 As a logistics manager, I want to be able to Access supply hubs in my area to see what they have so that I can make informed decisions.
 
-As a logistics manager, I want to be able to see how long it will take to recieve supplies from my supply hub so I can make informed decisions.
+As a logistics manager, I want to be able to see how long it will take to receive supplies from my supply hub so I can make informed decisions.
 
 As a logistics manager, I want to be able to order stock from local suppliers if the supply hub is insufficient so stores do not suffer downtime.
 
-As a logistics manager, I want to be able to access data on how fast codePop stores use supplies so I can make good supply schedules.
+As a logistics manager, I want to be able to access data on how fast CodePop stores use supplies so I can make good supply schedules.
 
 **General system stories**
 
@@ -526,7 +568,7 @@ CodePop
 | UC-12 | Retrieve Drink | User | The user retrieves a completed drink from the designated pickup location. |
 | UC-13 | Rate Drink | User | The user provides a rating for a purchased drink. |
 | UC-14 | Save Drink Preference | User | The user saves a drink or drink characteristics as a preference for future use. |
-| UC-15 | Request Refund | User | The user requests a refund for an order through the customer service system. |
+| UC-15 | Request Refund | User | The user requests a refund for an order whose drinks have not started being made. Orders whose drinks have been made cannot be refunded. |
 | UC-16 | Request Drink Remake | User | The user requests that a drink from an existing order be remade. |
 | UC-17 | Request Customer Assistance | User | The user communicates with the CodePop customer service system to ask questions or submit complaints. |
 
@@ -535,10 +577,10 @@ CodePop
 Administrative Use Cases
 | ID | Use Case | Primary Actor | Description |
 |---|---|---|---|
-| UC-18 | View Store Information | Admin / Manager / Staff | An authorized store employee views information associated with their assigned store. |
+| UC-18 | View Store Information | Admin / Manager | An authorized administrator or manager views information associated with their assigned store. |
 | UC-19 | Manage Store Information | Admin / Manager | An authorized administrator or manager manages information for their assigned store. |
-| UC-20 | View Store Orders | Admin / Manager / Staff | An authorized store employee views orders associated with their assigned store. |
-| UC-21 | Manage Store Orders | Admin / Manager / Staff | An authorized store employee manages order information and processing for their assigned store. |
+| UC-20 | View Store Orders | Admin / Manager | An authorized administrator or manager views orders associated with their assigned store. |
+| UC-21 | Manage Store Orders | Admin / Manager | An authorized administrator or manager manages order information and processing for their assigned store. |
 | UC-22 | View User Accounts | Admin / Super Admin | An authorized administrator views CodePop user accounts within their permitted scope. |
 | UC-23 | Edit User Account | Admin / Super Admin | An authorized administrator modifies permitted information associated with a user account. |
 | UC-24 | Delete User Account | Admin / Super Admin | An authorized administrator removes a user account within their permitted scope. |
@@ -554,7 +596,7 @@ Administrative Use Cases
 | UC-29 | Coordinate Supply Delivery | Logistics Manager | A logistics manager coordinates the routing and delivery of supplies to stores. |
 | UC-30 | Coordinate Inter-Region Supply Delivery | Logistics Manager | A logistics manager coordinates supply deliveries between regions when the destination is within the permitted 1000-mile range. |
 | UC-31 | Manage Local Supplier Supplies | Logistics Manager | A logistics manager coordinates supplies obtained from local suppliers for stores they manage. |
-| UC-32 | Analyze Supply Usage | Logistics Manager | A logistics manager uses AI to identify patterns in supply usage from a CSV file. |
+| UC-32 | Forecast Supply Usage | Logistics Manager | The system fits a seasonal time-series forecasting model (such as Prophet or SARIMA) to each store's supply usage history from the imported CSV file, and predicts daily usage of each supply item for the upcoming month. The logistics manager uses the forecast to create or update supply schedules (UC-33, UC-34). |
 | UC-33 | Create Supply Schedule | Logistics Manager | A logistics manager creates a supply schedule based on supply usage information. |
 | UC-34 | Update Supply Schedule | Logistics Manager | A logistics manager updates an existing supply schedule based on supply usage information. |
 | UC-35 | Import Supply Usage Data | Logistics Manager | A logistics manager imports a CSV file containing supply usage data for analysis. |
@@ -586,8 +628,8 @@ Administrative Use Cases
 | `super_admin` | All store locations | Access data for any store location. |
 | `admin` | Assigned store | Access information for their own store. |
 | `manager` | Assigned store | Access information for their own store and manage store operations. |
-| `staff` | Assigned store | Access information for their own store and perform permitted store operations. |
-| `user` | Own information across stores | Place and manage customer orders and access their own information from any store. |
+| `account_user` | Own information across stores | Place and manage orders, and save preferences and favorites that follow them to any store. |
+| `general_user` | Current order only | Place orders without an account; nothing is saved. |
 | `logistics_manager` | Assigned region and managed supply hub(s) | Manage supplies, supply routing, usage analysis, and supply schedules. |
 | `repair_staff` | Assigned store locations | Manage machine repair and maintenance schedules for assigned locations. |
 
@@ -616,18 +658,9 @@ the requirements model.
 
 #### Areas Requiring Additional Requirements Gathering
 
-The current documentation establishes a User, manager, and Super role,
-but does not provide sufficient information to define the manager's
-interactions with the application. The documentation states "At least
-one supply hub managed by a user with the logistics_manager role."
-However, it's unclear whether one logistics manager manages exactly 
-one hub, multiple hubs, multiple logistics managers can manage one 
-hub, or each hub must have exacty one manager.
+These questions still need an answer from the customer. Each one notes what it holds up.
 
-The project documentation also indicates that CodePop maintains inventory
-information, but does not provide enough information to establish the
-complete set of inventory management use cases.
-
-These areas should be investigated during subsequent requirements
-gathering before additional use cases are formally added to the project
-scope.
+1. **The 1,000-mile limit.** Is it straight-line or driving distance? 
+2. **Neighboring regions.** Which regions count as neighbors of Region C? 
+3. **Service limits.** What are the max time between service visits and the max time a warning machine can keep running? 
+4. **Logistics managers per hub.** Does each hub get exactly one, can one manager run several hubs, or can several share one? 
