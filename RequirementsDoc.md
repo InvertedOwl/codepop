@@ -389,7 +389,7 @@ There are three different ways to order sodas on CodePop:
 | Region | Hub city | logistics_manager account | Supplies stocked at hub |
 |---|---|---|---|
 | A | Chicago, IL | 1 | Yes |
-| B | New Jersey, NY | 1 | Yes |
+| B | New Jersey, NY (inconsistent, needs confirmation) | 1 | Yes |
 | C | Logan, UT | 1 | Yes |
 | D | Dallas, TX | 1 | Yes |
 | E | Atlanta, GA | 1 | Yes |
