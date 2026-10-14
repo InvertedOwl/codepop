@@ -274,7 +274,7 @@
 
 #### Manager Dashboard Module
 
-* TODO
+* TODO: List functions
 
 #### User Management Module
 
