@@ -389,7 +389,7 @@ There are three different ways to order sodas on CodePop:
 | Region | Hub city | logistics_manager account | Supplies stocked at hub |
 |---|---|---|---|
 | A | Chicago, IL | 1 | Yes |
-| B | New Jersey, NY (inconsistent, needs confirmation) | 1 | Yes |
+| B | New York, NY | 1 | Yes |
 | C | Logan, UT | 1 | Yes |
 | D | Dallas, TX | 1 | Yes |
 | E | Atlanta, GA | 1 | Yes |
@@ -663,4 +663,4 @@ These questions still need an answer from the customer. Each one notes what it h
 1. **The 1,000-mile limit.** Is it straight-line or driving distance? 
 2. **Neighboring regions.** Which regions count as neighbors of Region C? 
 3. **Service limits.** What are the max time between service visits and the max time a warning machine can keep running? 
-4. **Logistics managers per hub.** Does each hub get exactly one, can one manager run several hubs, or can several share one? 
+4. **Logistics managers per hub.** Does each hub get exactly one, can one manager run several hubs, or can several share one?
