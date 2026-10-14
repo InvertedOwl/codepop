@@ -519,6 +519,7 @@ These sections should use consistent terminology and should not independently in
 ### Flow and design for page layout
 
 <!-- TODO: For each page, list its key elements, the functions it calls, and where it navigates. -->
+<!-- TODO: Flow diagram -->
 
 #### Home Page
 
