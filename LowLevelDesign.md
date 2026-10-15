@@ -478,7 +478,7 @@ GetFavoriteDrinks(UserID : int)
 | **Service** | Recommendation service |
 | **Parameters** | `UserID`: the user whose favorites are returned |
 | **Permissions** | The user themselves |
-| **Behavior** | 1. Searches the FavoriteDrink table for this user and loads each drink |
+| **Behavior** | Searches the FavoriteDrink table for this user and loads each drink |
 | **Returns** | A list of Drinks |
 | **Errors** | User not found; caller not permitted |
 
@@ -499,7 +499,67 @@ RateDrink(UserID : int, DrinkID : int, OrderID : int, Rating : int, Comment? : s
 
 #### Order Management Module
 
-* TODO
+The Order Management Module is split into the three services described in the High-Level Design: the Order service, the Payment service, and the Order completion service. As in the User Management Module, the caller's identity, role, and store scope come from their login token, not from values the app sends. Orders are store-local data. Each order is written only by the store node that owns it, and every write also adds a SyncOutbox row in the same transaction. Staff can only see orders for the stores in their scope (`Order.objects.for_user()`).
+
+An order moves through the following statuses. No other transitions are allowed.
+
+| From | To | Triggered by |
+| :---- | :---- | :---- |
+| (new) | `scheduled` | `CreateOrder()` with `StartMethod = scheduled_time` |
+| (new) | `waiting_to_start` | `CreateOrder()` with `StartMethod = start_button` or `geolocation` |
+| `scheduled` | `waiting_to_start` | Order completion service, when the scheduled time is close |
+| `waiting_to_start` | `in_progress` | The user presses start, the user comes within 500 yards of the store (geolocation), or the scheduled time arrives. Only allowed once a payment for the order has succeeded. |
+| `in_progress` | `ready` | The store system, after the order is placed in a pickup cooler |
+| `ready` | `picked_up` | The store system, when the pickup code is entered at the cooler |
+| `ready` | `thrown_out` | The store system, when the order has waited in the cooler too long |
+| `scheduled`, `waiting_to_start` | `canceled` | The user or store staff. Not allowed once `startedAt` is set. |
+
+##### Order service
+
+###### CreateOrder
+
+```js
+CreateOrder(UserID? : int, StoreID : int, Items : OrderItem[], StartMethod : string, ScheduledReadyTime? : datetime, StripeID? : string, OriginalOrderID? : int)
+```
+
+| | |
+| :---- | :---- |
+| **Service** | Order service |
+| **Parameters** | `UserID`: the user placing the order; left out for general users ordering without an account <br> `StoreID`: the store that will make the order <br> `Items`: a list of (drinkId, quantity) pairs; must contain at least one item <br> `StartMethod`: `start_button`, `scheduled_time`, or `geolocation` <br> `ScheduledReadyTime`: when the user wants the order ready; required when `StartMethod` is `scheduled_time` <br> `StripeID`: the Stripe PaymentIntent id from checkout, if the order has been paid for <br> `OriginalOrderID`: the order being remade, for free remakes only |
+| **Permissions** | Anyone can create an order for themselves. If `UserID` is given, it must match the caller's login token. Only the AI Chatbot Module's Remake service and staff for the original order's store can set `OriginalOrderID`. |
+| **Behavior** | 1. Checks that the store exists, is active, and (for `start_button`) is open now. A `ScheduledReadyTime` must be in the future and within the store's `openingHours`. <br> 2. Checks that every drink exists, is active, and that the store has stock of each drink's ingredients. Stock is not reduced yet; it is reduced when the order moves to `in_progress`. <br> 3. Inside `transaction.atomic()`, creates the Order row with `storeId`, `userId`, `startMethod`, `scheduledReadyTime`, and `createdAt`. The status is `scheduled` for `scheduled_time` and `waiting_to_start` otherwise. <br> 4. Creates an OrderItem row for each item, copying the drink's current `basePrice` into `unitPrice` <br> 5. Calculates `totalPrice` from the OrderItems on the server. Prices sent by the app are ignored. A remake order has a `totalPrice` of 0. <br> 6. Generates a unique `pickupCode` and the order's QRCode row <br> 7. Adds a SyncOutbox row for the Order and its OrderItems <br> 8. If `StripeID` is given, passes it to the Payment service, which verifies the PaymentIntent with Stripe and creates the Payment row <br> 9. Sends the user an order update Notification |
+| **Returns** | The new Order (see `GetOrderInfo()`), or an error |
+| **Errors** | No items given; drink not found or inactive; ingredient out of stock; store not found, inactive, or closed; scheduled time invalid; payment could not be verified; caller not permitted |
+
+###### GetOrderInfo
+
+```js
+GetOrderInfo(OrderID : int, PickupCode? : string)
+```
+
+| | |
+| :---- | :---- |
+| **Service** | Order service |
+| **Parameters** | `OrderID`: the order to look up <br> `PickupCode`: required for general users, who have no login token to prove the order is theirs |
+| **Permissions** | The user who placed the order; a general user who gives the order's `PickupCode`; a manager or admin for the order's store; a super_admin |
+| **Behavior** | 1. Searches for the order in the caller's scoped Order table. If the order belongs to another store, the request is sent to that store's node, or to a peer holding its backup copy if that node is offline. <br> 2. Loads the order's OrderItems and each item's Drink with its DrinkIngredients <br> 3. Loads the order's Payments and any Refunds |
+| **Returns** | The Order (id, userId, storeId, status, startMethod, scheduledReadyTime, totalPrice, originalOrderId, createdAt, startedAt, readyAt, pickedUpAt), its items (drink details, quantity, unitPrice), and a payment summary (amount, paymentMethod, paymentStatus, refunded amount). `pickupCode`, the QR code, and `coolerId` are only returned to the user who placed the order and to staff for the order's store. Card details are never returned. |
+| **Errors** | Order not found; pickup code incorrect; caller not permitted. An order outside the caller's scope returns "not found" so callers cannot tell which order IDs exist. |
+
+###### UpdateOrder
+
+```js
+UpdateOrder(OrderID : int, Status? : string, AddItems? : OrderItem[], RemoveItems? : int[], StartMethod? : string, ScheduledReadyTime? : datetime, CoolerID? : int)
+```
+
+| | |
+| :---- | :---- |
+| **Service** | Order service |
+| **Parameters** | `OrderID`; every other parameter is optional, and only the fields that are given are changed <br> `Status`: the new status (see the status table above) <br> `AddItems`: a list of (drinkId, quantity) pairs to add <br> `RemoveItems`: a list of drink ids to remove <br> `StartMethod`, `ScheduledReadyTime`: change how or when the order starts <br> `CoolerID`: the pickup cooler the order was placed in; required when `Status` is `ready` |
+| **Permissions** | The user who placed the order may change items, `StartMethod`, and `ScheduledReadyTime`, start the order (`in_progress` with `start_button`), and cancel it. The store system and staff for the order's store may make any allowed status change and set `CoolerID`. A super_admin may cancel any order. |
+| **Behavior** | 1. Searches for the order in the caller's scoped Order table <br> 2. Rejects changes to items, `StartMethod`, and `ScheduledReadyTime` once `startedAt` is set. Items also cannot change once a payment has succeeded; the user cancels and orders again instead. <br> 3. Adds or removes OrderItem rows and recalculates `totalPrice`. The order must still have at least one item afterward. <br> 4. If `Status` is given, checks that the change is allowed by the status table, then: <br> &nbsp;&nbsp;• `in_progress`: checks for a successful payment, sets `startedAt`, and adds InventoryUsage rows (reason `order`) for each ingredient used <br> &nbsp;&nbsp;• `ready`: sets `readyAt` and `coolerId`, marks the PickupCooler as in use, and sends the user a pickup Notification with the QR code <br> &nbsp;&nbsp;• `picked_up` / `thrown_out`: sets `pickedUpAt` (for `picked_up`) and frees the PickupCooler <br> &nbsp;&nbsp;• `canceled`: asks the Payment service to refund every successful payment automatically. Inventory is not touched because the drinks were never made. <br> 5. Adds a SyncOutbox row for the change, inside the same transaction as steps 3 and 4 <br> 6. Sends the user an order update Notification for any status change, and writes an AuditLog entry when staff cancel an order |
+| **Returns** | The updated Order (see `GetOrderInfo()`), or an error |
+| **Errors** | Order not found; status change not allowed; order already started; order already paid (for item changes); no successful payment (for `in_progress`); order would have no items; drink not found or inactive; cooler not found or in use; caller not permitted |
 
 #### Soda Catalog Module
 
