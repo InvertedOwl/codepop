@@ -270,12 +270,6 @@
 
 ### Module functions
 
-<!-- TODO: Diagram or list of functions for each module. -->
-
-#### Manager Dashboard Module
-
-* TODO: List functions
-
 #### User Management Module
 
 The User Management Module is split into the three services described in the High-Level Design: the User service, the Authentication service, and the Recommendation service. Every function checks the role of the user calling it as well as the store scope they have access to via their login token rather than values the app sends to prevent manipulation of these values or malicious injection. "Admin for the user's store" means the target user's `homeStoreId` is one of the admin's StaffAssignment stores.
