@@ -2197,32 +2197,172 @@ DeleteSupplySchedule(ScheduleID : int)
 | **Errors** | Schedule not found; caller not permitted |
 
 ## System performance
+CodePop has no central server or any central database, so there's no place that gets overloaded.
+Every store runs on its own node and handles its own orders. Adding a store also adds a server so the system grows sideways instead of piling more work on one machine. This is how we support hundreds of stores across all of our regions without a central database.
 
-<!-- TODO: Expected bottlenecks and how the system will handle load (scaling, caching, indexing, etc.). -->
+### Where the load comes from
+
+| Load | Why | Goal |
+| :---- | :---- | :---- |
+| Rush hours (lunch, after school) | Lots of orders hit one store at once | Ordering stays fast |
+| Store-to-store sync | More stores in a region means more changes to send | Changes reach the region within 5 seconds |
+| CSV imports (supply usage and maintenance) | Files can have up to 10,000 rows | Validated and saved within 2 seconds |
+| Repair route planning | Lots of possible routes to compare | Within 3 seconds for up to 50 stops |
+| Supply forecasting  | Slow to fit on a long usage history | Can't slow down ordering |
+| AI chatbot (DialoGPT) | Language models are slow | Replies in under 2 seconds |
+| Outside services (Stripe, MapBox) | We don't control how fast they respond | Can't freeze the app & crash |
+
+### How we handle it
+
+* Each store only handles its own customers, so a rush at one store doesn't affect any of our other stores.
+* Placing an order only does the quick steps like: check the cart, start the Stripe payment, and save the order in one database transaction `(transaction.atomic())`. Everything else, like notification, and total revnue is handed to the Celery worker to do in the background.
+* The menu, ingredients, and user preferences are cached in Redis on each node, since they're read much more often than they change. When that data changes, its cache entry is cleared.
+
+### Database
+
+* Django already adds indexes on primary and foreign keys. We add extra indexes on the fields we search by the most:
+    * Order: (`storeId`, `status`) and (`storeId`, `createdAt`)
+    * `InventoryUsage`:(`inventoryId`, `createdAt`), for forecasting and inventory totals
+    * `Machine`: (`storeId`, `status`) and `serviceDueBy`, for the repair dashboard
+    * `SyncOutbox`: `sentAt`, so the worker can quickly find changes that haven't been sent yet
+    * `User.emailHash`: unique index, for looking up users at login
+
+* Use `select_related` and `prefetch_related` so loading an order with all its drinks only takes about a couple queries instead of one per drink
+* Dashboards load data a page at a time and by the date range instead of all at once.
+* `Inventory.quantity` is kept as a running total that's updated every time stock changes
+
+### Store-to-store sync
+
+* Everytime synced data changes, a row is added to `SyncOutbox` in the same transaction. Every second or two, the Celery worker
+sends the new rows in a batch to the other stores in the region. This keeps the sync under 5 seconds.
+* only the changes are sent, never the whole tabels.
+* Changes going to other regions are passed along by a few relay nodes (the regional supply hubs), so a store never has to talk to every store in the country. This can take longer than 5 seconds, which is alright for stuff like profile edits.
+* Stores never have to lock each other's data. Every row has an ID no other store can create, and every change has a version number.
+* Each store's own data is also backed up to at least two other stores in its region. This happens in the background so it won't slow down orders.
+
+### Offline stores
+
+* If a store loses internet, it keeps taking orders on its own node and keeps saving changes to `SyncOutbox`.
+* Card payments made while offline aren't taken but in line, and the drink won't start until the payment goes through.
+* When the store reconnects to the internet, the worker sends the saved up changes in batches, oldest first, so it doesn't flood the other stores.
+
+### Heavy jobs
+
+* CSV imports, forecasting, and route planning run in the Celery worker, not while the user waits on a page, so a big upload never slows down the ordering.
+* Forecasts run on a schedule (maybe overnight) and are saved to `SupplyForecast`. Dashboards just read the saved results.
+
+### AI chatbot
+
+* The DialoGPT model is loaded into memory once when the worker starts, not every time someone sends a message.
+* Each message only sends the current conversation to the model, not the user's whole history.
+* If a reply takes more than 2 seconds, the chat shows a "still working on it" message instead of freezing.
+
+### Outside services
+
+* Every call to Stripe, MapBox, and FCM has a time limit, so a slow service can't freeze the app.
+* Stripe tells us when a payment finishes (using webhooks), so we don't have to keep asking.
+* Push notifications are sent by the Celery worker, so a slow notification never delays an order.
 
 ## Security risks
 
-<!-- TODO: Overview of the security model. -->
+Security is built on Django's login and permission system. Because there's no central server, we also need stores to prove to each other that the data they send is really theirs. Every request checks both the user's role and their scope (one store, one region, or the whole country), all traffic is encrypted, and card numbers never touch our servers since we are using Stripe.
 
 ### Authentication and authorization
+#### Logging in
 
-- TODO
+* Every store has a copy of every account (including the password hash), so any store can check a login on its own, even if other stores are offline.
+* Users can log in with their email or username. Since emails are stored encrypted, we look them up using `User.emailHash`, a keyed hash of the email.
+* After logging in, the user gets a login token. Every store trusts the same signing keys, so a token from one store works at any other store. These signing keys are replaced on a sechdule.
+    * Tokens expire quickly (lets say after 15 minutes) and are renewed with a longer lasting refresh token.
+    * When an admin freezes an account, the change is sent to every store right away instead of waiting for the next sync. A frozen account can't renew its token.
+* Passwords must pass Django's password checks (is it long enough, too common, not just all numbers, not too close to the acutal username). Managers, admins, logistics managers, and super admins need longer passwords with special characters.
+* The login page limits how many tries someone gets, to slow down password guessing.
+
+#### Roles and scope
+
+* Each role is a Django group: `account_user`, `manager`, `admin`, `logistics_manager`, `repair_staff`, `super_admin`. A `general_user` does not have an account and can only order as a guest.
+* A user's scope comes from `StaffAssignment`(which stores a manager, admin, or repair staff member covers) and `User.regionId` (which region a logistics manager covers).
+* We check in layers, so one missed check doesn't leak data:
+    * Every endpoint checks the user's role.
+    * Database queries go through a filter that only returns rows from the user's own stores or region.
+    * All views are built on one shared base view that always applies that filter, so no single view can skip it.
+* The server decides what a user can see based on their login token, never on anything the app sends.
+
+| Role | Scope | Can do | Cannot do |
+|---|---|---|---|
+| general_user | None (no account) | Browse the menu, order and pay as a guest | Save preferences, earn points |
+| account_user | Own account, at any store | Orders, favorites, preferences, points, ratings | See anyone else's data |
+| manager | One store | Revenue, inventory and machine status for their own store, supply requests for it | See other stores, create accounts |
+| logistics_manager | One region | Manage supply requests and deliveries between hubs and stores | See user accounts or revenue |
+| repair_staff | Assigned stores | Update machine status, see the maintenance schedule | See revenue or user data |
+| admin | One store | Update, remove, or unlock user accounts for their store, create manager accounts, appeal to a super_admin | See other stores, change the store list or store keys |
+| super_admin | Whole country | Everything above, plus register stores and hubs and revoke store keys | n/a |
+
+#### Trust between stores
+
+* When a store is registered, it creates its own key pair.
+    * The private key stays on that store's machine in a file only CodePop can read.
+    * The public key is saved in `Store.publicKey` and copied to every store.
+* Every batch a store sends is signed with its private key. The store that gets it checks that:
+    * The signature matches the sender's public key.
+    * The sender's key hasn't been revoked.
+    * The timestamps aren't too far in the future compared to its own clock
+    * The sender is allowed to change that data(like only a store can change its own orders and machines)
+* If any check fails, the batch is thrown out and logged.
+* When a super admin revokes a store's key, it's sent to every store right away and saved.
 
 ### Data encryption
 
-- TODO
+* In transit: all traffic uses HTTPS, between the app and a store between stores.
+* Passwords: hashed with Django. Each hash is salted and slow to crack, so a stolen hash is hard to use.
+* Email and other personal info: encrypted in the database, so the app can still read it when needed.
+* Location: live location is kept in Redis only while an order is active and expires on its own. Any location we do save is encrypted and deleted after a set time(24hrs after pickup).
 
 ### Compliance
 
-- TODO
+* Payments: Stripe handles all card data. Card details are typed into Stripe's own form, so they are not saved on our servers. We only save Stripe's payment ID and the status. This leaves most of the card security to Stripe.
+* Privacy laws: we follow the main ideas behind laws like GDPR and CCPA. Users opt in to features that use their data, they can see what we have about them, and deleting their account removes it from every store.
 
 ### Sensitive data
 
-- TODO
+| Data | Where it's stored | How it's protected |
+| :---- | :---- | :---- |
+| Passwords | Every store | Hashed |
+| Email | Every store | Encrypted, `emailHash` for lookup |
+| Preferences, favorites, ratings | Every store | HTTPS, only the owner can see them |
+| Payment info | Stripe only | We only keep Stripe's payment ID and status |
+| Location | The store's Redis, for a short time | Expires, encrypted if saved, never synced |
+| Revenue and expenses | The store, plus two backup stores | Only that store's manager and admin, and super admins |
+| Inventory and supply data | The store and its supply hub | Role and scope checks |
+| Maintenance logs | The store, plus two backup stores | Only assigned repair staff, entries can't be edited |
+| Store private keys | That one store only | Protected file, never synced |
 
 ### Privacy
 
-- TODO
+* Users opt in to every feature that uses their personal data: location, drink preferences, and email.
+* Location is only used while an order is active, it's never shared with other stores, and is deleted after pickup
+* Stores only share what other stores need to serve the user(account, preferences, favorites, points). Payment info and location are never shared.
+* Deleting an account syncs like any other change, so every store deletes its copy.
+
+### Risks and mitigations
+
+These are the risks from the High-Level Design, with how we'll build each fix
+
+| Risk | Mitigation |
+| :---- | :---- |
+| **User Geolocation:** Geolocation shows how close a user is to the store. If it leaks, someone else could track the user. | Location is sent over HTTPS, it's only used to work out distance, and not stored after. Users can turn it off and pick a pickup time instead |
+| **User Input (AI):** Bad input could make the AI reveal information it should not have. | Users do not type directly into the recommendation AI. Where they do type (preferences, complaints), the input is checked and cleaned before it reaches the model. |
+| **Payment Information:** Handling payments means a breach could cause financial harm. | Stripe handles all our card details, so our server never stores them. |
+| **Allergies:** A customer with an allergy could get sick or be seriously harmed by one of our drinks. | Every drink lists its allergens clearly before the user buys it. |
+| **User Information:** An account could be taken over and used to buy drinks or read personal data. | Passwords are hashed, sensitive fields are encrypted, and a user can contact an admin to freeze an account or reset a password. |
+| **Store Revenue Information:** A manager account could be hacked and revenue data could be stolen. | Managers and admins must use longer passwords, with special characters. Managers only see their own store's data. |
+| **Legal Issues:** A customer could try to hold the company responsible, for example, if an AI made a drink that has something they are allergic to. | Guests see a warning when they order an AI made drink. Account users agree to terms when they sign up. |
+| **Hacked Store:** Someone takes over one store's machine or steals its signing key. Because every store holds a copy of every account, they would also get every user's email and password hash. | Hashes are salted and slow to guess, so a stolen hash is hard to use. A stolen key only lets the attacker act as that one store, and a super_admin can revoke it. Every request between stores is logged. **Tradeoff:** We copy accounts to every store so that any store can log a user in without asking another. That makes one hacked store cost more. We accept this because keeping each account at one store locks users out when that store is down. |
+| **Fake Timestamps:** The newest change wins, so someone with a stolen store key could mark a change with a future time and it would beat real data. | Every change is signed. A store ignores changes with a time too far ahead of its own clock, and ignores anything signed by a revoked key. |
+| **Conflicting Data:** Two stores can change the same thing before they sync, and one change gets lost. Points are the worst case, because a user could spend the same points at two stores. | Points are saved as a list of earn and spend entries instead of one number. Stores only add entries, and the lists are combined when they sync, so nothing gets overwritten. |
+| **Slow Updates:** A change only reaches other stores at the next sync. If an admin freezes a hacked account, other stores keep accepting it until then. | Freezing an account and revoking a store key are sent right away instead of waiting for the next sync. |
+| **Role or Scope Bypass:** A manager sees another store's revenue, or a repair worker sees user data. | The server checks the role and the scope on every request using the user's token, not anything the app sends. We test every role against what they should be able to do. |
+| **Fake Supply Requests or Machine Records:** Someone creates a fake supply request, or changes a machine's status to hide an overdue repair. An error must be fixed within a week and schedule service within a month, so a changed status can hide a missed deadline | Only logistics_manager and manager can make supply requests, and only for their own scope. Only repair_staff and the machine can change a machine's status. Every change is logged with who made it and when. |
 
 ## Programming languages, libraries, frameworks, and third-party systems
 
