@@ -387,7 +387,7 @@ The following technologies are proposed for the initial implementation of CodePo
 
 * **General Conventions**
   * All primary keys are UUIDs rather than auto-incrementing integers, so store nodes never generate conflicting IDs while syncing or operating offline (see Data Access Layer).
-  * Every synced entity also stores **updatedAt**, **originStoreId**, and **version** (a hybrid logical clock timestamp) for synchronization and conflict resolution. These fields are not repeated in each entity below.
+  * Every synced entity also stores **updatedAt**, **originNodeId** (the Node, either a store or a supply hub, that made the change), and **version** (a hybrid logical clock timestamp) for synchronization and conflict resolution. These fields are not repeated in each entity below.
   * These tables adhere to First Normal Form (1NF), meaning that each thing is stored as an atomic value rather than as a comma-separated list.
   * In this list of key entities, sections may be labeled as *(S)* or *(C)*, which follow the same conventions as the MoSCoW Analysis in the Requirements Document. They indicate functionality that may be added to the program in the future. The unlabeled tables or fields indicate that they should be implemented now.
   * **Key Entities**
@@ -420,7 +420,6 @@ The following technologies are proposed for the initial implementation of CodePo
       * **id:** (Primary Key) A unique identifier for each store location
       * **name:** The display name of the store
       * **regionId:** (Foreign Key) Links the store to its region.
-      * **publicKey:** The public key for cryptographically signing messages from this store to other stores. Since this is a public key, it does not need to be encrypted.
       * **address:** This store's physical address
       * **latitude / longitude:** The store's coordinates, used for nearby store suggestions and delivery distance calculations.
       * **openingHours:** The store's hours for each day of the week, used to decide whether orders can be started now or only scheduled.
@@ -428,9 +427,15 @@ The following technologies are proposed for the initial implementation of CodePo
     * **SupplyHub:** Represents a regional supply hub that stocks and delivers supplies to stores. A hub must be within 1,000 miles of every store it supplies.
       * **id:** (Primary Key) A unique identifier for each supply hub.
       * **name:** The display name of the supply hub.
-      * **regionId:** (Foreign Key) Links the hub to its region.
+      * **regionId:** (Foreign Key, unique) Links the hub to its region. Each region has exactly one hub.
       * **address:** The hub's physical address.
       * **latitude / longitude:** The hub's coordinates, used to enforce the 1,000-mile delivery limit.
+    * **Node:** Represents one database node, which is either a store or a supply hub. Every synced row records the node that made the change in its *originNodeId*.
+      * **id:** (Primary Key) A unique identifier for each node.
+      * **storeId:** (Foreign Key, nullable) The store this node runs at. Null for supply hub nodes.
+      * **supplyHubId:** (Foreign Key, nullable) The supply hub this node runs at. Null for store nodes. Exactly one of storeId and supplyHubId is set.
+      * **publicKey:** The public key used to check the signature on each batch of changes and each login token (JWT) this node signs. Since this is a public key, it does not need to be encrypted.
+      * **keyRevokedAt:** A timestamp of when a super_admin revoked this node's key because the node was lost or hacked. Null if the key is valid.
   * **Drinks and Preferences**
     * **Ingredient:** Represents an ingredient that goes into a drink, such as a soda flavor, syrup, cream, or add-in. Ingredients are shared by all stores; each store's stock of an ingredient is tracked in Inventory.
       * **id**: (Primary Key) A unique identifier for each drink ingredient
@@ -690,18 +695,33 @@ The following technologies are proposed for the initial implementation of CodePo
       * **entityId:** The ID of the entity the action affected.
       * **details:** The values before and after the change, if any.
       * **createdAt:** A timestamp of when the action happened.
-    * **SyncOutbox:** Stores changes waiting to be sent to other store nodes. A row is written in the same transaction as the change it describes (see Data Access Layer).
+    * **SyncOutbox:** Stores changes waiting to be sent to other nodes. A row is written in the same transaction as the change it describes (see Data Access Layer). This entity is not synced.
       * **id:** (Primary Key) A unique identifier for each outbox entry.
+      * **sequence:** The order in which entries were added to this node's outbox. Each peer's progress is tracked by this number.
       * **entityType:** The type of entity that changed (e.g., Order, Preference).
       * **entityId:** The ID of the entity that changed.
       * **operation:** The kind of change (create, update, or delete).
       * **payload:** The changed data.
       * **version:** The hybrid logical clock timestamp of the change.
-      * **sentAt:** A timestamp of when the change was sent to peers. Null if not yet sent.
+      * **originNodeId:** (Foreign Key) The node that made the change. This is the local node, or another node when a relay node passes the change on to another region.
+      * **createdAt:** A timestamp of when the entry was added.
+    * **SyncTombstone:** Records rows that were deleted, so a late change to a deleted row does not bring it back. This entity is not synced.
+      * **id:** (Primary Key) A unique identifier for each tombstone.
+      * **entityType:** The type of entity that was deleted.
+      * **entityId:** The ID of the entity that was deleted. The pair (entityType, entityId) is unique.
+      * **version:** The hybrid logical clock timestamp of the delete.
+      * **deletedAt:** A timestamp of when the row was deleted on this node.
+    * **SyncPeerState:** Tracks how far each peer has gotten in this node's outbox. Each change goes to several peers, so one sent timestamp per change is not enough. This entity is not synced.
+      * **id:** (Primary Key) A unique identifier for each entry.
+      * **peerNodeId:** (Foreign Key, unique) The peer node.
+      * **lastAckedSequence:** The highest outbox sequence the peer has confirmed receiving.
+      * **lastContactAt:** A timestamp of when the peer was last reached. Null if it has never been reached.
 * **Relationships**  
   * **Accounts and Locations**
     * **Region to Store:** One-to-Many (A region contains many stores; each store is in one region.)
-    * **Region to SupplyHub:** One-to-Many (A region has one or more supply hubs.)
+    * **Region to SupplyHub:** One-to-One (Each region has exactly one supply hub.)
+    * **Store to Node:** One-to-One (Each store runs one database node.)
+    * **SupplyHub to Node:** One-to-One (Each supply hub runs one database node.)
     * **Region to User:** One-to-Many (A logistics manager is responsible for one region.)
     * **User to Store:** Many-to-Many through StaffAssignment (A staff member can be assigned to multiple stores, and a store can have multiple staff members.)
     * **Store to User:** One-to-Many (A store can be the preferred store or home store of many users.)
@@ -760,6 +780,8 @@ The following technologies are proposed for the initial implementation of CodePo
   * **System**
     * **User to CSVImport:** One-to-Many (A repair staff member or logistics manager can upload many CSV files.)
     * **User to AuditLog:** One-to-Many (A user can perform many logged actions.)
+    * **Node to SyncOutbox:** One-to-Many (A node made many of the changes waiting in an outbox.)
+    * **Node to SyncPeerState:** One-to-Zero-Or-One (Each peer has at most one progress entry on a given node.)
 
 ### **Database Design:**
 
@@ -779,10 +801,11 @@ The following technologies are proposed for the initial implementation of CodePo
   * Because each node holds both global and local tables in one database, Django uses a single local database per node. A sync app applies incoming changes from peers.
   * External services such as Stripe and the AI services are third-party integrations, not a central CodePop database, and do not conflict with this requirement.
 * **Synchronization:**
-  * **Outbox Table:** Every write to synced data also inserts a row into a *SyncOutbox* table within the same transaction. A background worker (e.g., Celery) sends outbox rows to other nodes.
+  * **Outbox Table:** Every write to synced data also inserts a row into a *SyncOutbox* table within the same transaction. A background worker (e.g., Celery) sends outbox rows to other nodes, and a *SyncPeerState* table records how far each peer has gotten. An outbox row is deleted once every peer it is meant for has confirmed receiving it.
   * **Gossip Propagation:** Within a region, stores send updates directly to every peer store, meeting the 5-second regional sync target. Between regions, a few designated relay nodes in each region (e.g., the regional supply hubs) pass global changes on to other regions. Cross-region propagation may take longer, which is acceptable for global data such as profile edits.
   * **Identifiers:** All synced tables use UUID primary keys instead of auto-incrementing IDs, so nodes never generate conflicting IDs.
-  * **Versioning:** Each change carries a hybrid logical clock timestamp (a clock that stays consistent even when nodes' system clocks disagree) and its *originStoreId*, so any node can apply changes in a consistent order even if they arrive late or more than once.
+  * **Versioning:** Each change carries a hybrid logical clock timestamp (a clock that stays consistent even when nodes' system clocks disagree) and its *originNodeId*, so any node can apply changes in a consistent order even if they arrive late or more than once. If two changes have the same timestamp, the one with the larger *originNodeId* wins.
+  * **Deletes:** When a row is deleted, each node keeps a record of it (a tombstone) in a *SyncTombstone* table. A late change to that row with an older timestamp is ignored, so a deleted row is never brought back by an update that arrives after the delete.
   * **Conflict Resolution:** No conflict rule requires a lock.
     * Preferences and favorites are stored as add/remove sets (set CRDTs) that merge cleanly, so changes made at two stores at the same time are both kept.
     * Single-value fields (e.g., email, preferred store, drink name) use last-write-wins based on the hybrid logical clock timestamp.
@@ -819,7 +842,7 @@ The following technologies are proposed for the initial implementation of CodePo
 * **Access Control:**  
   * Implement Django's built-in permissions and groups to enforce role-based access control.
   * Use Django's middleware and decorators (@login\_required, @permission\_required) to secure views.
-  * **Decentralized Authentication:** Password hashes are part of the replicated global data, so any store node can verify a login. Login tokens (JWTs) are signed with keys that every node trusts, and new keys are created and shared between nodes on a schedule, so a token issued by one store is accepted at any other.
+  * **Decentralized Authentication:** Password hashes are part of the replicated global data, so any store node can verify a login. Login tokens (JWTs) are signed with the private key of the node that issues them, and the token names that node. Every node already holds each node's public key, so a token issued by one store is accepted at any other, and revoking a node's key also invalidates every token it issued.
   * **Store-Level Data Isolation:** Django permissions control which actions a role can take but not which rows it can see, so each user is also linked to the stores or region they cover (e.g., a *StaffAssignment(userId, storeId)* table and a *regionId* for logistics managers).
     * A scoped model manager (e.g., *Order.objects.for\_user(request.user)*) filters data by the user's allowed stores. Managers and admins see only their store; logistics managers see the stores in their region; repair staff see the stores they are assigned to; super admins see all stores.
     * This filter is enforced once in a shared DRF base viewset (*get\_queryset()*) and an object-level permission class, so individual views cannot skip it.
@@ -1160,14 +1183,14 @@ Purpose:
 | manager | One store | Revenue, inventory and machine status for their own store, supply requests for it | See other stores, create accounts |
 | logistics_manager | One region | Manage supply requests and deliveries between hubs and stores | See user accounts or revenue |
 | repair_staff | Assigned stores | Update machine status, see the maintenance schedule | See revenue or user data |
-| admin | One store | Update, remove, or unlock user accounts for their store, create manager accounts, appeal to a super_admin | See other stores, change the store list or store keys |
-| super_admin | Whole country | Everything above, plus register stores and hubs and revoke store keys | n/a |
+| admin | One store | Update, remove, or unlock user accounts for their store, create manager accounts, appeal to a super_admin | See other stores, change the store list or store and hub keys |
+| super_admin | Whole country | Everything above, plus register stores and hubs and revoke store and hub keys | n/a |
 
   * Each role is a Django group, and the store or region is checked on every request. The app and the server talk through token authentication, and password strength checks are added on top of that. 
 
   * Stores share their data with each other, so every store already has a copy of each account, including the password hash. When an account_user opens the app at any store, that store checks the login on its own and does not need to contact any other store. This means that login still works when other stores are offline.
   
-  * Without a central server, stores talk to each other directly (peer to peer), so each one has to decide whether a message really came from another store. Each store has its own key pair. It signs every batch of changes it sends with its private key. The receiver checks the signature with the senders public key. A super_admin adds a store's public key when the store is registered, and the key is copied to the other stores. If a store is lost or hacked, a super_admin revokes its key.
+  * Without a central server, stores talk to each other directly (peer to peer), so each one has to decide whether a message really came from another store. Each node (every store and supply hub) has its own key pair. It signs every batch of changes and every login token it sends with its private key. The receiver checks the signature with the sender's public key. A super_admin adds a node's public key when the store or hub is registered, and the key is copied to every other node. If a node is lost or hacked, a super_admin revokes its key.
     * Each store keeps track of what has changed since its last sync and sends those changes to the other stores every so often. If two stores changed the same thing, the newer change wins.
 
 * **Data Encryption**: Explanation of how data will be encrypted (at rest and in transit).  
@@ -1191,7 +1214,7 @@ Purpose:
 * **Privacy**  
   * Users opt in to every feature that uses personal data: location, drink preferences and email.
   * Because stores copy accounts to each other, a user's data lives in many different places. We limit this by only sharing the fields other stores need, and never payment or location data.
-  * Deleting an account is a change like any other. It reaches every store the next time they sync, and each store removes its copy.
+  * Deleting an account is a change like any other. It reaches every store the next time they sync, and each store removes the account's personal data from its copy. The account itself is kept without any personal data, so the user's past orders and payments at other stores stay valid.
 
   
 ## **10\. Testing Strategy**

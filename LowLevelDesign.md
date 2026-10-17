@@ -10,9 +10,9 @@
 
 <!-- TODO: List each sprint with its priority (M/S/C), length, and goals. -->
 
-* Sprint 1 **(M)**:
-* Sprint 2 **(S)**:
-* Sprint 3 **(C)**:
+- Sprint 1 **(M)**:
+- Sprint 2 **(S)**:
+- Sprint 3 **(C)**:
 
 ### Sprint Tasks Outline
 
@@ -20,43 +20,43 @@
 
 ##### Front-End Team
 
-* TODO
+- TODO
 
 ##### Middle-End Team
 
-* TODO
+- TODO
 
 ##### Back-End Team
 
-* TODO
+- TODO
 
 #### Sprint 2
 
 ##### Front-End Team
 
-* TODO
+- TODO
 
 ##### Middle-End Team
 
-* TODO
+- TODO
 
 ##### Back-End Team
 
-* TODO
+- TODO
 
 #### Sprint 3
 
 ##### Front-End Team
 
-* TODO
+- TODO
 
 ##### Middle-End Team
 
-* TODO
+- TODO
 
 ##### Back-End Team
 
-* TODO
+- TODO
 
 ### All Tasks Outline
 
@@ -64,71 +64,71 @@
 
 #### Redirects
 
-* TODO
+- TODO
 
 #### Home
 
-* TODO
+- TODO
 
 #### Sign Up / Create Account
 
-* TODO
+- TODO
 
 #### Sign In
 
-* TODO
+- TODO
 
 #### Complaints
 
-* TODO
+- TODO
 
 #### Saved Drinks / Favorites
 
-* TODO
+- TODO
 
 #### Preferences
 
-* TODO
+- TODO
 
 #### Pre-set Menu
 
-* TODO
+- TODO
 
 #### Drink Creation
 
-* TODO
+- TODO
 
 #### Randomly Generated Drinks
 
-* TODO
+- TODO
 
 #### Cart
 
-* TODO
+- TODO
 
 #### Purchase / Checkout
 
-* TODO
+- TODO
 
 #### Geolocation / Start Order Creation
 
-* TODO
+- TODO
 
 #### Confirmation
 
-* TODO
+- TODO
 
 #### Ratings
 
-* TODO
+- TODO
 
 #### Admin Dashboard
 
-* TODO
+- TODO
 
 #### Manager Dashboard
 
-* TODO
+- TODO
 
 ## System architecture
 
@@ -158,111 +158,766 @@
 
 #### Home Page
 
-* TODO
+- TODO
 
 #### Sign-In Page
 
-* TODO
+- TODO
 
 #### Sign-Up Page
 
-* TODO
+- TODO
 
 #### Account User Home Page
 
-* TODO
+- TODO
 
 #### Complaints Page
 
-* TODO
+- TODO
 
 #### Drink Design Page
 
-* TODO
+- TODO
 
 #### Cart Page
 
-* TODO
+- TODO
 
 #### Payment Page
 
-* TODO
+- TODO
 
 #### Confirmation Page
 
-* TODO
+- TODO
 
 #### Manager Dashboard
 
-* TODO
+- TODO
 
 #### Admin Dashboard
 
-* TODO
+- TODO
 
 ## Database tables
 
-<!-- TODO: Fill in fields, data types, and constraints for each table. -->
+Note that these tables do not include the tables or fields marked _(S)_ or _(C)_ in the High Level Design. They may be added later to this document, but since they are not necessary, they are omitted for now.
 
-### User Table
+Consult the High Level Design for descriptions of these tables and fields.
 
-| Field Data | Data Type | Constraints |
-| :---- | :---- | :---- |
-| | | |
+### Conventions
 
-### Preference Table
+- **Primary keys:** Every `id` is a `UUID`, so store nodes never generate conflicting IDs while syncing or offline. Foreign keys are therefore also `UUID`. Most IDs are random (`uuid4`). A few tables use deterministic IDs (`uuid5`) instead (see Deterministic IDs below).
+- **Sync fields:** Every synced table also has the following fields, which are not repeated in each table below. `syncOutbox`, `syncTombstone`, and `syncPeerState` are not synced, so they do not have them.
 
-| Field Data | Data Type | Constraints |
-| :---- | :---- | :---- |
-| | | |
+  | Field Data   | Data Type   | Constraints                     |
+  | :----------- | :---------- | :------------------------------ |
+  | updatedAt    | TIMESTAMPTZ | not null, default `now()`       |
+  | originNodeId | UUID        | FK → `node.id`, not null        |
+  | version      | BIGINT      | not null (hybrid logical clock) |
 
-### Order Table
+  `originNodeId` references `node` instead of `store`, since supply hub nodes also write synced data (e.g., shipments and forecasts) and are not stores.
 
-| Field Data | Data Type | Constraints |
-| :---- | :---- | :---- |
-| | | |
+  When a node applies a change from a peer, it copies `updatedAt` from the change instead of using the default `now()`, so every node records the same time for the same change.
 
-### Drink Table
+- **Sync tiers:** Each table belongs to one of the tiers from the High Level Design's Data Access Layer. The tier decides which nodes hold a row, and therefore which foreign keys the database can enforce.
+  - **Global** (every node): `userTable`, `staffAssignment`, `region`, `store`, `storeHours`, `supplyHub`, `node`, `ingredient`, `preference`, `drink`, `drinkIngredient`, `favoriteDrink`, `rating`, `appeal`
+  - **Store-local** (the node that owns it, usually a store, plus at least two peers in its region): `orderTable`, `orderItem`, `payment`, `refund`, `revenue`, `storeExpense`, `pickupCooler`, `qrCode`, `machine`, `maintenanceSchedule`, `machineStatusLog`, `supportTicket`, `chatMessage`, `notification`, `auditLog`, and `inventory` and `inventoryUsage` rows that belong to a store. Which peers back up each store is set in each node's configuration, not in the database.
+  - **Regional** (the supply hub node and the stores in its region): `shipment`, `shipmentItem`, `supplyForecast`, `supplySchedule`, `csvImport`, and `inventory` and `inventoryUsage` rows that belong to a supply hub
+  - **Not synced:** `syncOutbox`, `syncTombstone`, `syncPeerState`
+- **Change order:** Changes are applied in order of `version`. Two nodes can produce the same `version`, so ties are broken by comparing `originNodeId`. This gives every node the same order without a lock.
+- **Timestamps:** All timestamps are `TIMESTAMPTZ` and stored in UTC, since stores span multiple time zones. Fields that only need a calendar day use `DATE`.
+- **Money:** All prices and amounts of money are `NUMERIC(10, 2)` unless stated otherwise. Floating point types are never used for money because they cannot represent cents exactly.
+- **Ingredient quantities:** Amounts of an ingredient are `NUMERIC(10, 2)`, measured in that ingredient's `unit`.
+- **Enumerations:** Fields with a fixed set of values are `VARCHAR` with a `CHECK` constraint limiting them to the listed values (Django `choices`). The allowed values are listed in the Constraints column.
+- **Foreign keys:** Foreign keys use `ON DELETE RESTRICT` (Django `models.PROTECT`) unless stated otherwise, so records referenced by orders, payments, or logs cannot be deleted. Rows are deactivated (`isActive = false`) or anonymized instead of deleted.
+  - When a referencing row should outlive the row it references, the foreign key is nullable and uses `ON DELETE SET NULL`, so the history is kept.
+  - `ON DELETE CASCADE` is only used for rows that are part of their parent (e.g., `drinkIngredient`, `chatMessage`).
+  - `SET NULL` is not used where a `CHECK` requires the field, or on append-only tables. Those keep `RESTRICT`.
+- **No hard deletes across nodes:** A `RESTRICT` check only sees the rows on the local node. If a row deleted on one node is still referenced on another node, the delete fails there when it syncs, and the nodes no longer match. Rows that can be referenced from another tier or another node's data are therefore never deleted: users are anonymized (see `userTable`), and stores, supply hubs, ingredients, drinks, and machines are deactivated. Orders are canceled, never deleted.
+- **Applying deletes from sync:** A synced delete is applied through the Django ORM on every node, so each node runs the same `CASCADE` and `SET NULL` actions itself. Django runs these actions in Python rather than in the database, and its cascaded changes skip `save()`, so they are not written to `syncOutbox`. Only the original delete is sent.
+- **Sync order:** Gossip can deliver a child row before its parent (e.g., an `orderItem` before its `drink`). All foreign keys are `DEFERRABLE INITIALLY DEFERRED` (Django's default on PostgreSQL), and each incoming batch is applied in one transaction, so order within a batch does not matter. This also allows the cycle between `orderTable.coolerId` and `pickupCooler.currentOrderId`. A row whose parent has not arrived yet is held and retried with a later batch. If the parent has a tombstone instead, the row follows the constraint on its fields, such as restricting when `RESTRICT`, setting to null when `SET NULL` or deleting on cascade when `CASCADE`.
+- **References to data owned by other nodes:** A foreign key to store-local data from a row that is owned by another node (e.g., `rating.orderId`) cannot be enforced by the database, since the referenced row only exists on that store's node and its peers. These are stored as a `UUID` without a database constraint (Django `db_constraint=False`) and checked by the application when the row is created.
+- **Deterministic IDs:** Rows that are identified by a unique combination of fields and can be created on more than one node use `uuid5` of those fields as their `id` instead of `uuid4`. Otherwise two stores adding the same row at the same time would create two IDs, and the unique constraint would fail when they sync. This applies to `preference`, `favoriteDrink`, `rating`, `staffAssignment`, `storeHours`, and `supplySchedule`.
+  - The fields an ID is built from are never updated. Otherwise the `id` would no longer match them, and a node creating the same row later would make a second one. To change one of these fields, the row is deleted and a new row is created.
+  - Other tables use `uuid4`, since only one node creates the rows. This keeps the row IDs distinct, even for data such as two orders having the same user, store and time.
+  - Because a deterministic ID is reused, a row that is deleted and then added again gets the same `id`. Tombstones (below) keep a late delete from removing the row that was added again.
+- **Tombstones:** When a node deletes a row or applies a synced delete, it records the row's `id` and the delete's `version` in `syncTombstone`. Any incoming change to that row with an older `version` is ignored. Without this, a late update to a deleted row would be applied as an insert and bring the row back. In the same way, an incoming delete is ignored if its `version` is older than the row it would remove. Rows removed by a `CASCADE` also get tombstones, with the `version` of the delete that caused them. Tombstones are kept forever, since they are small and a change can arrive after any amount of time offline.
+- **Unique fields on global tables:** `userTable.username`, `userTable.emailHash`, and `ingredient.name` are unique, but their rows use random IDs and can be created on any node. Two nodes can therefore create rows with the same value before they sync (e.g., two people signing up as the same username at different stores while offline). When a sync would break one of these constraints, the row created first (earlier `dateJoined` for users, `createdAt` for ingredients, with `id` breaking ties) keeps the value, and the other row's value is replaced. `store.name`, `supplyHub.name`, `region.name`, `supplyHub.regionId`, `node.storeId`, and `node.supplyHubId` also are unique and have random IDs as rows, but they are only created by a `super_admin`, so the conflict resolution scheme does not apply to them.
+  - A name or username is replaced with `conflict-<id>`, which is unique and fits in every name field. A user is asked to choose a new username the next time they log in, and a super_admin is notified to rename an ingredient.
+  - An `emailHash` is replaced with the HMAC of `conflict-<id>`, which still fits `CHAR(64)` but matches no real email. That account cannot log in by email until the user confirms a different one, but can still log in by username.
+  - Every node applies the replacement itself when it detects the conflict, like the cascaded changes in "Applying deletes from sync", so it does not wait on another node that may be offline. The creation time and `id` never change, and `conflict-<id>` is built from the row's `id`, so every node makes the same replacement.
+- **Append-only tables:** `machineStatusLog` and `auditLog` only allow `INSERT`. A trigger rejects `UPDATE`, `DELETE`, and `TRUNCATE`. A trigger is used instead of revoking privileges, since the table owner (the role Django migrates with) could grant them back to itself.
+- **Multi-column constraints** (unique pairs and checks that involve more than one field) are listed below each table.
 
-| Field Data | Data Type | Constraints |
-| :---- | :---- | :---- |
-| | | |
+### Accounts and Locations
 
-### Inventory Table
+#### User Table (`userTable`)
 
-| Field Data | Data Type | Constraints |
-| :---- | :---- | :---- |
-| | | |
+`user` is a reserved word in PostgreSQL, so the table's name is `userTable` to prevent errors.
 
-### Payment Table
+| Field Data   | Data Type    | Constraints                                                                                             |
+| :----------- | :----------- | :------------------------------------------------------------------------------------------------------ |
+| id           | UUID         | PK                                                                                                      |
+| username     | VARCHAR(150) | not null, unique                                                                                        |
+| email        | TEXT         | nullable (null once deleted), encrypted                                                                 |
+| emailHash    | CHAR(64)     | nullable (null once deleted), unique (hex HMAC-SHA256)                                                  |
+| passwordHash | VARCHAR(255) | not null (Argon2/PBKDF2)                                                                                |
+| role         | VARCHAR(18)  | not null, one of `account_user`, `manager`, `logistics_manager`, `repair_staff`, `admin`, `super_admin` |
+| regionId     | UUID         | FK → `region.id`, nullable                                                                              |
+| homeStoreId  | UUID         | FK → `store.id`, not null                                                                               |
+| isFrozen     | BOOLEAN      | not null, default `false`                                                                               |
+| dateJoined   | TIMESTAMPTZ  | not null, default `now()`                                                                               |
+| lastLogin    | TIMESTAMPTZ  | nullable (null until first login)                                                                       |
+| deletedAt    | TIMESTAMPTZ  | nullable                                                                                                |
 
-| Field Data | Data Type | Constraints |
-| :---- | :---- | :---- |
-| | | |
+- `CHECK ((role = 'logistics_manager') = (regionId IS NOT NULL))`: only logistics managers have a region, and they must have one.
+- `CHECK ((deletedAt IS NULL) = (email IS NOT NULL))` and `CHECK ((deletedAt IS NULL) = (emailHash IS NOT NULL))`
+- Lookups by email use `emailHash`.
+- Users are never hard-deleted, since their orders, payments, ratings, and log entries are spread across many nodes (see Conventions). Deleting an account anonymizes it instead:
+  - `deletedAt` is set, `username` is replaced with `deleted-<id>`, `email` and `emailHash` are cleared, and `passwordHash` is made unusable (Django `set_unusable_password`).
+  - The node that handles the deletion also deletes the user's global `preference`, `favoriteDrink`, and `staffAssignment` rows and sets `rating.comment` to null. These changes sync to every node like any other change.
+  - Each node handles the user's store-local rows that it owns when it receives the deletion: it deletes their `notification` rows and sets `chatMessage.message` to an empty string where `sender = 'user'`.
+  - Every request checks `deletedAt` and `isFrozen`, so login tokens the user already has stop working right away instead of when they expire.
+  - Everything else keeps referencing the anonymized row, which no longer holds any personal data. Clearing `emailHash` also lets the email be used for a new account.
+- `deletedAt` was added to support account deletion. `isFrozen` is not used for this, since a frozen account can be unfrozen.
 
-### Notification Table
+#### Staff Assignment Table (`staffAssignment`)
 
-| Field Data | Data Type | Constraints |
-| :---- | :---- | :---- |
-| | | |
+| Field Data | Data Type | Constraints                   |
+| :--------- | :-------- | :---------------------------- |
+| id         | UUID      | PK                            |
+| userId     | UUID      | FK → `userTable.id`, not null |
+| storeId    | UUID      | FK → `store.id`, not null     |
 
-### Code Table
+- Unique: `(userId, storeId)`
 
-| Field Data | Data Type | Constraints |
-| :---- | :---- | :---- |
-| | | |
+#### Region Table (`region`)
 
-### Revenue Table
+| Field Data | Data Type  | Constraints      |
+| :--------- | :--------- | :--------------- |
+| id         | UUID       | PK               |
+| name       | VARCHAR(2) | not null, unique |
 
-| Field Data | Data Type | Constraints |
-| :---- | :---- | :---- |
-| | | |
+- Since each region is specified by a letter and not the city hub name, the `name` field is two characters long. This allows for many more regions to be added in the future for a small memory cost right now.
 
-### Inventory (items that must be in the database)
+#### Store Table (`store`)
 
-| Sodas | Syrups | Add-ins |
-| :---- | :---- | :---- |
-| | | |
+| Field Data | Data Type     | Constraints                                            |
+| :--------- | :------------ | :----------------------------------------------------- |
+| id         | UUID          | PK                                                     |
+| name       | VARCHAR(100)  | not null, unique                                       |
+| regionId   | UUID          | FK → `region.id`, not null                             |
+| address    | TEXT          | not null                                               |
+| timeZone   | VARCHAR(64)   | not null, IANA time zone name (e.g., `America/Denver`) |
+| latitude   | NUMERIC(9, 6) | not null, between -90 and 90                           |
+| longitude  | NUMERIC(9, 6) | not null, between -180 and 180                         |
+| isActive   | BOOLEAN       | not null, default `true`                               |
+
+- `NUMERIC(9, 6)` gives about 10 cm of precision, which is more than enough for nearby store suggestions and the 1,000-mile hub limit.
+- `timeZone` was added so `storeHours`, which are in the store's local time, can be converted to and from UTC.
+- The store's public key is stored in `node`, since supply hubs also need one.
+
+#### Store Hours Table (`storeHours`)
+
+One row per store per day of the week. A day with no row means the store is closed that day.
+
+| Field Data | Data Type | Constraints                                    |
+| :--------- | :-------- | :--------------------------------------------- |
+| id         | UUID      | PK                                             |
+| storeId    | UUID      | FK → `store.id`, not null, `ON DELETE CASCADE` |
+| dayOfWeek  | SMALLINT  | not null, between 0 (Monday) and 6 (Sunday)    |
+| openTime   | TIME      | not null, in the store's local time            |
+| closeTime  | TIME      | not null, in the store's local time            |
+
+- Unique: `(storeId, dayOfWeek)`
+- `CHECK (openTime <> closeTime)`. If `closeTime` is earlier than `openTime`, the store closes after midnight.
+
+#### Supply Hub Table (`supplyHub`)
+
+| Field Data | Data Type     | Constraints                                            |
+| :--------- | :------------ | :----------------------------------------------------- |
+| id         | UUID          | PK                                                     |
+| name       | VARCHAR(100)  | not null, unique                                       |
+| regionId   | UUID          | FK → `region.id`, not null, unique                     |
+| address    | TEXT          | not null                                               |
+| timeZone   | VARCHAR(64)   | not null, IANA time zone name (e.g., `America/Denver`) |
+| latitude   | NUMERIC(9, 6) | not null, between -90 and 90                           |
+| longitude  | NUMERIC(9, 6) | not null, between -180 and 180                         |
+| isActive   | BOOLEAN       | not null, default `true`                               |
+
+- `regionId` is unique because each region has exactly one supply hub.
+
+#### Node Table (`node`)
+
+One row per database node, which is either a store or a supply hub. Every synced row records the node that wrote it in `originNodeId`. The main point of this table is to have a table for the `originNodeId` field in other tables to point to. The public key and key revoked information is shared between both stores and supply hubs, so it can live in this table too.
+
+| Field Data   | Data Type   | Constraints                           |
+| :----------- | :---------- | :------------------------------------ |
+| id           | UUID        | PK                                    |
+| storeId      | UUID        | FK → `store.id`, nullable, unique     |
+| supplyHubId  | UUID        | FK → `supplyHub.id`, nullable, unique |
+| publicKey    | TEXT        | not null                              |
+| keyRevokedAt | TIMESTAMPTZ | nullable                              |
+
+- `CHECK (num_nonnulls(storeId, supplyHubId) = 1)`: each node is either a store or a supply hub, but not both.
+- `publicKey` is used to check the signature on each batch of changes the node sends. Since it is a public key, it does not need to be encrypted.
+- `keyRevokedAt` is set when a super_admin revokes the key of a lost or hacked node. Batches signed by a revoked key are rejected.
+- Each change is also signed by the node that made it (see `syncOutbox.signature`). A relay node passes changes on with their original signatures, so a relay cannot make a change look like it came from another node.
+- Login tokens (JWTs) are also signed with the private key of the node that issues them. The token's key ID (`kid`) is the node's `id`, so any node can verify it with that node's `publicKey`. Revoking a node's key also invalidates every token it issued. Since tokens use the node keys, no separate key table is needed.
+
+### Drinks and Preferences
+
+#### Ingredient Table (`ingredient`)
+
+| Field Data | Data Type    | Constraints                                         |
+| :--------- | :----------- | :-------------------------------------------------- |
+| id         | UUID         | PK                                                  |
+| name       | VARCHAR(100) | not null, unique                                    |
+| category   | VARCHAR(10)  | not null, one of `soda`, `syrup`, `cream`, `add_in` |
+| unit       | VARCHAR(32)  | not null                                            |
+| isActive   | BOOLEAN      | not null, default `true`                            |
+| createdAt  | TIMESTAMPTZ  | not null, default `now()`                           |
+
+- `createdAt` was added so name conflicts between ingredients created on different nodes can be resolved (see Unique fields on global tables).
+
+#### Preference Table (`preference`)
+
+| Field Data     | Data Type  | Constraints                        |
+| :------------- | :--------- | :--------------------------------- |
+| id             | UUID       | PK                                 |
+| userId         | UUID       | FK → `userTable.id`, not null      |
+| ingredientId   | UUID       | FK → `ingredient.id`, not null     |
+| preferenceType | VARCHAR(7) | not null, one of `like`, `dislike` |
+
+- Unique: `(userId, ingredientId)`
+
+#### Drink Table (`drink`)
+
+| Field Data      | Data Type      | Constraints                                         |
+| :-------------- | :------------- | :-------------------------------------------------- |
+| id              | UUID           | PK                                                  |
+| name            | VARCHAR(100)   | not null                                            |
+| source          | VARCHAR(6)     | not null, one of `menu`, `manual`, `ai`             |
+| createdByUserId | UUID           | FK → `userTable.id`, nullable                       |
+| size            | VARCHAR(6)     | not null, one of `small`, `medium`, `large`         |
+| iceLevel        | VARCHAR(6)     | not null, one of `none`, `light`, `medium`, `heavy` |
+| basePrice       | NUMERIC(10, 2) | not null, `>= 0`                                    |
+| isActive        | BOOLEAN        | not null, default `true`                            |
+| createdAt       | TIMESTAMPTZ    | not null, default `now()`                           |
+
+- `CHECK (source <> 'menu' OR createdByUserId IS NULL)`: menu drinks have no creator.
+- Drinks are never edited after they are created. Editing a drink creates a new `drink` row and sets `isActive = false` on the old one. If the user had favorited the old drink, that favorite is deleted and a new one is created for the new drink, since `favoriteDrink` IDs are built from `drinkId` (see Deterministic IDs). A node cannot tell whether a drink was ordered, since orders at other stores are not on that node, so copying on every edit is the only way to keep ordered drinks unchanged.
+
+#### Drink Ingredient Table (`drinkIngredient`)
+
+| Field Data   | Data Type      | Constraints                                    |
+| :----------- | :------------- | :--------------------------------------------- |
+| id           | UUID           | PK                                             |
+| drinkId      | UUID           | FK → `drink.id`, not null, `ON DELETE CASCADE` |
+| ingredientId | UUID           | FK → `ingredient.id`, not null                 |
+| amount       | NUMERIC(10, 2) | not null, `> 0`                                |
+
+- Unique: `(drinkId, ingredientId)`
+- `ingredientId` uses `RESTRICT` so that removing an ingredient can never change the recipe of a drink that was already ordered. Ingredients are deactivated instead.
+
+#### Favorite Drink Table (`favoriteDrink`)
+
+| Field Data | Data Type   | Constraints                   |
+| :--------- | :---------- | :---------------------------- |
+| id         | UUID        | PK                            |
+| userId     | UUID        | FK → `userTable.id`, not null |
+| drinkId    | UUID        | FK → `drink.id`, not null     |
+| createdAt  | TIMESTAMPTZ | not null, default `now()`     |
+
+- Unique: `(userId, drinkId)`
+
+#### Rating Table (`rating`)
+
+| Field Data | Data Type   | Constraints                                                            |
+| :--------- | :---------- | :--------------------------------------------------------------------- |
+| id         | UUID        | PK                                                                     |
+| userId     | UUID        | FK → `userTable.id`, not null                                          |
+| drinkId    | UUID        | FK → `drink.id`, not null                                              |
+| orderId    | UUID        | not null, references `orderTable.id` (no database FK, see Conventions) |
+| rating     | SMALLINT    | not null, between 1 and 5                                              |
+| comment    | TEXT        | nullable                                                               |
+| createdAt  | TIMESTAMPTZ | not null, default `now()`                                              |
+
+- Unique: `(userId, drinkId)`
+- The application checks that the order belongs to `userId` and contains `drinkId` before a rating is saved.
+
+### Orders and Payments
+
+#### Order Table (`orderTable`)
+
+Like `userTable`, this table is named `orderTable` because `order` is a reserved word in PostgreSQL.
+
+| Field Data         | Data Type      | Constraints                                                                                                     |
+| :----------------- | :------------- | :-------------------------------------------------------------------------------------------------------------- |
+| id                 | UUID           | PK                                                                                                              |
+| userId             | UUID           | FK → `userTable.id`, nullable                                                                                   |
+| storeId            | UUID           | FK → `store.id`, not null                                                                                       |
+| status             | VARCHAR(16)    | not null, one of `scheduled`, `waiting_to_start`, `in_progress`, `ready`, `picked_up`, `thrown_out`, `canceled` |
+| startMethod        | VARCHAR(11)    | not null, one of `button`, `scheduled`, `geolocation`                                                           |
+| scheduledReadyTime | TIMESTAMPTZ    | nullable                                                                                                        |
+| pickupCode         | VARCHAR(8)     | not null                                                                                                        |
+| coolerId           | UUID           | FK → `pickupCooler.id`, nullable                                                                                |
+| totalPrice         | NUMERIC(10, 2) | not null, `>= 0`                                                                                                |
+| originalOrderId    | UUID           | FK → `orderTable.id`, nullable                                                                                  |
+| createdAt          | TIMESTAMPTZ    | not null, default `now()`                                                                                       |
+| startedAt          | TIMESTAMPTZ    | nullable                                                                                                        |
+| readyAt            | TIMESTAMPTZ    | nullable                                                                                                        |
+| pickedUpAt         | TIMESTAMPTZ    | nullable                                                                                                        |
+
+- `CHECK ((startMethod = 'scheduled') = (scheduledReadyTime IS NOT NULL))`
+- `CHECK (originalOrderId <> id)`
+- `CHECK (startedAt IS NULL OR startedAt >= createdAt)`, `CHECK (readyAt IS NULL OR readyAt >= startedAt)`, `CHECK (pickedUpAt IS NULL OR pickedUpAt >= readyAt)`
+- The timestamps match `status`:
+  - `CHECK ((startedAt IS NOT NULL) = (status IN ('in_progress', 'ready', 'picked_up', 'thrown_out')))`
+  - `CHECK ((readyAt IS NOT NULL) = (status IN ('ready', 'picked_up', 'thrown_out')))`
+  - `CHECK ((pickedUpAt IS NOT NULL) = (status = 'picked_up'))`
+  - Together with the checks above, these also mean `readyAt` cannot be set without `startedAt`, and `pickedUpAt` cannot be set without `readyAt`.
+- `CHECK (originalOrderId IS NULL OR totalPrice = 0)`: a free remake costs nothing.
+- `CHECK (coolerId IS NULL OR status IN ('ready', 'picked_up', 'thrown_out'))`: an order is only placed in a cooler once it is ready.
+- Partial unique index on `(storeId, pickupCode)` where `status` is not `picked_up`, `thrown_out`, or `canceled`. This lets pickup codes stay short and be reused once an order is finished.
+- `coolerId` also has a composite foreign key `(storeId, coolerId) → pickupCooler (storeId, id)`, so an order can only be placed in a cooler at its own store. Django foreign keys only cover one column, so this constraint is added with a raw SQL migration. It is declared `DEFERRABLE INITIALLY DEFERRED` like every other foreign key (see Sync order), since raw SQL does not get Django's default.
+- Unique: `(storeId, id)`, which is needed as the target of the composite foreign key from `pickupCooler`.
+- Orders are never deleted; they are canceled instead (see Conventions). The `ON DELETE CASCADE` on `orderItem` and `qrCode` only marks them as part of the order.
+- `coolerId` is the cooler the order was placed in and is kept after pickup as history. `pickupCooler.currentOrderId` is the order in the cooler right now. The application sets both in the same transaction.
+
+#### Order Item Table (`orderItem`)
+
+| Field Data | Data Type      | Constraints                                         |
+| :--------- | :------------- | :-------------------------------------------------- |
+| id         | UUID           | PK                                                  |
+| orderId    | UUID           | FK → `orderTable.id`, not null, `ON DELETE CASCADE` |
+| drinkId    | UUID           | FK → `drink.id`, not null                           |
+| quantity   | SMALLINT       | not null, `> 0`                                     |
+| unitPrice  | NUMERIC(10, 2) | not null, `>= 0`                                    |
+
+#### Payment Table (`payment`)
+
+| Field Data         | Data Type      | Constraints                                                 |
+| :----------------- | :------------- | :---------------------------------------------------------- |
+| id                 | UUID           | PK                                                          |
+| orderId            | UUID           | FK → `orderTable.id`, not null                              |
+| userId             | UUID           | FK → `userTable.id`, nullable                               |
+| amount             | NUMERIC(10, 2) | not null, `> 0`                                             |
+| paymentMethod      | VARCHAR(14)    | not null, one of `card`, `loyalty_points`                   |
+| processorPaymentId | VARCHAR(255)   | nullable, unique                                            |
+| status             | VARCHAR(9)     | not null, one of `queued`, `pending`, `succeeded`, `failed` |
+| createdAt          | TIMESTAMPTZ    | not null, default `now()`                                   |
+
+- Loyalty points are not currently added, but the field `paymentMethod` allows for them in the future.
+- `CHECK (paymentMethod = 'card' OR processorPaymentId IS NULL)`: loyalty point payments never have a processor ID.
+- `CHECK (paymentMethod <> 'card' OR status IN ('queued', 'failed') OR processorPaymentId IS NOT NULL)`: card payments only have a null ID while `queued`, since the processor has not been contacted yet, or once `failed`, since a payment can fail before the processor returns an ID (e.g., a network error).
+- `id` is sent to the processor (Stripe) as the idempotency key. A queued payment that is retried after an outage is therefore never charged twice.
+- No card numbers or other card data are stored; only the processor's payment ID.
+
+#### Refund Table (`refund`)
+
+| Field Data        | Data Type      | Constraints                                                               |
+| :---------------- | :------------- | :------------------------------------------------------------------------ |
+| id                | UUID           | PK                                                                        |
+| paymentId         | UUID           | FK → `payment.id`, not null                                               |
+| supportTicketId   | UUID           | nullable, references `supportTicket.id` (no database FK, see Conventions) |
+| amount            | NUMERIC(10, 2) | not null, `> 0`                                                           |
+| status            | VARCHAR(9)     | not null, one of `requested`, `approved`, `denied`, `completed`           |
+| reviewedByUserId  | UUID           | FK → `userTable.id`, nullable                                             |
+| processorRefundId | VARCHAR(255)   | nullable, unique                                                          |
+| createdAt         | TIMESTAMPTZ    | not null, default `now()`                                                 |
+| completedAt       | TIMESTAMPTZ    | nullable                                                                  |
+
+- `CHECK (status = 'requested' OR reviewedByUserId IS NOT NULL)`: a person must approve or deny every refund, since the support chatbot may not make financial decisions on its own. `reviewedByUserId` therefore keeps `RESTRICT`.
+- `CHECK ((status = 'completed') = (completedAt IS NOT NULL))`
+- `processorRefundId` is the processor's (Stripe's) ID for the refund, used to match refunds with the processor's records. It is set when a card refund is sent.
+- `supportTicketId` is the `refund_request` ticket the refund came from, if any. It has no database constraint because the ticket may be stored at a different store than the payment.
+- The application checks that the total of a payment's non-denied refunds does not exceed the payment's `amount`, and that the order's `startedAt` is null.
+
+#### Revenue Table (`revenue`)
+
+| Field Data    | Data Type      | Constraints                                                        |
+| :------------ | :------------- | :----------------------------------------------------------------- |
+| id            | UUID           | PK                                                                 |
+| storeId       | UUID           | FK → `store.id`, not null                                          |
+| date          | DATE           | not null                                                           |
+| grossAmount   | NUMERIC(12, 2) | not null, `>= 0`                                                   |
+| refundAmount  | NUMERIC(12, 2) | not null, `>= 0`                                                   |
+| expenseAmount | NUMERIC(12, 2) | not null, `>= 0`                                                   |
+| netAmount     | NUMERIC(12, 2) | generated: `grossAmount - refundAmount - expenseAmount` (`STORED`) |
+| createdAt     | TIMESTAMPTZ    | not null, default `now()`                                          |
+
+- Unique: `(storeId, date)`
+- Revenue totals use `NUMERIC(12, 2)` since daily totals can be larger than a single payment. `netAmount` may be negative.
+- `date` is the store's local date (using `store.timeZone`), not the UTC date, so each day's revenue matches the store's business day.
+
+#### Store Expense Table (`storeExpense`)
+
+| Field Data  | Data Type      | Constraints                                    |
+| :---------- | :------------- | :--------------------------------------------- |
+| id          | UUID           | PK                                             |
+| storeId     | UUID           | FK → `store.id`, not null                      |
+| category    | VARCHAR(6)     | not null, one of `supplies`, `repair`, `other` |
+| amount      | NUMERIC(10, 2) | not null, `> 0`                                |
+| description | TEXT           | not null                                       |
+| date        | DATE           | not null                                       |
+| createdAt   | TIMESTAMPTZ    | not null, default `now()`                      |
+
+- `date` is the store's local date, like `revenue.date`.
+
+### Pickup
+
+#### Pickup Cooler Table (`pickupCooler`)
+
+| Field Data     | Data Type   | Constraints                                          |
+| :------------- | :---------- | :--------------------------------------------------- |
+| id             | UUID        | PK                                                   |
+| storeId        | UUID        | FK → `store.id`, not null                            |
+| coolerNumber   | SMALLINT    | not null, `> 0`                                      |
+| status         | VARCHAR(14) | not null, one of `empty`, `in_use`, `out_of_service` |
+| currentOrderId | UUID        | FK → `orderTable.id`, nullable, unique               |
+| occupiedSince  | TIMESTAMPTZ | nullable                                             |
+| isActive       | BOOLEAN     | not null, default `true`                             |
+
+- Unique: `(storeId, coolerNumber)`
+- Unique: `(storeId, id)`, which is needed as the target of the composite foreign key from `orderTable`.
+- `CHECK ((status = 'in_use') = (currentOrderId IS NOT NULL))` and `CHECK ((currentOrderId IS NULL) = (occupiedSince IS NULL))`
+- `coolerNumber` was added so the customer and staff can tell which physical cooler holds the order.
+- `currentOrderId` keeps `RESTRICT`, since `SET NULL` would break the `CHECK` on `status`. It is cleared by the application when the order is picked up or thrown out. It and `orderTable.coolerId` reference each other, which is allowed by the deferred foreign keys (see Conventions).
+- `currentOrderId` also has a composite foreign key `(storeId, currentOrderId) → orderTable (storeId, id)`, so a cooler can only hold an order from its own store. Like the one on `orderTable.coolerId`, it is added with a raw SQL migration and declared `DEFERRABLE INITIALLY DEFERRED`.
+- `isActive` was added so a cooler that is removed can be deactivated instead of deleted, like other deactivated rows (see Conventions). `out_of_service` is only for a cooler that is temporarily unusable.
+
+#### QR Code Table (`qrCode`)
+
+| Field Data     | Data Type   | Constraints                                                 |
+| :------------- | :---------- | :---------------------------------------------------------- |
+| id             | UUID        | PK                                                          |
+| orderId        | UUID        | FK → `orderTable.id`, not null, unique, `ON DELETE CASCADE` |
+| qrCodeData     | TEXT        | not null                                                    |
+| usedAt         | TIMESTAMPTZ | nullable                                                    |
+| expirationTime | TIMESTAMPTZ | not null                                                    |
+
+- `orderId` is unique because each order has exactly one QR code.
+
+### Inventory and Supply
+
+#### Inventory Table (`inventory`)
+
+| Field Data     | Data Type      | Constraints                                               |
+| :------------- | :------------- | :-------------------------------------------------------- |
+| id             | UUID           | PK                                                        |
+| ingredientId   | UUID           | FK → `ingredient.id`, not null                            |
+| storeId        | UUID           | FK → `store.id`, nullable                                 |
+| supplyHubId    | UUID           | FK → `supplyHub.id`, nullable                             |
+| quantity       | NUMERIC(10, 2) | not null, default `0`                                     |
+| thresholdLevel | NUMERIC(10, 2) | not null, `>= 0`                                          |
+| lastUpdated    | TIMESTAMPTZ    | not null, default `now()` (time of the last stock change) |
+
+- `CHECK (num_nonnulls(storeId, supplyHubId) = 1)`: each entry belongs to either a store or a supply hub, but not both.
+- Partial unique indexes on `(storeId, ingredientId)` where `storeId IS NOT NULL` and on `(supplyHubId, ingredientId)` where `supplyHubId IS NOT NULL`. A plain unique constraint would not work because PostgreSQL treats nulls as distinct.
+- `quantity` is a local cache of the sum of the row's `inventoryUsage` entries. Each node recomputes it as entries arrive, and it is left out of sync payloads. If it were synced, last-write-wins would throw away changes made at the same time on another node.
+- `quantity` has no `>= 0` check. Since entries are merged from several nodes, it may briefly go negative before a late restock entry arrives. Rejecting the merge would lose data.
+- `lastUpdated` is the time of the last stock change (the newest `inventoryUsage` entry). It is different from the sync field `updatedAt`, which also changes when `thresholdLevel` is edited. Like `quantity`, it is recomputed on each node and left out of sync payloads.
+
+#### Inventory Usage Table (`inventoryUsage`)
+
+| Field Data   | Data Type      | Constraints                                                                               |
+| :----------- | :------------- | :---------------------------------------------------------------------------------------- |
+| id           | UUID           | PK                                                                                        |
+| inventoryId  | UUID           | FK → `inventory.id`, not null                                                             |
+| orderId      | UUID           | FK → `orderTable.id`, nullable                                                            |
+| shipmentId   | UUID           | FK → `shipment.id`, nullable                                                              |
+| changeAmount | NUMERIC(10, 2) | not null, `<> 0`                                                                          |
+| reason       | VARCHAR(12)    | not null, one of `order`, `shipment_in`, `shipment_out`, `restock`, `waste`, `correction` |
+| createdAt    | TIMESTAMPTZ    | not null, default `now()`                                                                 |
+
+- `CHECK ((reason = 'order') = (orderId IS NOT NULL))` and `CHECK ((reason IN ('shipment_in', 'shipment_out')) = (shipmentId IS NOT NULL))`
+- `CHECK (reason NOT IN ('order', 'shipment_out', 'waste') OR changeAmount < 0)` and `CHECK (reason NOT IN ('shipment_in', 'restock') OR changeAmount > 0)`
+- `shipment_out` is stock leaving a supply hub, and `shipment_in` is the same stock arriving at a store. `restock` is stock added any other way.
+- `shipmentId` was added so stock changes can be traced to the shipment they came from.
+
+#### Shipment Table (`shipment`)
+
+| Field Data        | Data Type    | Constraints                                                       |
+| :---------------- | :----------- | :---------------------------------------------------------------- |
+| id                | UUID         | PK                                                                |
+| supplyHubId       | UUID         | FK → `supplyHub.id`, nullable                                     |
+| localSupplierName | VARCHAR(100) | nullable                                                          |
+| storeId           | UUID         | FK → `store.id`, not null                                         |
+| status            | VARCHAR(10)  | not null, one of `planned`, `in_transit`, `delivered`, `canceled` |
+| scheduledDate     | DATE         | not null                                                          |
+| deliveredAt       | TIMESTAMPTZ  | nullable                                                          |
+| createdAt         | TIMESTAMPTZ  | not null, default `now()`                                         |
+
+- `CHECK ((status = 'delivered') = (deliveredAt IS NOT NULL))`
+- `CHECK (num_nonnulls(supplyHubId, localSupplierName) = 1)`: a shipment comes from either a supply hub or a local supplier.
+- `localSupplierName` was added so logistics managers can order from local suppliers when a supply hub cannot cover a store (UC-31). Only shipments from a supply hub create `shipment_out` entries.
+- When a shipment is delivered, the store records `shipment_in` entries in `inventoryUsage` for each `shipmentItem`.
+
+#### Shipment Item Table (`shipmentItem`)
+
+| Field Data   | Data Type      | Constraints                                       |
+| :----------- | :------------- | :------------------------------------------------ |
+| id           | UUID           | PK                                                |
+| shipmentId   | UUID           | FK → `shipment.id`, not null, `ON DELETE CASCADE` |
+| ingredientId | UUID           | FK → `ingredient.id`, not null                    |
+| quantity     | NUMERIC(10, 2) | not null, `> 0`                                   |
+
+- Unique: `(shipmentId, ingredientId)`
+
+#### Supply Forecast Table (`supplyForecast`)
+
+| Field Data        | Data Type      | Constraints                                         |
+| :---------------- | :------------- | :-------------------------------------------------- |
+| id                | UUID           | PK                                                  |
+| storeId           | UUID           | FK → `store.id`, not null                           |
+| ingredientId      | UUID           | FK → `ingredient.id`, not null                      |
+| csvImportId       | UUID           | FK → `csvImport.id`, nullable, `ON DELETE SET NULL` |
+| date              | DATE           | not null                                            |
+| predictedQuantity | NUMERIC(10, 2) | not null, `>= 0`                                    |
+| lowerBound        | NUMERIC(10, 2) | not null                                            |
+| upperBound        | NUMERIC(10, 2) | not null                                            |
+| modelType         | VARCHAR(7)     | not null, one of `prophet`, `sarima`                |
+| createdAt         | TIMESTAMPTZ    | not null, default `now()`                           |
+
+- Unique: `(storeId, ingredientId, date, createdAt)`. Every row from one forecast run shares the same `createdAt`, so this keeps the triple unique within each run.
+- `CHECK (lowerBound <= predictedQuantity AND predictedQuantity <= upperBound)`
+
+#### Supply Schedule Table (`supplySchedule`)
+
+| Field Data      | Data Type      | Constraints                                               |
+| :-------------- | :------------- | :-------------------------------------------------------- |
+| id              | UUID           | PK                                                        |
+| supplyHubId     | UUID           | FK → `supplyHub.id`, not null                             |
+| storeId         | UUID           | FK → `store.id`, not null                                 |
+| ingredientId    | UUID           | FK → `ingredient.id`, not null                            |
+| quantity        | NUMERIC(10, 2) | not null, `> 0`                                           |
+| frequency       | VARCHAR(8)     | not null, one of `daily`, `weekly`, `biweekly`, `monthly` |
+| startDate       | DATE           | not null                                                  |
+| createdByUserId | UUID           | FK → `userTable.id`, nullable                             |
+
+- Unique: `(storeId, ingredientId)`: a store has at most one schedule per ingredient. A schedule that ends is deleted, which works with its deterministic ID and tombstones (see Conventions). A new schedule for the same pair reuses the same `id`.
+- `startDate` was added so the delivery dates can be calculated from `frequency`.
+
+### Machines and Maintenance
+
+#### Machine Table (`machine`)
+
+| Field Data         | Data Type   | Constraints                                                                                                     |
+| :----------------- | :---------- | :-------------------------------------------------------------------------------------------------------------- |
+| id                 | UUID        | PK                                                                                                              |
+| storeId            | UUID        | FK → `store.id`, not null                                                                                       |
+| machineType        | VARCHAR(64) | not null                                                                                                        |
+| status             | VARCHAR(16) | not null, one of `normal`, `repair_start`, `repair_end`, `warning`, `error`, `out_of_order`, `schedule_service` |
+| statusRecordedAt   | TIMESTAMPTZ | not null                                                                                                        |
+| isShutDown         | BOOLEAN     | not null, default `false`                                                                                       |
+| serviceDueBy       | TIMESTAMPTZ | nullable                                                                                                        |
+| lastServicedAt     | TIMESTAMPTZ | nullable (null until the first service)                                                                         |
+| operationalSince   | DATE        | not null                                                                                                        |
+| warningStartedAt   | TIMESTAMPTZ | nullable                                                                                                        |
+| maxWarningDuration | INTERVAL    | not null, `> 0` (value pending customer confirmation)                                                           |
+| maxServiceInterval | INTERVAL    | not null, `> 0` (value pending customer confirmation)                                                           |
+| isActive           | BOOLEAN     | not null, default `true`                                                                                        |
+
+- `CHECK ((status = 'warning') = (warningStartedAt IS NOT NULL))`
+- `isActive` was added so a machine can be retired. Machines can never be deleted, since `machineStatusLog` is append-only and references them.
+- `INTERVAL` is used for the two durations so they can be added directly to timestamps (e.g., `warningStartedAt + maxWarningDuration`).
+
+#### Maintenance Schedule Table (`maintenanceSchedule`)
+
+| Field Data       | Data Type   | Constraints                   |
+| :--------------- | :---------- | :---------------------------- |
+| id               | UUID        | PK                            |
+| machineId        | UUID        | FK → `machine.id`, not null   |
+| assignedToUserId | UUID        | FK → `userTable.id`, nullable |
+| scheduledDate    | DATE        | not null                      |
+| completedAt      | TIMESTAMPTZ | nullable                      |
+| canceledAt       | TIMESTAMPTZ | nullable                      |
+| notes            | TEXT        | nullable                      |
+
+- `CHECK (completedAt IS NULL OR canceledAt IS NULL)`: a service is either completed or canceled, not both.
+- `canceledAt` was added so a scheduled service can be canceled without deleting the row.
+- When `assignedToUserId` is not null, the application checks that the user has the `repair_staff` role and is assigned to the machine's store. A null `assignedToUserId` means the service has not been assigned yet.
+
+#### Machine Status Log Table (`machineStatusLog`)
+
+| Field Data      | Data Type   | Constraints                                                                  |
+| :-------------- | :---------- | :--------------------------------------------------------------------------- |
+| id              | UUID        | PK                                                                           |
+| machineId       | UUID        | FK → `machine.id`, not null                                                  |
+| previousStatus  | VARCHAR(16) | nullable (null for a machine's first entry), same values as `machine.status` |
+| newStatus       | VARCHAR(16) | not null, same values as `machine.status`                                    |
+| changedByUserId | UUID        | FK → `userTable.id`, nullable                                                |
+| source          | VARCHAR(13) | not null, one of `machine`, `repair_staff`, `csv_import`, `auto_shutdown`    |
+| csvImportId     | UUID        | FK → `csvImport.id`, nullable                                                |
+| createdAt       | TIMESTAMPTZ | not null, default `now()`                                                    |
+
+- `CHECK ((source = 'csv_import') = (csvImportId IS NOT NULL))`
+- `CHECK (source <> 'repair_staff' OR changedByUserId IS NOT NULL)`
+- Append-only (see Conventions), so its foreign keys keep `RESTRICT`. This means `csvImport` rows referenced here are never deleted.
+
+### Support and Notifications
+
+#### Support Ticket Table (`supportTicket`)
+
+| Field Data       | Data Type   | Constraints                                                               |
+| :--------------- | :---------- | :------------------------------------------------------------------------ |
+| id               | UUID        | PK                                                                        |
+| userId           | UUID        | FK → `userTable.id`, nullable                                             |
+| storeId          | UUID        | FK → `store.id`, nullable                                                 |
+| orderId          | UUID        | nullable, references `orderTable.id` (no database FK, see Conventions)    |
+| ratingId         | UUID        | FK → `rating.id`, nullable, unique, `ON DELETE SET NULL`                  |
+| type             | VARCHAR(14) | not null, one of `complaint`, `refund_request`, `remake_request`, `other` |
+| status           | VARCHAR(9)  | not null, one of `open`, `escalated`, `resolved`                          |
+| resolvedByUserId | UUID        | FK → `userTable.id`, nullable                                             |
+| createdAt        | TIMESTAMPTZ | not null, default `now()`                                                 |
+| resolvedAt       | TIMESTAMPTZ | nullable                                                                  |
+
+- `CHECK (status <> 'resolved' OR resolvedByUserId IS NOT NULL)` and `CHECK ((status = 'resolved') = (resolvedAt IS NOT NULL))`
+- `ratingId` is unique because a low rating opens at most one ticket.
+- `orderId` has no database constraint because a ticket can be opened at a different store than the one that owns the order. The application checks that the order exists and belongs to `userId` when the ticket is created.
+- `resolvedByUserId` keeps `RESTRICT`, since `SET NULL` would break the first `CHECK` on resolved tickets.
+- `resolvedAt` was added to match `appeal`, so the time to resolve a ticket can be measured.
+
+#### Chat Message Table (`chatMessage`)
+
+| Field Data   | Data Type   | Constraints                                            |
+| :----------- | :---------- | :----------------------------------------------------- |
+| id           | UUID        | PK                                                     |
+| ticketId     | UUID        | FK → `supportTicket.id`, not null, `ON DELETE CASCADE` |
+| sender       | VARCHAR(5)  | not null, one of `user`, `ai`, `staff`                 |
+| senderUserId | UUID        | FK → `userTable.id`, nullable                          |
+| message      | TEXT        | not null                                               |
+| createdAt    | TIMESTAMPTZ | not null, default `now()`                              |
+
+- `CHECK ((sender = 'staff') = (senderUserId IS NOT NULL))`: staff messages record which staff member sent them. The user's own messages do not need it, since the ticket already has `userId`.
+- `senderUserId` keeps `RESTRICT`, since `SET NULL` would break the `CHECK` above.
+
+#### Appeal Table (`appeal`)
+
+| Field Data        | Data Type   | Constraints                                                                                     |
+| :---------------- | :---------- | :---------------------------------------------------------------------------------------------- |
+| id                | UUID        | PK                                                                                              |
+| submittedByUserId | UUID        | FK → `userTable.id`, not null                                                                   |
+| storeId           | UUID        | FK → `store.id`, not null                                                                       |
+| targetUserId      | UUID        | FK → `userTable.id`, nullable                                                                   |
+| requestedAction   | VARCHAR(16) | not null, one of `freeze_account`, `unfreeze_account`, `change_role`, `delete_account`, `other` |
+| reason            | TEXT        | not null                                                                                        |
+| status            | VARCHAR(8)  | not null, one of `open`, `approved`, `denied`                                                   |
+| reviewedByUserId  | UUID        | FK → `userTable.id`, nullable                                                                   |
+| reviewNotes       | TEXT        | nullable                                                                                        |
+| createdAt         | TIMESTAMPTZ | not null, default `now()`                                                                       |
+| resolvedAt        | TIMESTAMPTZ | nullable                                                                                        |
+
+- `CHECK ((status = 'open') = (resolvedAt IS NULL))` and `CHECK (status = 'open' OR reviewedByUserId IS NOT NULL)`
+- The application checks that `submittedByUserId` is an `admin` and `reviewedByUserId` is a `super_admin`.
+- `requestedAction` covers the actions named in the High Level Design (freezing an account and changing a role), plus unfreezing and deleting an account, so appeals can be filtered by action. Anything else uses `other` and is described in `reason`.
+
+#### Notification Table (`notification`)
+
+| Field Data  | Data Type   | Constraints                                                                                                |
+| :---------- | :---------- | :--------------------------------------------------------------------------------------------------------- |
+| id          | UUID        | PK                                                                                                         |
+| userId      | UUID        | FK → `userTable.id`, not null                                                                              |
+| storeId     | UUID        | FK → `store.id`, nullable                                                                                  |
+| orderId     | UUID        | FK → `orderTable.id`, nullable                                                                             |
+| inventoryId | UUID        | FK → `inventory.id`, nullable                                                                              |
+| machineId   | UUID        | FK → `machine.id`, nullable                                                                                |
+| qrCodeId    | UUID        | FK → `qrCode.id`, nullable, unique                                                                         |
+| message     | TEXT        | not null                                                                                                   |
+| type        | VARCHAR(16) | not null, one of `order_update`, `pickup_reminder`, `low_stock`, `machine_warning`, `promotional`, `other` |
+| isRead      | BOOLEAN     | not null, default `false`                                                                                  |
+| createdAt   | TIMESTAMPTZ | not null, default `now()`                                                                                  |
+
+- `timestamp` from the High Level Design is renamed to `createdAt`, since `timestamp` is a SQL type name and every other table uses `createdAt`.
+- `qrCodeId` is unique because a QR code is sent in at most one notification.
+
+### System
+
+#### CSV Import Table (`csvImport`)
+
+| Field Data       | Data Type    | Constraints                                          |
+| :--------------- | :----------- | :--------------------------------------------------- |
+| id               | UUID         | PK                                                   |
+| uploadedByUserId | UUID         | FK → `userTable.id`, nullable                        |
+| importType       | VARCHAR(12)  | not null, one of `maintenance`, `supply_usage`       |
+| fileName         | VARCHAR(255) | not null                                             |
+| status           | VARCHAR(10)  | not null, one of `validating`, `succeeded`, `failed` |
+| errors           | JSONB        | nullable                                             |
+| createdAt        | TIMESTAMPTZ  | not null, default `now()`                            |
+
+- `errors` is a JSON array of `{ line, field, message }` objects. It is only displayed back to the user, never queried, so a separate table is not needed.
+- `CHECK (status <> 'failed' OR errors IS NOT NULL)`
+- `fileName` was added so users can tell their uploads apart.
+
+#### Audit Log Table (`auditLog`)
+
+| Field Data | Data Type   | Constraints                                                                |
+| :--------- | :---------- | :------------------------------------------------------------------------- |
+| id         | UUID        | PK                                                                         |
+| userId     | UUID        | FK → `userTable.id`, nullable (`RESTRICT`, since the table is append-only) |
+| storeId    | UUID        | FK → `store.id`, nullable                                                  |
+| action     | VARCHAR(64) | not null                                                                   |
+| entityType | VARCHAR(64) | not null                                                                   |
+| entityId   | UUID        | not null                                                                   |
+| details    | JSONB       | nullable                                                                   |
+| createdAt  | TIMESTAMPTZ | not null, default `now()`                                                  |
+
+- `entityId` is not a foreign key because it can point to a row in any table.
+- `details` never contains personal data. Changes to personal fields (`email` and any other encrypted field) are logged by field name only, not by value. Since the table is append-only, anything stored here could never be removed when an account is deleted.
+- Index on `(entityType, entityId)` to find the history of one record.
+- Append-only (see Conventions).
+
+#### Sync Outbox Table (`syncOutbox`)
+
+| Field Data   | Data Type   | Constraints                                   |
+| :----------- | :---------- | :-------------------------------------------- |
+| id           | UUID        | PK                                            |
+| sequence     | BIGINT      | not null, unique, generated as identity       |
+| entityType   | VARCHAR(64) | not null                                      |
+| entityId     | UUID        | not null                                      |
+| operation    | VARCHAR(6)  | not null, one of `create`, `update`, `delete` |
+| payload      | JSONB       | not null                                      |
+| version      | BIGINT      | not null (hybrid logical clock)               |
+| originNodeId | UUID        | FK → `node.id`, not null                      |
+| signature    | TEXT        | not null                                      |
+| createdAt    | TIMESTAMPTZ | not null, default `now()`                     |
+
+- `sequence` is the order in which rows were added to this node's outbox. Each peer's progress is tracked by `sequence` in `syncPeerState`, not by `version`, since relayed changes can have older versions than changes already sent.
+- `originNodeId` is the node that made the change. It is this node for local changes, and the original node for changes a relay node passes on to another region.
+- `signature` is the origin node's signature over the change (`entityType`, `entityId`, `operation`, `payload`, `version`). The receiver checks it with the origin node's `publicKey`, not the relay's. A relay copies it unchanged.
+- There is no sent timestamp. Each change goes to several peers, and one timestamp cannot show which of them have received it, so `syncPeerState` tracks this instead.
+- A row is deleted once every peer it is meant for has acknowledged it. A peer that is offline for a long time keeps the rows it has not received.
+
+#### Sync Tombstone Table (`syncTombstone`)
+
+Records deleted rows so late changes to them are ignored (see Tombstones in Conventions).
+
+| Field Data | Data Type   | Constraints                      |
+| :--------- | :---------- | :------------------------------- |
+| id         | UUID        | PK                               |
+| entityType | VARCHAR(64) | not null                         |
+| entityId   | UUID        | not null                         |
+| version    | BIGINT      | not null (version of the delete) |
+| deletedAt  | TIMESTAMPTZ | not null, default `now()`        |
+
+- Unique: `(entityType, entityId)`. If a row is deleted again after being added back, the tombstone's `version` is updated.
+
+#### Sync Peer State Table (`syncPeerState`)
+
+One row per peer this node sends changes to.
+
+| Field Data        | Data Type   | Constraints                      |
+| :---------------- | :---------- | :------------------------------- |
+| id                | UUID        | PK                               |
+| peerNodeId        | UUID        | FK → `node.id`, not null, unique |
+| lastAckedSequence | BIGINT      | not null, default `0`            |
+| lastContactAt     | TIMESTAMPTZ | nullable                         |
+
+- `lastAckedSequence` is the highest `syncOutbox.sequence` the peer has confirmed receiving. The background worker sends the peer every outbox row after it that the peer should receive, based on the row's sync tier.
+- `lastContactAt` shows how long a peer has been unreachable.
 
 ### Backend UML
 
@@ -1551,78 +2206,78 @@ DeleteSupplySchedule(ScheduleID : int)
 
 ### Authentication and authorization
 
-* TODO
+- TODO
 
 ### Data encryption
 
-* TODO
+- TODO
 
 ### Compliance
 
-* TODO
+- TODO
 
 ### Sensitive data
 
-* TODO
+- TODO
 
 ### Privacy
 
-* TODO
+- TODO
 
 ## Programming languages, libraries, frameworks, and third-party systems
 
 ### Front-End
 
-* Framework:
-* Languages:
+- Framework:
+- Languages:
 
 ### Middle-End
 
-* Framework:
-* Languages:
+- Framework:
+- Languages:
 
 ### Back-End
 
-* Framework:
-* Database:
-* Languages:
+- Framework:
+- Database:
+- Languages:
 
 ### APIs & External Services
 
 <!-- TODO: For each service, what it is used for and the integration steps. -->
 
-* Payment system:
-* Geolocation:
-* Random drink generation:
-* Complaints chatbot:
-* Loading screens:
+- Payment system:
+- Geolocation:
+- Random drink generation:
+- Complaints chatbot:
+- Loading screens:
 
 ## Deployment plan
 
 ### 1. Development Environment Setup
 
-* TODO
+- TODO
 
 ### 2. Staging Environment
 
-* TODO
+- TODO
 
 ### 3. User Acceptance Testing (UAT)
 
-* TODO
+- TODO
 
 ### 4. Production Environment Setup
 
-* TODO
+- TODO
 
 ### 5. Production Deployment
 
-* TODO
+- TODO
 
 ### 6. Post-Deployment Monitoring & Maintenance
 
-* TODO
+- TODO
 
 ### 7. Scaling & Future Enhancements
 
-* TODO
+- TODO
