@@ -2791,6 +2791,9 @@ These are the risks from the High-Level Design, with how we'll build each fix
 
 1. Preload a few images we like
 2. Embed the preloaded images into the app
+(While I have verified that all of these will work as written, they are mostly borrowed from the old LLD doc.)
+(Our plans for the services, languages, apis and such have not changed, and as such I found the old version to mostly be accurate.)
+(This scares me. -Peter.)
 
 ## Deployment plan
 
