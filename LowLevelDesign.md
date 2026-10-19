@@ -2732,29 +2732,68 @@ These are the risks from the High-Level Design, with how we'll build each fix
 
 ### Front-End
 
-- Framework:
-- Languages:
+* Framework: React native (Supposedly supports apps on both IOS and Android, provides web functionality)
+* Languages: JavaScript, HTML, CSS (web dev languages)
 
 ### Middle-End
 
-- Framework:
-- Languages:
+* Framework: Django (implements middleware pattern)
+* Languages: Python (Django is for Python)
 
 ### Back-End
 
-- Framework:
-- Database:
-- Languages:
+* Framework: Django (creation of website, sending email) 
+* Database: PostgreSQL 
+* Languages:Python (used in Django), SQL(interfaces with databases)
 
 ### APIs & External Services
 
-<!-- TODO: For each service, what it is used for and the integration steps. -->
+* Payment system: Stripe API
 
-- Payment system:
-- Geolocation:
-- Random drink generation:
-- Complaints chatbot:
-- Loading screens:
+1. Set up stripe account and API keys
+2. Integrate Stripe’s Mobile SDK for the frontend (checkout screen)
+3. Create payment intents on backend
+4. Handle payment confirmation on the frontend
+5(4b). Pass the client_secret to frontend
+6(4c). the Stripe SDK to confirm the payment by calling confirmPayment
+7(4d). Set Up Webhooks for Payment Status Tracking (notifies backend if payment was successful, failed, etc.)
+
+* Geolocation: MapBox
+
+1. Create mapBox account and obtain access token
+2. Integrate MapBox SDK into frontend
+3. Use the Geolocation API or Mapbox’s GeolocateControl to get the user’s current coordinates.
+4. Set up proximity alerts
+
+
+* Random drink generation: Pandas 
+
+1. Use a pandas DataFrame to prep data
+2. Convert features into numerical values
+3. Define a similarity metric for the drinks (probably cosine_similarity)
+4. Build recommendation function
+5. Integrate model into backend
+
+(I, Peter Thornley, have never used Pandas or a DataFrame.)
+(I did some cursory research, and this should work, but I'm no authority.)
+
+
+
+* Complaints chatbot: DialoGPT (Hugging Face)
+1. Set up an environment and load DialoGPT model
+2. Create a function to generate responses
+3. Set up an API endpoint (so that the app’s frontend can call it)
+4. Integrate into frontend
+
+
+
+* Loading screens: Gemini AI Images
+
+1. Preload a few images we like
+2. Embed the preloaded images into the app
+(While I have verified that all of these will work as written, they are mostly borrowed from the old LLD doc.)
+(Our plans for the services, languages, apis and such have not changed, and as such I found the old version to mostly be accurate.)
+(This scares me. -Peter.)
 
 ## Deployment plan
 
