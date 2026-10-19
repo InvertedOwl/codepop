@@ -6,133 +6,497 @@
 
 ## Backlog development plan
 
-### Sprint breakdown
+## 1. Sprint Breakdown
 
-<!-- TODO: List each sprint with its priority (M/S/C), length, and goals. -->
+The development plan uses the MoSCoW prioritization system defined in the Requirements Document:
 
-- Sprint 1 **(M)**:
-- Sprint 2 **(S)**:
-- Sprint 3 **(C)**:
+- **Must Have (M):** Essential functionality required for the system to meet its core requirements.
+- **Should Have (S):** Important functionality that improves usability, accessibility, performance, or operational efficiency.
+- **Could Have (C):** Desirable additions that can be implemented after the essential functionality is established.
 
-### Sprint Tasks Outline
+The work is divided into three proposed sprints. Each sprint builds on the previous sprint, with the highest-priority functionality implemented first. Any unfinished Must Have tasks take precedence over lower-priority work.
 
-#### Sprint 1
+### Sprint 1 - Core Application and Ordering (M)
 
-##### Front-End Team
+**Proposed length:** 1 week  
+**Goal:** Establish the foundation of CodePop and implement the basic customer ordering workflow.
 
-- TODO
+Primary deliverables:
+- Establish the project structure, navigation, and communication between the front end, application services, and database.
+- Implement customer access, account creation, and authentication.
+- Implement manual drink creation, AI-randomized drink generation, and cart management.
+- Implement store selection, checkout, payment processing, and basic order confirmation.
+- Establish initial security, validation, and error-handling mechanisms.
+- Create the initial data structures needed for users, drinks, orders, payments, and inventory.
 
-##### Middle-End Team
+**Sprint completion criteria:** A customer can access CodePop, create or customize a drink, add drinks to a cart, select a store and order timing option, complete checkout, and receive an order confirmation. Payment must be confirmed before preparation begins.
 
-- TODO
+### Sprint 2 - Store Operations and Required System Integration (S)
 
-##### Back-End Team
+**Proposed length:** 1 week  
+**Goal:** Complete remaining Must Have requirements and implement important operational and usability features.
 
-- TODO
+Primary deliverables:
+- Complete store-level order processing, pickup codes, and order status tracking.
+- Implement the required manager and administrative functionality.
+- Establish regional peer-to-peer synchronization and store operation during network outages.
+- Implement inventory tracking, low-stock notifications, CSV ingestion and validation, and machine safety enforcement.
+- Complete role-based access restrictions and cross-store customer account access.
+- Improve accessibility and browser compatibility.
+- Implement geolocation-assisted store selection and order-start behavior.
+- Complete integration and performance testing of the core system.
 
-#### Sprint 2
+**Sprint completion criteria:** Core ordering works with store operations, the required roles have appropriate access, and the system's essential inventory, synchronization, safety, and offline-operation requirements have been implemented and tested. Should Have features are included where time permits, but must not displace unfinished Must Have requirements.
 
-##### Front-End Team
+### Sprint 3 - Enhancements and Finalization (C)
 
-- TODO
+**Proposed length:** 2 weeks  
+**Goal:** Implement optional enhancements, improve the overall user experience, and resolve outstanding defects.
 
-##### Middle-End Team
+Primary deliverables:
+- Implement the preset and seasonal drink menu.
+- Add customer ratings and optional saved payment methods.
+- Implement optional customer support enhancements and additional pickup-time conveniences.
+- Add optional logistics and inventory analytics enhancements.
+- Complete remaining interface refinements and regression testing.
+- Resolve outstanding defects, update documentation, and verify that completed features meet their acceptance criteria.
 
-- TODO
+**Sprint completion criteria:** The team has completed the agreed optional enhancements where feasible, verified the core application through regression testing, and documented any deferred tasks or known limitations.
 
-##### Back-End Team
+## 2. Sprint Tasks Outline
 
-- TODO
+Tasks are grouped by Front-End, Middle-End, and Back-End responsibilities to match the team's existing planning framework. These categories describe primary ownership; tasks that cross boundaries require coordination between teams.
 
-#### Sprint 3
+### Sprint 1 - Core Application and Ordering (M)
 
-##### Front-End Team
+#### Front-End Team
+- Establish the shared application layout, navigation, and routing between pages.
+- Create the home page and basic customer access screens.
+- Create the sign-up and sign-in interfaces.
+- Create the drink creation interface, including soda, ice, syrup, cream, and add-in selections.
+- Create the AI-randomized drink interface with options to review, edit, and regenerate a drink.
+- Create the cart interface, including edit and remove actions.
+- Create the store selection, checkout, payment, and order confirmation interfaces.
+- Implement responsive layouts and clear validation and error messages.
 
-- TODO
+#### Middle-End Team
+- Implement account creation, sign-in, session handling, and basic account access.
+- Implement the business logic for manual drink creation and ingredient selection.
+- Implement AI-randomized drink generation and convert generated results into a consistent drink format.
+- Implement cart operations, including adding, editing, and removing drinks.
+- Implement order creation and validation.
+- Implement store selection and initial order timing logic.
+- Integrate the payment provider and handle successful, failed, and canceled payments.
+- Ensure that an order cannot begin preparation until payment has been confirmed.
+- Generate order confirmation information and a pickup code.
+- Implement input validation and user-facing error responses.
 
-##### Middle-End Team
+#### Back-End Team
+- Establish the application database and initial data-access functions.
+- Create the initial data structures for users, drinks, orders, payments, and inventory.
+- Define the interfaces used by the front end and application services.
+- Provide initial store, menu, and ingredient data for development and testing.
+- Implement persistence for customer accounts, drink configurations, and orders.
+- Implement secure handling of credentials and sensitive information.
+- Prepare test data and verify that core data operations work correctly.
 
-- TODO
+### Sprint 2 - Store Operations and Required System Integration (S)
 
-##### Back-End Team
+#### Front-End Team
+- Create or complete the customer account and profile interfaces.
+- Add drink preferences and saved-drink functionality.
+- Complete the order confirmation screen, preparation status, estimated completion time, and pickup-code display.
+- Create the manager dashboard for store inventory, order flow, machine status, complaints, and revenue.
+- Create the administrative interface for managing authorized user accounts.
+- Create the logistics dashboard for regional inventory and supply information.
+- Create the repair staff interface for machine status and maintenance schedules.
+- Add geolocation permission handling, nearby-store suggestions, and manual store selection.
+- Add appropriate accessibility support and test the interface against WCAG 2.1 requirements.
+- Test navigation, validation, and major user workflows across supported browsers.
 
-- TODO
+#### Middle-End Team
+- Implement order fulfillment and order-status transitions at the selected store.
+- Implement order-start behavior for immediate, scheduled, and permitted geolocation-assisted preparation.
+- Implement pickup-code validation and completed-order handling.
+- Implement saved drinks and customer preferences, including access across store locations.
+- Implement role-based authorization for managers, admins, super admins, logistics managers, and repair staff.
+- Implement manager operations for inventory, complaints, revenue, and refunds.
+- Implement regional supply coordination and store-to-store communication.
+- Implement inventory usage analysis and low-stock notification logic.
+- Implement CSV import validation and clear reporting of invalid records.
+- Implement machine maintenance scheduling and automatic enforcement of machine safety requirements.
+- Implement offline operation and synchronization behavior when network connectivity returns.
+- Integrate required operational services and complete the remaining Must Have business logic.
 
-### All Tasks Outline
+#### Back-End Team
+- Complete the data structures and persistence functions needed for store operations, inventory, machine status, pickup, and regional supply.
+- Implement store-level data access restrictions and support global customer accounts.
+- Implement regional peer-to-peer synchronization and conflict-reconciliation support.
+- Support the CSV import pipeline for supply usage and machine maintenance data.
+- Implement notification storage and delivery support for low inventory and other operational alerts.
+- Add the data-access functions needed for manager, administration, logistics, and repair staff dashboards.
+- Prepare representative multi-store test data, including regional supply hubs and stores.
+- Test synchronization performance, offline recovery, CSV validation, access boundaries, and machine safety behavior.
 
-<!-- TODO: Full task list grouped by feature, each tagged with its priority (M/S/C). -->
+#### Sprint 2 Integration and Verification
+- Verify that a successful payment is required before drink preparation begins.
+- Verify that a customer can order from different store locations using the same account.
+- Verify that store-level managers cannot access another store's restricted information.
+- Verify that store nodes can continue essential operations during a network outage and synchronize when connectivity returns.
+- Verify that regional status changes synchronize within five seconds under normal network conditions.
+- Verify CSV processing and line-by-line validation against the requirements.
+- Verify that machines operating in a warning state are shut down when the permitted service threshold expires.
 
-#### Redirects
+### Sprint 3 - Enhancements and Finalization (C)
 
-- TODO
+#### Front-End Team
+- Implement the preset and seasonal drink menu.
+- Add drink ratings and rating summaries.
+- Add optional saved payment-method selection if supported by the chosen payment integration.
+- Implement the customer support and complaints interface.
+- Add additional pickup-time conveniences and optional interface refinements.
+- Complete final visual, navigation, and accessibility improvements.
+- Perform end-to-end and regression testing across the supported interfaces.
 
-#### Home
+#### Middle-End Team
+- Implement preset menu retrieval and ordering.
+- Implement drink rating submission and rating summaries.
+- Implement the customer support chatbot, including guidance for eligible refunds and drink remakes.
+- Ensure that refund decisions remain subject to the required eligibility checks and human involvement.
+- Implement optional pickup and scheduling refinements.
+- Add optional supply-hub stock and delivery recommendations where feasible.
+- Complete error handling, integration testing, and defect fixes.
 
-- TODO
+#### Back-End Team
+- Add persistence and data-access support for ratings and preset menu features.
+- Complete any optional data structures required for enhanced reporting.
+- Optimize database operations and resolve performance bottlenecks found during testing.
+- Verify that the application maintains data consistency across store and regional systems.
+- Support final integration, regression testing, and documentation updates.
 
-#### Sign Up / Create Account
+## 3. All Tasks Outline
 
-- TODO
+This section is the consolidated feature backlog. Tasks are tagged with the priority assigned by the Requirements Document wherever that document provides a clear priority. Tasks without a separately specified priority inherit the priority of the requirement they support.
 
-#### Sign In
+### Redirects and Navigation
 
-- TODO
+- **(M)** Provide navigation between the primary customer workflows.
+- **(M)** Ensure that users can return to the home page and navigate between drink creation, cart, checkout, and confirmation.
+- **(M)** Display clear loading, success, and error states during navigation and requests.
+- **(M)** Prevent invalid actions when required data is missing or an operation fails.
+- **(S)** Refine transitions and loading indicators for a more consistent user experience.
 
-#### Complaints
+### Home
 
-- TODO
+- **(M)** Provide entry points for manual drink creation and AI-randomized drinks.
+- **(M)** Allow customers to begin ordering without requiring an account.
+- **(M)** Provide access to account features for signed-in customers.
+- **(M)** Display available ordering options and the current order flow.
+- **(C)** Add promotional or seasonal menu entry points when the preset menu is implemented.
 
-#### Saved Drinks / Favorites
+### Sign Up / Create Account
 
-- TODO
+- **(M)** Collect the required customer account information.
+- **(M)** Validate required fields and reject duplicate account identifiers.
+- **(M)** Store credentials using the framework's secure password-handling mechanisms.
+- **(M)** Protect account information and use secure communication.
+- **(M)** Support account access across all store locations.
+- **(S)** Add email confirmation and enhanced account-input validation if included in the team's implementation scope.
+- **(S)** Provide a new-user tutorial after registration.
 
-#### Preferences
+### Sign In
 
-- TODO
+- **(M)** Authenticate registered customers and authorized staff.
+- **(M)** Display clear error messages for invalid credentials.
+- **(M)** Support appropriate session handling and account protection.
+- **(M)** Apply role-based access to account and operational features.
+- **(M)** Allow customers to access their saved account information from any supported store location.
 
-#### Pre-set Menu
+### Complaints and Customer Support
 
-- TODO
+- **(S)** Provide an accessible customer support chatbot.
+- **(S)** Accept customer questions and return responses within the required response-time target.
+- **(S)** Guide eligible customers through the refund process.
+- **(S)** Support requests for drink remakes without charging the customer again when the request meets the applicable requirements.
+- **(S)** Require human involvement in refund processing.
+- **(C)** Add optional support enhancements beyond the required refund and remake workflows.
 
-#### Drink Creation
+### Saved Drinks / Favorites
 
-- TODO
+- **(M)** Allow registered customers to save drinks to their accounts.
+- **(M)** Allow customers to view, edit, and remove saved drinks.
+- **(M)** Allow customers to add a saved drink to the cart.
+- **(M)** Check ingredient availability at the selected store before checkout.
+- **(M)** Keep saved drinks associated with the customer's account rather than a single store.
+- **(C)** Allow customers to create their own reusable preset collections if this enhancement is approved.
 
-#### Randomly Generated Drinks
+### Preferences
 
-- TODO
+- **(M)** Provide the preference information needed by AI-randomized drink generation.
+- **(M)** Ensure that AI-generated drinks follow the selected restrictions and available ingredients.
+- **(S)** Allow customers to maintain richer lists of liked and disliked flavors and add-ins.
+- **(S)** Keep registered customers' preferences available across store locations.
+- **(S)** Provide controls for optional geolocation use and explain how location data affects ordering.
 
-#### Cart
+### Preset Menu
 
-- TODO
+- **(C)** Display a menu of preset drinks.
+- **(C)** Include seasonal drinks where feasible.
+- **(C)** Allow customers to review a preset drink before adding it to the cart.
+- **(C)** Allow customers to edit a copy of a preset without changing the original menu entry.
+- **(C)** Allow preset drinks to be saved as favorites where supported.
 
-#### Purchase / Checkout
+### Drink Creation
 
-- TODO
+- **(M)** Allow customers to choose soda, ice amount, syrups, pump quantities, cream, and available add-ins.
+- **(M)** Validate drink configurations against available ingredients and supported options.
+- **(M)** Display matching ingredient options as the customer searches or changes selections.
+- **(M)** Allow a completed drink to be added to the cart.
+- **(M)** Allow customers to edit a drink before checkout.
+- **(M)** Display understandable errors when a selected ingredient is unavailable or a configuration is invalid.
 
-#### Geolocation / Start Order Creation
+### Randomly Generated Drinks
 
-- TODO
+- **(M)** Generate a drink using a valid combination of soda, ice, syrup, and add-ins.
+- **(M)** Return the generated drink in a consistent format that the application can validate and display.
+- **(M)** Allow customers to review, edit, and add a generated drink to the cart.
+- **(M)** Allow customers to generate another drink.
+- **(M)** Use available customer preferences when personalization is supported.
+- **(M)** Provide a reasonable randomized option for customers without accounts using popular flavors or other available non-personalized inputs.
+- **(M)** Handle generation failures without creating invalid drink objects or blocking the rest of the ordering process.
 
-#### Confirmation
+### Cart
 
-- TODO
+- **(M)** Add multiple drinks to an order.
+- **(M)** Display the selected drinks and their configurations.
+- **(M)** Allow customers to edit and remove drinks.
+- **(M)** Allow a drink to be saved as a favorite when applicable.
+- **(M)** Prevent checkout when the cart is empty.
+- **(M)** Validate drink availability before payment.
+- **(M)** Allow customers to cancel or revise an order before payment.
 
-#### Ratings
+### Purchase / Checkout
 
-- TODO
+- **(M)** Calculate and display the order total.
+- **(M)** Require a selected pickup location before payment.
+- **(M)** Provide an order-start option and a future pickup-time option.
+- **(M)** Prevent payment submission when required information is missing or invalid.
+- **(M)** Integrate the payment provider and handle payment success and failure.
+- **(M)** Confirm payment before the store begins preparing the order.
+- **(M)** Support cancellation and refunds when the order is eligible and preparation has not begun.
+- **(M)** Generate an order code after successful payment.
+- **(C)** Allow customers to save a payment method for future use if supported by the payment provider.
 
-#### Admin Dashboard
+### Geolocation / Start Order Creation
 
-- TODO
+- **(S)** Request permission to use the customer's location before checkout when relevant.
+- **(S)** Suggest nearby stores based on location and pickup timing.
+- **(M)** Allow customers to select a store manually when location access is denied or unavailable.
+- **(M)** Ensure that a store is selected before payment.
+- **(S)** Use permitted location and preparation-time information to determine when an order should begin.
+- **(M)** Provide a manual start option when location-based starting is not used.
+- **(M)** Respect store opening hours and prevent immediate preparation when the store is closed.
+- **(M)** Calculate scheduled preparation times using the selected pickup time and estimated preparation duration.
 
-#### Manager Dashboard
+### Confirmation and Pickup
 
-- TODO
+- **(M)** Display order confirmation after successful checkout.
+- **(M)** Display the order code needed to retrieve the drink.
+- **(M)** Show order status and an estimated preparation or pickup time when available.
+- **(M)** Ensure the order code is associated with the correct order and pickup location.
+- **(S)** Track how long completed drinks remain in pickup coolers.
+- **(S)** Use pickup activity information to help assess cooler capacity needs.
+
+### Ratings
+
+- **(C)** Allow customers to rate drinks after an order.
+- **(C)** Associate submitted ratings with the correct drink.
+- **(C)** Display aggregate ratings where appropriate.
+- **(C)** Prevent invalid or duplicate rating actions according to the team's chosen rules.
+
+### Admin Dashboard
+
+- **(M)** Allow authorized admins to view and manage accounts within their permitted scope.
+- **(M)** Support adding or modifying authorized staff accounts and permissions.
+- **(M)** Support account removal or unlocking where required.
+- **(M)** Restrict local administrators to their assigned store.
+- **(M)** Allow super admins the broader access defined by the requirements.
+- **(M)** Record or otherwise protect sensitive administrative actions as appropriate to the implementation.
+
+### Manager Dashboard
+
+- **(M)** Display store inventory and ingredient levels.
+- **(M)** Display order flow and relevant store operational status.
+- **(M)** Display revenue and payment information for the manager's store.
+- **(M)** Notify managers when stock requires attention.
+- **(M)** Support eligible refunds.
+- **(M)** Display relevant machine status and operational alerts.
+- **(M)** Restrict each manager to their assigned store's information.
+
+### Inventory Tracking and Supply Coordination
+
+- **(M)** Track ingredient and syrup levels for each store.
+- **(M)** Record inventory usage and relevant stock changes.
+- **(M)** Analyze ingredient usage at least daily.
+- **(M)** Notify the store manager when estimated stock falls below two days of expected usage.
+- **(M)** Allow managers and logistics staff to coordinate replenishment with the appropriate regional supply hub.
+- **(M)** Support store-to-store and store-to-hub status synchronization.
+- **(C)** Recommend whether additional stock should come from a supply hub or an external supplier using available stock and delivery information.
+
+### Regional Supply Hubs and Peer-to-Peer Synchronization
+
+- **(M)** Support multiple stores and at least seven regional supply hubs.
+- **(M)** Support communication between stores within their region and with their regional supply hub.
+- **(M)** Avoid relying on a central server to relay all regional store-to-store communication.
+- **(M)** Allow each store to continue essential ordering and operational functions during network outages.
+- **(M)** Synchronize and reconcile relevant order and supply information when connectivity returns.
+- **(M)** Synchronize regional status updates within five seconds under normal network conditions.
+- **(S)** Verify the 1,000-mile supply-hub delivery-radius constraint and support nationwide scaling.
+
+### Repair Staff and Machine Maintenance
+
+- **(M)** Track machine status and maintenance schedules for assigned store locations.
+- **(M)** Restrict repair staff to the locations and machines they are authorized to manage.
+- **(M)** Import maintenance records and report invalid data.
+- **(M)** Enforce the required machine safety rule: a machine in a warning state must shut down when the permitted service threshold expires.
+- **(S)** Optimize repair routes across assigned store locations within the specified performance target.
+
+### CSV Import and Data Validation
+
+- **(M)** Support CSV uploads for supply usage and machine maintenance records.
+- **(M)** Validate records before applying changes to existing data.
+- **(M)** Report invalid entries with line-specific error messages.
+- **(M)** Avoid corrupting existing database state when an upload contains invalid records.
+- **(M)** Meet the requirement to process and validate files of up to 10,000 records within two seconds.
+
+### Security, Reliability, and Testing
+
+- **(M)** Protect sensitive data using secure communication and appropriate data-handling practices.
+- **(M)** Enforce role-based permissions and store-level data boundaries.
+- **(M)** Validate customer inputs and handle failures with clear error messages.
+- **(M)** Test payment, order creation, pickup-code handling, and cancellation eligibility.
+- **(M)** Test offline store operation and synchronization recovery.
+- **(M)** Test machine safety enforcement and CSV validation.
+- **(S)** Test cross-browser compatibility and WCAG 2.1 accessibility.
+- **(S)** Test scalability and route-optimization performance against the requirements.
+- **(C)** Complete optional feature testing and final interface refinements.
+
+## 4. Task Dependencies and Completion Rules
+
+The following dependencies establish the intended implementation order:
+
+1. **Project structure and interfaces:** The teams agree on component boundaries, data contracts, and how the front end communicates with application services.
+2. **Core data and application services:** Account, drink, order, payment, and inventory data operations are implemented.
+3. **Customer ordering workflow:** The front end integrates with drink creation, cart, store selection, and checkout services.
+4. **Store operations:** Order fulfillment, pickup codes, inventory updates, and machine status are integrated with the ordering workflow.
+5. **Regional operations:** Peer-to-peer communication, offline recovery, supply coordination, and role-specific dashboards are integrated.
+6. **Verification and enhancements:** The team tests the Must Have requirements before prioritizing Should Have and Could Have features.
+
+Each task should be considered complete only when its implementation is integrated with the relevant components, its expected behavior has been tested, errors are handled appropriately, and any necessary documentation has been updated.
+
+Sprint assignments are provisional. If the team identifies a dependency that prevents a feature from being completed in its assigned sprint, the dependency should be documented and the work reordered without silently lowering the priority of a Must Have requirement.
+
+## 5. Scope Notes and Open Decisions
+
+- The team should confirm the exact sprint lengths and distribute ownership based on available time and team capacity.
+- The deployment model for shared application services, local store systems, and regional synchronization must be agreed upon before implementation details are finalized.
+- The technology and provider choices for payments, geolocation, AI services, and notifications should follow the team's approved architecture decisions.
+- The Requirements Document includes both customer-facing features and operational requirements for inventory, regional supply, machine maintenance, CSV imports, and offline operation. These operational requirements must remain part of the task backlog even when the example outline emphasizes customer-facing pages.
+- Any differences between the Low-Level Design and the Requirements Document should be resolved in favor of the approved requirements, or explicitly reviewed and agreed upon by the team.
 
 ## System architecture
 
-<!-- TODO: Describe the overall architecture and how the front-end, middle-end, back-end, and external services interact. -->
+### 1. Architectural Overview
+
+CodePop uses a distributed client-server architecture with modular application services, independent store-level systems, and peer-to-peer communication between stores and regional supply hubs. The architecture is designed to support customer ordering, automated drink fulfillment, multi-store operations, and regional supply coordination while reducing dependence on a single central server.
+
+The system is organized into four principal areas:
+
+1. **Client Applications:** Responsive React interfaces for customers and authorized personnel. These interfaces provide ordering, account management, store dashboards, logistics tools, and maintenance workflows according to each user's permissions.
+2. **Application Services:** Django/Python services responsible for application APIs, authentication, authorization, order coordination, AI functionality, and communication with external providers. Services must distinguish operations that require network access from those that can be performed locally.
+3. **Store Systems:** Independent systems deployed at individual locations. Each store maintains its own PostgreSQL database and handles local inventory, order fulfillment, machine status, pickup management, and store-specific reporting. Local operations should not require continuous connectivity to other stores.
+4. **Regional Systems:** Peer-to-peer communication and supply hub functionality used to exchange inventory and supply status, coordinate regional logistics, and reconcile information following network interruptions.
+
+The system will use React for the client interface, Django for backend services, PostgreSQL for persistent relational data, and Python-based machine-learning components where appropriate. External integrations will include payment processing, mapping/geolocation, and notification services as required by the approved requirements.
+
+### 2. Component Responsibilities
+
+**Client Interface**
+
+The client interface presents information and collects user input. It communicates with backend APIs for operations that require application services and displays success, error, and pending states. The interface must not be treated as the authority for permissions, payment status, inventory availability, or machine safety.
+
+**Application API and Business Logic**
+
+Django provides the primary API and business-logic layer. It validates incoming requests, applies authorization rules, coordinates application workflows, and accesses the appropriate local or remote system. API contracts must define request formats, response formats, error behavior, and authentication requirements.
+
+**Identity and Authorization**
+
+The identity component manages user accounts, authentication, preferences, and role-based permissions. Authorization must also consider the scope of a user's assigned store or region. Local managers and administrators must not gain access to other stores' restricted data merely because the application supports multiple locations.
+
+**Order Management**
+
+The order component coordinates cart submission, payment confirmation, store selection, scheduling, preparation status, cancellation eligibility, and pickup-code issuance. The selected store is responsible for local fulfillment. Order state transitions must be validated by the backend or authoritative store system rather than relying solely on client-side behavior.
+
+**AI Services**
+
+AI functionality is divided by responsibility into drink generation and personalization, customer support assistance, and inventory-usage analysis. These components receive defined inputs and return validated results to the appropriate application workflow. AI output must not independently authorize financial transactions, bypass permissions, or override machine safety controls.
+
+**Store Operations**
+
+Each store node manages its local inventory, orders, automated beverage equipment, pickup coolers, and operational records. The store node is authoritative for the local resources it controls. Critical safety enforcement must continue locally if network connectivity is lost.
+
+**Regional Communication and Supply Hubs**
+
+Stores communicate directly with regional peers to exchange required operational updates without routing all synchronization through a central database. Regional supply hubs coordinate stock distribution and logistics within their assigned regions. Regional communication must support delayed messages, reconnection, and reconciliation of changes made while disconnected.
+
+**External Integrations**
+
+External providers are accessed through controlled integration interfaces. Payment processing returns authoritative payment status; mapping services support location and routing features; notification services deliver appropriate messages. Provider failures must be handled explicitly so that unavailable external services do not cause unsafe or inconsistent local operations.
+
+### 3. Component Interaction
+
+The normal customer ordering flow is as follows:
+
+1. The customer uses the React interface to create a drink, review the cart, select a store, and choose an available pickup option.
+2. The client submits the request to the application API.
+3. The application validates the request and verifies the user's permissions and selected store.
+4. The payment integration processes the transaction and returns its status.
+5. After payment confirmation, the order is authorized for fulfillment and transferred to the selected store's local order-processing system.
+6. The store checks local operational constraints, including ingredient availability, machine status, and pickup capacity, before preparing the order.
+7. The store records preparation and pickup status and provides the appropriate order-ready information and pickup code.
+8. Relevant store changes are synchronized with regional peers when connectivity permits.
+
+The exact ordering and payment sequence must be defined carefully to prevent duplicate charges, duplicate orders, or preparation without confirmed payment. Where an external provider is unavailable, the system must preserve a clear pending or failed state rather than incorrectly treating a transaction as successful.
+
+![Component Diagram](misc/componentDiagram.png)
+
+### 4. Offline Operation and Synchronization
+
+Each store node must maintain the information and functionality needed for its approved local operations during network interruptions. Store-local order processing, inventory operations, and machine safety must not depend on a remote store or central database being continuously available.
+
+When connectivity is restored, nodes exchange missed changes and reconcile shared data according to an explicitly defined synchronization protocol. The protocol must define record ownership, identifiers, duplicate-message handling, conflict resolution, and recovery behavior. The implementation must meet the requirement for regional status synchronization within five seconds under normal network conditions.
+
+Offline operation does not imply that every function can be completed without a network. For example, card payments must not be treated as confirmed without authoritative provider confirmation. Such operations should remain pending or unavailable until their prerequisites are satisfied.
+
+### 5. Architectural Constraints
+
+The detailed design must preserve the following requirements:
+
+- No single central CodePop database is required for all store operations.
+- Each store maintains local operational capability and its own persistent data.
+- Store-to-store regional synchronization occurs directly rather than requiring a central server to relay every update.
+- User profiles and preferences remain accessible across locations through the distributed data design.
+- Store-level and regional permissions restrict access to the appropriate data.
+- Payment confirmation precedes drink preparation.
+- Automated machine safety rules are enforced locally and cannot be overridden by AI output or client requests.
+- External service failures, network partitions, and synchronization delays have defined handling behavior.
+- Component interfaces remain modular so that individual services can be tested and maintained independently.
+
+### 6. Relationship to Other Low-Level Design Sections
+
+This architecture defines component responsibilities and communication boundaries. The database design section specifies tables, keys, relationships, and persistence details. The backend UML and module-function sections define internal classes and operations. The security section specifies authentication, authorization, encryption, and threat mitigations. The integration section defines provider-specific interfaces, while the deployment section explains how components are installed, configured, monitored, and recovered.
+
+These sections should use consistent terminology and should not independently introduce conflicting assumptions about data ownership, network dependencies, or component responsibilities.
 
 ## Subsystems and UML class diagrams
 
