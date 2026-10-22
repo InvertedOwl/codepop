@@ -1644,23 +1644,23 @@ RequestUserInfo(UserID : int)
 | **Parameters** | `UserID`: the id of the user to look up |
 | **Permissions** | The user themselves; an admin for the user's store; a super_admin |
 | **Behavior** | 1. Searches for the user in the User table <br> 2. Searches for the user's preferences in the Preference table |
-| **Returns** | The User (id, username, decrypted email, role, homeStoreId, preferredStoreId, isFrozen, dateJoined, lastLogin) and a list of their Preferences (ingredientId, preferenceType). Never returns `password` or `emailHash`. |
+| **Returns** | The User (id, decrypted name, username, decrypted email, role, homeStoreId, preferredStoreId, isFrozen, dateJoined, lastLogin) and a list of their Preferences (ingredientId, preferenceType). Never returns `password` or `emailHash`. |
 | **Errors** | User not found; caller not permitted |
 
 ###### CreateUserAccount
 
 ```js
-CreateUserAccount(Username : string, Password : string, Email : string, Role : string = "account_user", Preferences : Preference[], StoreIDs? : int[], RegionID? : int)
+CreateUserAccount(Name : string, Username : string, Password : string, Email : string, Role : string = "account_user", Preferences : Preference[], StoreIDs? : int[], RegionID? : int, AgreementVersion? : string)
 ```
 
 | | |
 | :---- | :---- |
 | **Service** | User service |
-| **Parameters** | `Username`, `Password`, `Email`; `Role` (defaults to `account_user`); `Preferences`: a list of (ingredientId, preferenceType) pairs <br> `StoreIDs`: the stores a manager, admin, or repair_staff account covers <br> `RegionID`: the region a logistics_manager covers. Which of these each role needs is listed in the staff scope table under `UpdateStaffAssignments()`. |
+| **Parameters** | `Name`: the name shown on the Account page and in the app header; required for every role, 1 to 150 characters <br> `Username`, `Password`, `Email`; `Role` (defaults to `account_user`); `Preferences`: a list of (ingredientId, preferenceType) pairs <br> `StoreIDs`: the stores a manager, admin, or repair_staff account covers <br> `RegionID`: the region a logistics_manager covers. Which of these each role needs is listed in the staff scope table under `UpdateStaffAssignments()`. <br> `AgreementVersion`: the version of the account agreement the user accepted on the Sign-Up page; required when a person creates their own `account_user`. Left out when staff create an account for someone else, since that person has not seen the agreement yet; they accept it with `AcceptAgreement()` when they first sign in. |
 | **Permissions** | Anyone can create an `account_user`. An admin can create a `manager` for their own store; `StoreIDs` defaults to the admin's store and cannot be any other store. Only a super_admin can create other staff roles (logistics_manager, repair_staff, admin, super_admin). |
-| **Behavior** | 1. Checks the password strength and that the username and `emailHash` are unique <br> 2. Checks `StoreIDs` and `RegionID` against the staff scope table for `Role` <br> 3. Hashes the password (PBKDF2/Argon2), encrypts the email, and stores the email's `emailHash` <br> 4. Creates the User row with `homeStoreId` and `dateJoined` set. For a staff account with exactly one store, `homeStoreId` is that store; otherwise it is the store where the account was created. <br> 5. Adds a Preference row for each preference <br> 6. For staff roles, adds a StaffAssignment row for each store in `StoreIDs`, or sets `regionId` from `RegionID`, and writes an AuditLog entry <br> 7. Calls `SendConfirmationEmail()` |
+| **Behavior** | 1. Checks that `Name` is given, the password strength, and that the username and `emailHash` are unique. For a self-created `account_user`, checks that `AgreementVersion` is the current version of the account agreement. <br> 2. Checks `StoreIDs` and `RegionID` against the staff scope table for `Role` <br> 3. Hashes the password (PBKDF2/Argon2), encrypts the name and the email, and stores the email's `emailHash` <br> 4. Creates the User row with `name`, `homeStoreId` and `dateJoined` set. For a staff account with exactly one store, `homeStoreId` is that store; otherwise it is the store where the account was created. When `AgreementVersion` is given, also sets `agreementVersion` and sets `agreementAcceptedAt` to the current time. <br> 5. Adds a Preference row for each preference <br> 6. For staff roles, adds a StaffAssignment row for each store in `StoreIDs`, or sets `regionId` from `RegionID`, and writes an AuditLog entry <br> 7. Calls `SendConfirmationEmail()` |
 | **Returns** | The new User, or an error |
-| **Errors** | Username or email already in use; weak password; invalid role; stores or region missing, not allowed, or not found for the role; caller not permitted |
+| **Errors** | Name missing or too long; username or email already in use; weak password; account agreement not accepted, or not the current version; invalid role; stores or region missing, not allowed, or not found for the role; caller not permitted |
 
 ###### EditUser
 
@@ -1851,8 +1851,8 @@ AuthenticateUser(UsernameOrEmail : string, Password : string)
 | **Service** | Authentication service |
 | **Parameters** | `UsernameOrEmail`: the username or the email address; `Password` |
 | **Permissions** | Anyone |
-| **Behavior** | 1. Looks up the user by username, or by `emailHash` if an email was given <br> 2. Verifies the password against the stored hash <br> 3. Rejects frozen accounts and accounts whose email is not confirmed <br> 4. Updates `lastLogin` <br> 5. Issues a signed login token (JWT) that every store node accepts, so the user stays signed in when they reopen the app |
-| **Returns** | The login token, the user's id, and their role |
+| **Behavior** | 1. Looks up the user by username, or by `emailHash` if an email was given <br> 2. Verifies the password against the stored hash <br> 3. Rejects frozen accounts and accounts whose email is not confirmed <br> 4. Updates `lastLogin` <br> 5. Issues a signed login token (JWT) that every store node accepts, so the user stays signed in when they reopen the app <br> 6. Compares the user's `agreementVersion` with the current version of the account agreement, which is kept in the server's configuration. If it is null or older, the sign-in still succeeds, but `agreementRequired` is true. Until the user calls `AcceptAgreement()`, every request with their token is rejected with "agreement required", except `AcceptAgreement()` and `EndSession()`. |
+| **Returns** | The login token, the user's id, their role, and `agreementRequired` (true when the app must show the current agreement and call `AcceptAgreement()` before anything else) |
 | **Errors** | Invalid username/email or password (one message for both); account frozen; email not confirmed |
 
 ###### SendConfirmationEmail
@@ -1884,6 +1884,23 @@ ConfirmEmail(Token : string)
 | **Behavior** | 1. Checks that the token is valid, unused, and not expired <br> 2. Marks the user's email as confirmed and marks the token as used |
 | **Returns** | True if the email was confirmed, or an error |
 | **Errors** | Token invalid, used, or expired |
+
+###### AcceptAgreement
+
+```js
+AcceptAgreement(AgreementVersion : string)
+```
+
+| | |
+| :---- | :---- |
+| **Service** | Authentication service |
+| **Parameters** | `AgreementVersion`: the version of the account agreement the app showed the user |
+| **Permissions** | Any signed-in user, for their own account only |
+| **Behavior** | 1. Checks that `AgreementVersion` is the current version of the account agreement. An older version is rejected, so the user always accepts the terms that are in effect. <br> 2. Inside `transaction.atomic()`, sets the caller's `agreementVersion` to `AgreementVersion` and `agreementAcceptedAt` to the current time, and adds a SyncOutbox row <br> 3. Writes an AuditLog entry (`agreement accepted`, entity type User) with the version. The User row only keeps the latest acceptance, so the audit log is the record of every version the user has accepted. |
+| **Returns** | The accepted `agreementVersion` and `agreementAcceptedAt` |
+| **Errors** | Agreement version is not the current version; not signed in |
+
+`CreateUserAccount()` records the agreement for users who sign up themselves. `AcceptAgreement()` covers everyone else: staff whose accounts were created for them, and any user signing in after a new version of the agreement is published (see `AuthenticateUser()`).
 
 ###### EndSession
 
