@@ -341,7 +341,7 @@ The following technologies are proposed for the initial implementation of CodePo
       * Responds in under two seconds
   * Components:
     * Chatbot Service: Uses a local language model to respond to the user's prompts in a conversational manner
-    * Refund Service: Confirms the order's drinks have not started being made, notifies the manager of the store that the user made a purchase at that the user has requested a refund, then waits for them to approve it
+    * Refund Service: Confirms the order's drinks have not started being made
     * Remake Service: Creates a free remake order linked to the original order
 * **Machine Maintenance Module:**
   * Responsibilities
@@ -686,7 +686,7 @@ The following technologies are proposed for the initial implementation of CodePo
       * **status:** The result of the import (validating, succeeded, or failed).
       * **errors:** The line-by-line validation errors (line number, field, and message), if any.
       * **createdAt:** A timestamp of when the file was uploaded.
-    * **AuditLog:** A record of sensitive actions, such as account changes, permission changes, refund approvals, supply requests, and store key revocations. Rows are only ever added, never edited. Machine status changes are logged in MachineStatusLog instead.
+    * **AuditLog:** A record of sensitive actions, such as account changes, permission changes, supply requests, and store key revocations. Rows are only ever added, never edited. Machine status changes are logged in MachineStatusLog instead.
       * **id:** (Primary Key) A unique identifier for each log entry.
       * **userId:** (Foreign Key, nullable) The user who performed the action. Null for actions taken automatically by the system.
       * **storeId:** (Foreign Key, nullable) The store node where the action happened.
