@@ -678,7 +678,7 @@ The backend decides whether preparation may start. A client timer, displayed est
 
 * **Access/context:** Restrict data to the assigned store and keep its name visible.
 * **Elements:** Revenue, inventory levels, machine status, active/past orders, cooler occupancy, wait/pickup statistics, alerts, and supply requests.
-* **Inventory:** Show item, remaining stock, threshold, and last-updated information. Allow sorting by remaining stock. A supply request captures item, quantity, and destination store.
+* **Inventory:** Show item, remaining stock, threshold, and last-updated information. Allow sorting by remaining stock. A supply request captures item, quantity, and destination store. List incoming shipments that are in transit, with a control to confirm each one when it arrives.
 * **Orders/coolers:** Show active and scheduled orders prominently, retain past-order outcomes, and display occupied coolers with waiting duration.
 * **Actions:** Selecting an alert opens its record. Refund requests open an order-specific review; show the submitted review result and eventual refund status.
 * **Permissions:** Machine status is viewable here; repair updates are reserved for authorized repair staff. Managers do not receive account-creation controls.
@@ -1644,23 +1644,23 @@ RequestUserInfo(UserID : int)
 | **Parameters** | `UserID`: the id of the user to look up |
 | **Permissions** | The user themselves; an admin for the user's store; a super_admin |
 | **Behavior** | 1. Searches for the user in the User table <br> 2. Searches for the user's preferences in the Preference table |
-| **Returns** | The User (id, username, decrypted email, role, homeStoreId, preferredStoreId, isFrozen, dateJoined, lastLogin) and a list of their Preferences (ingredientId, preferenceType). Never returns `password` or `emailHash`. |
+| **Returns** | The User (id, decrypted name, username, decrypted email, role, homeStoreId, preferredStoreId, isFrozen, dateJoined, lastLogin) and a list of their Preferences (ingredientId, preferenceType). Never returns `password` or `emailHash`. |
 | **Errors** | User not found; caller not permitted |
 
 ###### CreateUserAccount
 
 ```js
-CreateUserAccount(Username : string, Password : string, Email : string, Role : string = "account_user", Preferences : Preference[], StoreIDs? : int[], RegionID? : int)
+CreateUserAccount(Name : string, Username : string, Password : string, Email : string, Role : string = "account_user", Preferences : Preference[], StoreIDs? : int[], RegionID? : int, AgreementVersion? : string)
 ```
 
 | | |
 | :---- | :---- |
 | **Service** | User service |
-| **Parameters** | `Username`, `Password`, `Email`; `Role` (defaults to `account_user`); `Preferences`: a list of (ingredientId, preferenceType) pairs <br> `StoreIDs`: the stores a manager, admin, or repair_staff account covers <br> `RegionID`: the region a logistics_manager covers. Which of these each role needs is listed in the staff scope table under `UpdateStaffAssignments()`. |
+| **Parameters** | `Name`: the name shown on the Account page and in the app header; required for every role, 1 to 150 characters <br> `Username`, `Password`, `Email`; `Role` (defaults to `account_user`); `Preferences`: a list of (ingredientId, preferenceType) pairs <br> `StoreIDs`: the stores a manager, admin, or repair_staff account covers <br> `RegionID`: the region a logistics_manager covers. Which of these each role needs is listed in the staff scope table under `UpdateStaffAssignments()`. <br> `AgreementVersion`: the version of the account agreement the user accepted on the Sign-Up page; required when a person creates their own `account_user`. Left out when staff create an account for someone else, since that person has not seen the agreement yet; they accept it with `AcceptAgreement()` when they first sign in. |
 | **Permissions** | Anyone can create an `account_user`. An admin can create a `manager` for their own store; `StoreIDs` defaults to the admin's store and cannot be any other store. Only a super_admin can create other staff roles (logistics_manager, repair_staff, admin, super_admin). |
-| **Behavior** | 1. Checks the password strength and that the username and `emailHash` are unique <br> 2. Checks `StoreIDs` and `RegionID` against the staff scope table for `Role` <br> 3. Hashes the password (PBKDF2/Argon2), encrypts the email, and stores the email's `emailHash` <br> 4. Creates the User row with `homeStoreId` and `dateJoined` set. For a staff account with exactly one store, `homeStoreId` is that store; otherwise it is the store where the account was created. <br> 5. Adds a Preference row for each preference <br> 6. For staff roles, adds a StaffAssignment row for each store in `StoreIDs`, or sets `regionId` from `RegionID`, and writes an AuditLog entry <br> 7. Calls `SendConfirmationEmail()` |
+| **Behavior** | 1. Checks that `Name` is given, the password strength, and that the username and `emailHash` are unique. For a self-created `account_user`, checks that `AgreementVersion` is the current version of the account agreement. <br> 2. Checks `StoreIDs` and `RegionID` against the staff scope table for `Role` <br> 3. Hashes the password (PBKDF2/Argon2), encrypts the name and the email, and stores the email's `emailHash` <br> 4. Creates the User row with `name`, `homeStoreId` and `dateJoined` set. For a staff account with exactly one store, `homeStoreId` is that store; otherwise it is the store where the account was created. When `AgreementVersion` is given, also sets `agreementVersion` and sets `agreementAcceptedAt` to the current time. <br> 5. Adds a Preference row for each preference <br> 6. For staff roles, adds a StaffAssignment row for each store in `StoreIDs`, or sets `regionId` from `RegionID`, and writes an AuditLog entry <br> 7. Calls `SendConfirmationEmail()` |
 | **Returns** | The new User, or an error |
-| **Errors** | Username or email already in use; weak password; invalid role; stores or region missing, not allowed, or not found for the role; caller not permitted |
+| **Errors** | Name missing or too long; username or email already in use; weak password; account agreement not accepted, or not the current version; invalid role; stores or region missing, not allowed, or not found for the role; caller not permitted |
 
 ###### EditUser
 
@@ -1796,22 +1796,22 @@ ReviewAppeal(AppealID : int, Approve : bool, ReviewNotes : string)
 ###### RegisterStore
 
 ```js
-RegisterStore(Name : string, RegionID : int, Address : string, Latitude : float, Longitude : float, OpeningHours : object, PublicKey : string)
+RegisterStore(Name : string, RegionID : int, Address : string, Latitude : float, Longitude : float, TimeZone : string, OpeningHours : object, PublicKey : string)
 ```
 
 | | |
 | :---- | :---- |
 | **Service** | User service |
-| **Parameters** | `Name`: the store's display name <br> `RegionID`: the region the store belongs to <br> `Address`: the store's physical address <br> `Latitude`, `Longitude`: the store's coordinates <br> `OpeningHours`: the opening and closing time for each day of the week <br> `PublicKey`: the store node's public signing key. The node creates its own key pair during setup, and its private key never leaves the node. |
+| **Parameters** | `Name`: the store's display name <br> `RegionID`: the region the store belongs to <br> `Address`: the store's physical address <br> `Latitude`, `Longitude`: the store's coordinates <br> `TimeZone`: the store's IANA time zone name (e.g., `America/Denver`). Opening hours are in this time zone, and revenue is counted by the store's local date in it. <br> `OpeningHours`: a list of (dayOfWeek, openTime, closeTime), at most one for each day. `dayOfWeek` runs from 0 (Monday) to 6 (Sunday), and the times are in the store's local time. A day that is not listed is a day the store is closed. A `closeTime` earlier than `openTime` means the store closes after midnight. <br> `PublicKey`: the store node's public signing key. The node creates its own key pair during setup, and its private key never leaves the node. |
 | **Permissions** | A super_admin |
-| **Behavior** | 1. Checks that the region exists, the address is not already used by another store, the coordinates are in range, and each day's hours are valid <br> 2. Checks that `PublicKey` is a valid public key and is not used by any other store <br> 3. Finds the nearest supply hub. If no hub is within 1,000 miles, the store is still registered, and the result includes a warning, since nothing could supply it. <br> 4. Inside `transaction.atomic()`, creates the Store row with `isActive` set to false and adds a SyncOutbox row. The store is turned on with `UpdateStore()` once its node has received the global data and is ready to take orders. <br> 5. Writes an AuditLog entry |
-| **Returns** | The new Store (id, name, regionId, address, latitude, longitude, openingHours, isActive), the nearest hub and its distance, and a warning if no hub is within 1,000 miles |
-| **Errors** | Region not found; address already in use; coordinates out of range; opening hours invalid; public key invalid or already in use; caller not permitted |
+| **Behavior** | 1. Checks that the region exists, the address is not already used by another store, the coordinates are in range, `TimeZone` is a valid IANA time zone name (one of Python's `zoneinfo.available_timezones()`), and each day's hours are valid (no day listed twice, and `openTime` is not the same as `closeTime`) <br> 2. Checks that `PublicKey` is a valid public key and is not used by any other store <br> 3. Finds the nearest supply hub. If no hub is within 1,000 miles, the store is still registered, and the result includes a warning, since nothing could supply it. <br> 4. Inside `transaction.atomic()`, creates the Store row with `isActive` set to false and a StoreHours row for each day in `OpeningHours`, and adds a SyncOutbox row for the Store and its StoreHours. The store is turned on with `UpdateStore()` once its node has received the global data and is ready to take orders. <br> 5. Writes an AuditLog entry |
+| **Returns** | The new Store (id, name, regionId, address, latitude, longitude, timeZone, isActive) with its StoreHours (dayOfWeek, openTime, closeTime), the nearest hub and its distance, and a warning if no hub is within 1,000 miles |
+| **Errors** | Region not found; address already in use; coordinates out of range; time zone invalid; opening hours invalid; public key invalid or already in use; caller not permitted |
 
 ###### UpdateStore
 
 ```js
-UpdateStore(StoreID : int, Name? : string, Address? : string, Latitude? : float, Longitude? : float, OpeningHours? : object, IsActive? : bool)
+UpdateStore(StoreID : int, Name? : string, Address? : string, Latitude? : float, Longitude? : float, TimeZone? : string, OpeningHours? : object, IsActive? : bool)
 ```
 
 | | |
@@ -1819,24 +1819,24 @@ UpdateStore(StoreID : int, Name? : string, Address? : string, Latitude? : float,
 | **Service** | User service |
 | **Parameters** | `StoreID`; every other parameter is optional, and only the fields that are given are changed <br> `IsActive`: turns the store on or off. A store's region cannot be changed, since its staff and supply scopes depend on it. |
 | **Permissions** | An admin for the store, for `OpeningHours` only; a super_admin, for every field. Admins cannot change the store list, so only a super_admin can change the other fields. |
-| **Behavior** | 1. Searches for the store and checks each field given, as in `RegisterStore()` <br> 2. Inside `transaction.atomic()`, updates the Store row and adds a SyncOutbox row <br> 3. **Opening hours:** orders already scheduled outside the new hours are kept, and their users are sent a Notification so they can change or cancel them <br> 4. **Turning off:** the store stops taking new orders, and orders already placed are still finished. Turning a store on is only allowed while it has a public key (see `RevokeStoreKey()`). <br> 5. **New location:** lists any SupplySchedules whose hub is now more than 1,000 miles away, so a logistics_manager can move them <br> 6. Writes an AuditLog entry with the before and after values |
+| **Behavior** | 1. Searches for the store and checks each field given, as in `RegisterStore()` <br> 2. Inside `transaction.atomic()`, updates the Store row. When `OpeningHours` is given, it replaces the whole week: each listed day's StoreHours row is created or has its `openTime` and `closeTime` updated, and the rows for days that are not listed are deleted. Adds a SyncOutbox row for the Store and for any StoreHours rows that were created, updated, or deleted. <br> 3. **Opening hours:** orders already scheduled outside the new hours are kept, and their users are sent a Notification so they can change or cancel them <br> 4. **Turning off:** the store stops taking new orders, and orders already placed are still finished. Turning a store on is only allowed while it has a public key (see `RevokeStoreKey()`). <br> 5. **New location:** lists any SupplySchedules whose hub is now more than 1,000 miles away, so a logistics_manager can move them <br> 6. **New time zone:** opening hours keep the same local times in the new time zone. Revenue already calculated for past days is not recalculated; later days use the new time zone. <br> 7. Writes an AuditLog entry with the before and after values |
 | **Returns** | The updated Store, and any warnings from steps 3 and 5 |
 | **Errors** | Store not found; any check from `RegisterStore()`; store has no public key (when turning on); caller not permitted |
 
 ###### RegisterSupplyHub
 
 ```js
-RegisterSupplyHub(Name : string, RegionID : int, Address : string, Latitude : float, Longitude : float)
+RegisterSupplyHub(Name : string, RegionID : int, Address : string, Latitude : float, Longitude : float, TimeZone : string)
 ```
 
 | | |
 | :---- | :---- |
 | **Service** | User service |
-| **Parameters** | `Name`: the hub's display name <br> `RegionID`: the region the hub belongs to <br> `Address`: the hub's physical address <br> `Latitude`, `Longitude`: the hub's coordinates, used for the 1,000-mile delivery limit |
+| **Parameters** | `Name`: the hub's display name <br> `RegionID`: the region the hub belongs to <br> `Address`: the hub's physical address <br> `Latitude`, `Longitude`: the hub's coordinates, used for the 1,000-mile delivery limit <br> `TimeZone`: the hub's IANA time zone name (e.g., `America/Denver`), used for the hub's local dates |
 | **Permissions** | A super_admin |
-| **Behavior** | 1. Checks that the region exists, the address is not already used by another hub, and the coordinates are in range <br> 2. Inside `transaction.atomic()`, creates the SupplyHub row and adds a SyncOutbox row <br> 3. Lists the stores in the region that are more than 1,000 miles from the hub, since this hub cannot supply them <br> 4. Writes an AuditLog entry |
-| **Returns** | The new SupplyHub (id, name, regionId, address, latitude, longitude) and the stores in the region it cannot reach |
-| **Errors** | Region not found; address already in use; coordinates out of range; caller not permitted |
+| **Behavior** | 1. Checks that the region exists, the address is not already used by another hub, the coordinates are in range, and `TimeZone` is a valid IANA time zone name, as in `RegisterStore()` <br> 2. Inside `transaction.atomic()`, creates the SupplyHub row and adds a SyncOutbox row <br> 3. Lists the stores in the region that are more than 1,000 miles from the hub, since this hub cannot supply them <br> 4. Writes an AuditLog entry |
+| **Returns** | The new SupplyHub (id, name, regionId, address, latitude, longitude, timeZone) and the stores in the region it cannot reach |
+| **Errors** | Region not found; address already in use; coordinates out of range; time zone invalid; caller not permitted |
 
 ##### Authentication service
 
@@ -1851,8 +1851,8 @@ AuthenticateUser(UsernameOrEmail : string, Password : string)
 | **Service** | Authentication service |
 | **Parameters** | `UsernameOrEmail`: the username or the email address; `Password` |
 | **Permissions** | Anyone |
-| **Behavior** | 1. Looks up the user by username, or by `emailHash` if an email was given <br> 2. Verifies the password against the stored hash <br> 3. Rejects frozen accounts and accounts whose email is not confirmed <br> 4. Updates `lastLogin` <br> 5. Issues a signed login token (JWT) that every store node accepts, so the user stays signed in when they reopen the app |
-| **Returns** | The login token, the user's id, and their role |
+| **Behavior** | 1. Looks up the user by username, or by `emailHash` if an email was given <br> 2. Verifies the password against the stored hash <br> 3. Rejects frozen accounts and accounts whose email is not confirmed <br> 4. Updates `lastLogin` <br> 5. Issues a signed login token (JWT) that every store node accepts, so the user stays signed in when they reopen the app <br> 6. Compares the user's `agreementVersion` with the current version of the account agreement, which is kept in the server's configuration. If it is null or older, the sign-in still succeeds, but `agreementRequired` is true. Until the user calls `AcceptAgreement()`, every request with their token is rejected with "agreement required", except `AcceptAgreement()` and `EndSession()`. |
+| **Returns** | The login token, the user's id, their role, and `agreementRequired` (true when the app must show the current agreement and call `AcceptAgreement()` before anything else) |
 | **Errors** | Invalid username/email or password (one message for both); account frozen; email not confirmed |
 
 ###### SendConfirmationEmail
@@ -1884,6 +1884,23 @@ ConfirmEmail(Token : string)
 | **Behavior** | 1. Checks that the token is valid, unused, and not expired <br> 2. Marks the user's email as confirmed and marks the token as used |
 | **Returns** | True if the email was confirmed, or an error |
 | **Errors** | Token invalid, used, or expired |
+
+###### AcceptAgreement
+
+```js
+AcceptAgreement(AgreementVersion : string)
+```
+
+| | |
+| :---- | :---- |
+| **Service** | Authentication service |
+| **Parameters** | `AgreementVersion`: the version of the account agreement the app showed the user |
+| **Permissions** | Any signed-in user, for their own account only |
+| **Behavior** | 1. Checks that `AgreementVersion` is the current version of the account agreement. An older version is rejected, so the user always accepts the terms that are in effect. <br> 2. Inside `transaction.atomic()`, sets the caller's `agreementVersion` to `AgreementVersion` and `agreementAcceptedAt` to the current time, and adds a SyncOutbox row <br> 3. Writes an AuditLog entry (`agreement accepted`, entity type User) with the version. The User row only keeps the latest acceptance, so the audit log is the record of every version the user has accepted. |
+| **Returns** | The accepted `agreementVersion` and `agreementAcceptedAt` |
+| **Errors** | Agreement version is not the current version; not signed in |
+
+`CreateUserAccount()` records the agreement for users who sign up themselves. `AcceptAgreement()` covers everyone else: staff whose accounts were created for them, and any user signing in after a new version of the agreement is published (see `AuthenticateUser()`).
 
 ###### EndSession
 
@@ -2015,8 +2032,8 @@ RateDrink(UserID : int, DrinkID : int, OrderID : int, Rating : int, Comment? : s
 | **Service** | Recommendation service |
 | **Parameters** | `UserID`; `DrinkID`; `OrderID`: the order the drink came from; `Rating`: 0 to 5 stars; `Comment`: an optional review |
 | **Permissions** | The user themselves |
-| **Behavior** | 1. Checks that the order belongs to the user and contains the drink <br> 2. Creates a Rating row, or updates the user's existing rating for this drink, since a user can rate each drink at most once <br> 3. If the rating is 2 stars or lower, opens a SupportTicket with `type` set to `complaint`, `status` set to `open`, and `userId`, `storeId`, `orderId`, and `ratingId` set from the user, the order, and the Rating. `Comment` (if given) is added to the ticket as a ChatMessage from the user. If this rating already has a ticket that is not resolved, the new comment is added to that ticket instead of opening another one. <br> 4. When a ticket is opened, sends a Notification (with `storeId` and `orderId`) to each manager for the order's store, so the complaint appears in `GetSupportTickets()` |
-| **Returns** | The saved Rating, and the ticket id if a ticket was opened or updated; or an error |
+| **Behavior** | 1. Checks that the order belongs to the user and contains the drink <br> 2. Creates a Rating row, or updates the user's existing rating for this drink, since a user can rate each drink at most once <br> 3. If the rating is 2 stars or lower, opens a SupportTicket with `type` set to `complaint`, `status` set to `open`, and `userId`, `storeId`, `orderId`, and `ratingId` set from the user, the order, and the Rating. `Comment` (if given) is added to the ticket as a ChatMessage from the user. If this rating already has a ticket, it is used instead of opening another one, since each rating has at most one ticket: <br> &nbsp;&nbsp;• if the ticket is not resolved, the new comment is added to it <br> &nbsp;&nbsp;• if the ticket is resolved, it is reopened: `status` is set to `open`, `resolvedAt` and `resolvedByUserId` are cleared, `storeId` and `orderId` are set from the new order, and the new comment is added to it <br> 4. When a ticket is opened or reopened, sends a Notification (with `storeId` and `orderId`) to each manager for the order's store, so the complaint appears in `GetSupportTickets()` |
+| **Returns** | The saved Rating, and the ticket id if a ticket was opened, reopened, or updated; or an error |
 | **Errors** | Order does not belong to the user or does not contain the drink; rating out of range |
 
 #### Order Management Module
@@ -2049,7 +2066,7 @@ CreateOrder(UserID? : int, StoreID : int, Items : OrderItem[], StartMethod : str
 | **Service** | Order service |
 | **Parameters** | `UserID`: the user placing the order; left out for general users ordering without an account <br> `StoreID`: the store that will make the order <br> `Items`: a list of (drinkId, quantity) pairs; must contain at least one item <br> `StartMethod`: `start_button`, `scheduled_time`, or `geolocation` <br> `ScheduledReadyTime`: when the user wants the order ready; required when `StartMethod` is `scheduled_time` <br> `StripeID`: the Stripe PaymentIntent id from checkout, if the order has been paid for <br> `OriginalOrderID`: the order being remade, for free remakes only |
 | **Permissions** | Anyone can create an order for themselves. If `UserID` is given, it must match the caller's login token. Only the AI Chatbot Module's Remake service and staff for the original order's store can set `OriginalOrderID`. |
-| **Behavior** | 1. Checks that the store exists, is active, and (for `start_button`) is open now. A `ScheduledReadyTime` must be in the future and within the store's `openingHours`. <br> 2. Checks that every drink exists, is active, and that the store has stock of each drink's ingredients. Stock is not reduced yet; it is reduced when the order moves to `in_progress`. <br> 3. Inside `transaction.atomic()`, creates the Order row with `storeId`, `userId`, `startMethod`, `scheduledReadyTime`, and `createdAt`. The status is `scheduled` for `scheduled_time` and `waiting_to_start` otherwise. <br> 4. Creates an OrderItem row for each item, copying the drink's current `basePrice` into `unitPrice` <br> 5. Calculates `totalPrice` from the OrderItems on the server. Prices sent by the app are ignored. A remake order has a `totalPrice` of 0. <br> 6. Generates a unique `pickupCode` and the order's QRCode row <br> 7. Adds a SyncOutbox row for the Order and its OrderItems <br> 8. If `StripeID` is given, passes it to the Payment service, which verifies the PaymentIntent with Stripe and creates the Payment row <br> 9. Sends the user an order update Notification |
+| **Behavior** | 1. Checks that the store exists, is active, and (for `start_button`) is open now. A `ScheduledReadyTime` must be in the future and at a time the store is open. A store is **open** at a given time when that time, converted to the store's `timeZone`, falls between `openTime` and `closeTime` of that day's StoreHours row, or of the previous day's row when that row closes after midnight. A day with no row is closed. <br> 2. Checks that every drink exists, is active, and that the store has stock of each drink's ingredients. Stock is not reduced yet; it is reduced when the order moves to `in_progress`. <br> 3. Inside `transaction.atomic()`, creates the Order row with `storeId`, `userId`, `startMethod`, `scheduledReadyTime`, and `createdAt`. The status is `scheduled` for `scheduled_time` and `waiting_to_start` otherwise. <br> 4. Creates an OrderItem row for each item, copying the drink's current `basePrice` into `unitPrice` <br> 5. Calculates `totalPrice` from the OrderItems on the server. Prices sent by the app are ignored. A remake order has a `totalPrice` of 0. <br> 6. Generates a unique `pickupCode` and the order's QRCode row <br> 7. Adds a SyncOutbox row for the Order and its OrderItems <br> 8. If `StripeID` is given, passes it to the Payment service, which verifies the PaymentIntent with Stripe and creates the Payment row <br> 9. Sends the user an order update Notification |
 | **Returns** | The new Order (see `GetOrderInfo()`), or an error |
 | **Errors** | No items given; drink not found or inactive; ingredient out of stock; store not found, inactive, or closed; scheduled time invalid; payment could not be verified; caller not permitted |
 
@@ -2316,7 +2333,7 @@ GetNearbyStores(Latitude? : float, Longitude? : float, Limit : int = 10)
 | **Service** | Order completion service |
 | **Parameters** | `Latitude`, `Longitude`: the user's location; when left out, every active store is listed <br> `Limit`: the number of stores to return when a location is given (default 10, at most 50) |
 | **Permissions** | Anyone, including general users |
-| **Behavior** | 1. Loads the active stores. With a location, sorts them by haversine distance and keeps the nearest `Limit`. Without one, sorts them by name. <br> 2. For each store, works out whether it is open now from `openingHours`, and when it next opens if it is closed <br> 3. For each open store, adds the estimated time until an order started now would be ready. Each store node shares its estimate with its peers once a minute, so this does not need a request to every store. <br> 4. The location is only used to sort the stores. It is never saved. |
+| **Behavior** | 1. Loads the active stores. With a location, sorts them by haversine distance and keeps the nearest `Limit`. Without one, sorts them by name. <br> 2. For each store, works out whether it is open now from its StoreHours rows (as defined in `CreateOrder()`), and when it next opens if it is closed <br> 3. For each open store, adds the estimated time until an order started now would be ready. Each store node shares its estimate with its peers once a minute, so this does not need a request to every store. <br> 4. The location is only used to sort the stores. It is never saved. |
 | **Returns** | A list of stores (id, name, address, latitude, longitude, distance in miles when a location is given, `isOpenNow`, next opening time, estimated ready time) |
 | **Errors** | Location invalid (only one of latitude or longitude given, or out of range); limit out of range |
 
@@ -2410,17 +2427,17 @@ CheckInventory(StoreID : int, IngredientIDs? : int[], DrinkIDs? : int[])
 ###### UpdateInventory
 
 ```js
-UpdateInventory(StoreID : int, IngredientID : int, ChangeAmount : float, Reason : string, OrderID? : int)
+UpdateInventory(StoreID? : int, IngredientID : int, ChangeAmount : float, Reason : string, OrderID? : int, ShipmentID? : int)
 ```
 
 | | |
 | :---- | :---- |
 | **Service** | Inventory service |
-| **Parameters** | `StoreID`; `IngredientID`: the ingredient whose stock changed <br> `ChangeAmount`: the change in the ingredient's unit; negative for usage and waste, positive for restocks <br> `Reason`: `order`, `restock`, `waste`, or `correction` <br> `OrderID`: the order that used the stock; required when `Reason` is `order` |
-| **Permissions** | `order`: only the Order service, when an order moves to `in_progress` (see `UpdateOrder()`). `restock`, `waste`, and `correction`: a manager or admin for the store, or a super_admin. A delivered Shipment also calls this with `restock` for each ShipmentItem. |
-| **Behavior** | 1. Searches for the store's Inventory row for the ingredient. A `restock` for an ingredient the store does not stock yet creates the row with the ingredient's default `thresholdLevel`. <br> 2. Checks that `ChangeAmount` has the right sign for `Reason` (negative for `order` and `waste`, positive for `restock`) <br> 3. Inside `transaction.atomic()`, adds an InventoryUsage row, recalculates `quantity` from the InventoryUsage rows, and sets `lastUpdated`. A `quantity` below 0 is stored as is (the store used more than was recorded) and is flagged for correction rather than rejected, so an order that is already being made is never stopped. <br> 4. Adds a SyncOutbox row for the Inventory and InventoryUsage changes in the same transaction <br> 5. If `quantity` dropped from above `thresholdLevel` to at or below it, sends a low stock Notification (with `inventoryId`) to the store's managers and admins. If it dropped to 0 or below, the Notification says the ingredient is out of stock and that drinks using it are off the menu. <br> 6. Writes an AuditLog entry for `correction` and `waste` changes |
+| **Parameters** | `StoreID`: required for every reason except `shipment_in` and `shipment_out`, which take the location from the shipment; `IngredientID`: the ingredient whose stock changed <br> `ChangeAmount`: the change in the ingredient's unit; negative for usage, waste, and stock leaving a supply hub, positive for restocks and stock arriving at a store <br> `Reason`: `order`, `shipment_in`, `shipment_out`, `restock`, `waste`, or `correction` <br> `OrderID`: the order that used the stock; required when `Reason` is `order` <br> `ShipmentID`: the shipment the stock moved on; required when `Reason` is `shipment_in` or `shipment_out` |
+| **Permissions** | `order`: only the Order service, when an order moves to `in_progress` (see `UpdateOrder()`). `shipment_out`: only the Inventory service, once per ShipmentItem when a Shipment from a supply hub moves to `in_transit` (see `UpdateShipmentStatus()`). `shipment_in`: only the Inventory service, once per ShipmentItem when a Shipment moves to `delivered`. Shipments from a local supplier have no hub, so they record only `shipment_in`. `restock`, `waste`, and `correction`: a manager or admin for the store, or a super_admin. |
+| **Behavior** | 1. Searches for the Inventory row for the ingredient: at the shipment's store for `shipment_in`, at the shipment's supply hub for `shipment_out`, and at `StoreID` otherwise. For the shipment reasons, also checks that the shipment has a ShipmentItem for the ingredient. A `restock` or `shipment_in` for an ingredient the store does not stock yet creates the row with the ingredient's default `thresholdLevel`. <br> 2. Checks that `ChangeAmount` has the right sign for `Reason` (negative for `order`, `shipment_out`, and `waste`, positive for `shipment_in` and `restock`) <br> 3. Inside `transaction.atomic()`, adds an InventoryUsage row, recalculates `quantity` from the InventoryUsage rows, and sets `lastUpdated`. A `quantity` below 0 is stored as is (the store used more than was recorded) and is flagged for correction rather than rejected, so an order that is already being made is never stopped. <br> 4. Adds a SyncOutbox row for the Inventory and InventoryUsage changes in the same transaction <br> 5. If `quantity` dropped from above `thresholdLevel` to at or below it, sends a low stock Notification (with `inventoryId`) to the store's managers and admins. If it dropped to 0 or below, the Notification says the ingredient is out of stock and that drinks using it are off the menu. <br> 6. Writes an AuditLog entry for `correction` and `waste` changes |
 | **Returns** | The updated Inventory row (ingredientId, quantity, thresholdLevel, isLow, lastUpdated), or an error |
-| **Errors** | Store or ingredient not found; invalid reason; change amount has the wrong sign or is 0; `OrderID` missing for `order`; inventory row not found (for anything other than `restock`); caller not permitted |
+| **Errors** | Store, ingredient, or shipment not found; invalid reason; change amount has the wrong sign or is 0; `OrderID` missing for `order`; `ShipmentID` missing for `shipment_in` or `shipment_out`; `StoreID` missing for the other reasons; ingredient not on the shipment; `shipment_out` for a shipment from a local supplier; inventory row not found (for anything other than `restock` and `shipment_in`); caller not permitted |
 
 ###### CheckForecastedShortages
 
@@ -2436,6 +2453,36 @@ CheckForecastedShortages(StoreID : int, DaysAhead : int = 7)
 | **Behavior** | 1. Calls `CheckInventory()` for the store to get each ingredient's `quantity` and `predictedRunOutDate` <br> 2. Selects the ingredients whose `predictedRunOutDate` is within `DaysAhead` days and that have no Shipment for the store that is `planned` or `in transit` and arrives before that date <br> 3. Sends one low stock Notification to the store's managers and admins listing those ingredients and their predicted run-out dates. An ingredient that was already reported in the last 24 hours is not reported again. |
 | **Returns** | The list of ingredients expected to run low (ingredientId, name, quantity, predictedRunOutDate) |
 | **Errors** | Store not found; no forecast exists for the store (the Notification says forecasts are missing instead); caller not permitted |
+
+###### CreateShipment
+
+```js
+CreateShipment(StoreID : int, ScheduledDate : date, Items : {IngredientID : int, Quantity : float}[], SupplyHubID? : int, LocalSupplierName? : string)
+```
+
+| | |
+| :---- | :---- |
+| **Service** | Inventory service |
+| **Parameters** | `StoreID`: the store receiving the shipment <br> `ScheduledDate`: the day the shipment should arrive, in the store's local date <br> `Items`: the ingredients to send and the amount of each, in the ingredient's unit; more than 0 <br> `SupplyHubID`: the hub sending the shipment <br> `LocalSupplierName`: the local supplier sending the shipment, when no hub can cover it (UC-31). Exactly one of `SupplyHubID` and `LocalSupplierName` is given. |
+| **Permissions** | A logistics_manager for the store's region; a super_admin. The supply hub node also calls it each night for its SupplySchedules, creating one shipment per store for the deliveries due the next day. It skips a schedule's delivery if a shipment from that hub to that store on that date already includes the ingredient. |
+| **Behavior** | 1. Checks that the store, hub (if given), and ingredients exist and are active, that `Items` is not empty, and that no ingredient appears twice <br> 2. For a hub, checks that it is within 1,000 miles of the store, using the haversine distance between their `latitude` and `longitude`. A hub in another region may be used, as long as it is within the limit (UC-30). <br> 3. Checks that `ScheduledDate` is today or later in the store's time zone <br> 4. For a hub, checks each item against the hub's available stock: its Inventory `quantity` minus the items on its other `planned` shipments. A manual shipment that asks for more than is available is rejected. A scheduled shipment is still created, and the logistics managers for the store's region get a Notification (type `other`) listing the items that are short. <br> 5. Inside `transaction.atomic()`, creates the Shipment with `status` set to `planned` and a ShipmentItem for each item, and adds a SyncOutbox row. No stock moves until the shipment is set to `in_transit` (see `UpdateShipmentStatus()`). <br> 6. Writes an AuditLog entry for manual shipments |
+| **Returns** | The Shipment (id, supplyHubId, localSupplierName, storeId, status, scheduledDate) with its ShipmentItems (ingredientId, quantity), the hub's distance from the store, and any items the hub is short on (scheduled shipments only) |
+| **Errors** | Store, hub, or ingredient not found; both or neither of `SupplyHubID` and `LocalSupplierName` given; no items; ingredient listed twice; quantity is 0 or less; hub more than 1,000 miles from the store; scheduled date in the past; hub does not have enough stock (manual shipments only); caller not permitted |
+
+###### UpdateShipmentStatus
+
+```js
+UpdateShipmentStatus(ShipmentID : int, Status : string)
+```
+
+| | |
+| :---- | :---- |
+| **Service** | Inventory service |
+| **Parameters** | `ShipmentID`: the shipment to update <br> `Status`: `in_transit`, `delivered`, or `canceled` |
+| **Permissions** | `in_transit` and `canceled`: a logistics_manager for the store's region. `delivered`: a manager or admin for the receiving store, once the supplies have arrived. A super_admin can make any change. |
+| **Behavior** | 1. Searches for the shipment in the caller's scoped Shipment table and loads its ShipmentItems <br> 2. Checks that the change is allowed: `planned` to `in_transit` or `canceled`, and `in_transit` to `delivered`. `delivered` and `canceled` are final. A shipment from a local supplier also goes through `in_transit`, which the logistics manager sets when the supplier sends it. <br> 3. Checks that the shipment has at least one ShipmentItem, unless it is being canceled <br> 4. Inside `transaction.atomic()`: <br> &nbsp;&nbsp;• sets `status`, and sets `deliveredAt` to now for `delivered` <br> &nbsp;&nbsp;• for `in_transit` from a supply hub, calls `UpdateInventory()` with `shipment_out` and minus the item's `quantity` for each ShipmentItem <br> &nbsp;&nbsp;• for `delivered`, calls `UpdateInventory()` with `shipment_in` and the item's `quantity` for each ShipmentItem <br> &nbsp;&nbsp;• adds a SyncOutbox row for the Shipment <br> If any `UpdateInventory()` call fails, the whole change is rolled back. <br> 5. For `in_transit`, sends a Notification (type `other`, with `storeId`) to the store's managers and admins saying the shipment is on its way and must be confirmed when it arrives <br> 6. Writes an AuditLog entry with the old and new status |
+| **Returns** | The Shipment (id, supplyHubId, localSupplierName, storeId, status, scheduledDate, deliveredAt) with its ShipmentItems (ingredientId, quantity), or an error |
+| **Errors** | Shipment not found; invalid status; change not allowed from the current status; shipment has no items; caller not permitted |
 
 #### AI Recommendation Module
 
@@ -2833,7 +2880,7 @@ RunSupplyForecast(StoreIDs? : int[], IngredientIDs? : int[], ImportID? : int)
 | **Service** | Forecast service |
 | **Parameters** | `StoreIDs`: the stores to forecast; when left out, every store in the region is forecast <br> `IngredientIDs`: the supply items to forecast; when left out, every item the store has an Inventory row for is forecast <br> `ImportID`: the import that triggered this run, saved on the forecast rows |
 | **Permissions** | Run by the supply hub node every night for its region, and after each import. A logistics_manager for the stores' region, or a super_admin, can also start it from the supply dashboard. |
-| **Behavior** | 1. For each store and ingredient, builds a daily usage history: <br> &nbsp;&nbsp;• the imported rows from `ImportSupplyUsageCSV()` <br> &nbsp;&nbsp;• the store's InventoryUsage rows with reason `order` or `waste`, added up for each day. These are requested from the store's node, or from a peer holding its backup copy if that node is offline. <br> For a day that appears in both, the InventoryUsage total is used, since it is recorded by the store itself. <br> 2. Skips any series with less than 60 days of history, and reports it as not enough history. Yearly seasonality is only turned on for series with at least a year of history. These are starting values to be tuned. <br> 3. Fits the model to each series and predicts each of the next 30 days, with an 80% uncertainty interval. Predictions below 0 are set to 0. <br> 4. Checks each model's accuracy by also fitting it without the last 30 days of history and comparing its predictions with what was actually used (mean absolute percentage error). Models that do much worse than simply repeating last month's usage are logged, so the settings can be tuned. <br> 5. Inside `transaction.atomic()`, saves a SupplyForecast row for each store, ingredient, and day (`predictedQuantity`, `lowerBound`, `upperBound`, `modelType`, `csvImportId`, `createdAt`) using `bulk_create`, and adds a SyncOutbox row so the forecast reaches the stores in the region |
+| **Behavior** | 1. For each store and ingredient, builds a daily usage history: <br> &nbsp;&nbsp;• the imported rows from `ImportSupplyUsageCSV()` <br> &nbsp;&nbsp;• the store's InventoryUsage rows with reason `order` or `waste`, added up for each day. These are requested from the store's node, or from a peer holding its backup copy if that node is offline. <br> For a day that appears in both, the InventoryUsage total is used, since it is recorded by the store itself. <br> 2. Skips any series with less than 60 days of history, and reports it as not enough history. Yearly seasonality is only turned on for series with at least a year of history. These are starting values to be tuned. <br> 3. Fits the model to each series and predicts each of the next 30 days, with an 80% uncertainty interval. Since usage cannot be negative, any prediction, `lowerBound`, or `upperBound` below 0 is set to 0. Clipping all three the same way keeps `lowerBound <= predictedQuantity <= upperBound`. <br> 4. Checks each model's accuracy by also fitting it without the last 30 days of history and comparing its predictions with what was actually used (mean absolute percentage error). Models that do much worse than simply repeating last month's usage are logged, so the settings can be tuned. <br> 5. Inside `transaction.atomic()`, saves a SupplyForecast row for each store, ingredient, and day (`predictedQuantity`, `lowerBound`, `upperBound`, `modelType`, `csvImportId`, `createdAt`) using `bulk_create`, and adds a SyncOutbox row so the forecast reaches the stores in the region |
 | **Returns** | The number of series forecast, the series skipped for not having enough history (storeId, ingredientId, days of history), and each model's accuracy |
 | **Errors** | Store, ingredient, or import not found; caller not permitted. A series that cannot be forecast is reported in the result instead of failing the whole run. |
 
@@ -2855,17 +2902,17 @@ GetSupplyForecast(StoreID? : int, IngredientIDs? : int[], StartDate? : date, End
 ###### SaveSupplySchedule
 
 ```js
-SaveSupplySchedule(StoreID : int, IngredientID : int, SupplyHubID : int, Quantity : float, Frequency : string, ScheduleID? : int)
+SaveSupplySchedule(StoreID : int, IngredientID : int, SupplyHubID : int, Quantity : float, Frequency : string, StartDate? : date, ScheduleID? : int)
 ```
 
 | | |
 | :---- | :---- |
 | **Service** | Forecast service |
-| **Parameters** | `StoreID`: the store being supplied <br> `IngredientID`: the supply item <br> `SupplyHubID`: the hub that supplies it <br> `Quantity`: the amount delivered each time, in the ingredient's unit; more than 0 <br> `Frequency`: `daily`, `weekly`, `biweekly`, or `monthly` <br> `ScheduleID`: the schedule to update; when left out, a new schedule is created |
+| **Parameters** | `StoreID`: the store being supplied <br> `IngredientID`: the supply item <br> `SupplyHubID`: the hub that supplies it <br> `Quantity`: the amount delivered each time, in the ingredient's unit; more than 0 <br> `Frequency`: `daily`, `weekly`, `biweekly`, or `monthly` <br> `StartDate`: the date of the first delivery, in the store's local date. Later deliveries are one `Frequency` apart from it. When creating a schedule, defaults to today at the store; when updating, the schedule keeps its current `startDate` unless a new one is given. A new `StartDate` cannot be in the past. <br> `ScheduleID`: the schedule to update; when left out, a new schedule is created |
 | **Permissions** | A logistics_manager for the store's region; a super_admin |
-| **Behavior** | 1. Checks that the store, ingredient, and hub exist and are active, and that the schedule (if `ScheduleID` is given) is for this store and ingredient <br> 2. Checks that the hub is within 1,000 miles of the store, using the haversine distance between their `latitude` and `longitude`. A hub in another region may be used, as long as it is within the limit. <br> 3. Checks that the store has no other schedule for this ingredient, so each store and ingredient has at most one schedule <br> 4. Inside `transaction.atomic()`, creates or updates the SupplySchedule row with `createdByUserId` set to the caller, and adds a SyncOutbox row <br> 5. Writes an AuditLog entry with the before and after values <br> 6. If `Quantity` is less than the suggested quantity from `GetSupplyForecast()` for this frequency, the schedule is still saved, and the result includes a warning |
-| **Returns** | The SupplySchedule (id, supplyHubId, storeId, ingredientId, quantity, frequency, createdByUserId), the hub's distance from the store, and a warning if the quantity is below the forecast |
-| **Errors** | Store, ingredient, hub, or schedule not found; hub more than 1,000 miles from the store; store already has a schedule for this ingredient; quantity is 0 or less; invalid frequency; caller not permitted |
+| **Behavior** | 1. Checks that the store, ingredient, and hub exist and are active, and that the schedule (if `ScheduleID` is given) is for this store and ingredient <br> 2. Checks that the hub is within 1,000 miles of the store, using the haversine distance between their `latitude` and `longitude`. A hub in another region may be used, as long as it is within the limit. <br> 3. Checks that the store has no other schedule for this ingredient, so each store and ingredient has at most one schedule <br> 4. Checks that `StartDate`, if given, is today or later in the store's time zone <br> 5. Inside `transaction.atomic()`, creates or updates the SupplySchedule row with its `startDate` and with `createdByUserId` set to the caller, and adds a SyncOutbox row <br> 6. Writes an AuditLog entry with the before and after values <br> 7. If `Quantity` is less than the suggested quantity from `GetSupplyForecast()` for this frequency, the schedule is still saved, and the result includes a warning |
+| **Returns** | The SupplySchedule (id, supplyHubId, storeId, ingredientId, quantity, frequency, startDate, createdByUserId), the hub's distance from the store, and a warning if the quantity is below the forecast |
+| **Errors** | Store, ingredient, hub, or schedule not found; hub more than 1,000 miles from the store; store already has a schedule for this ingredient; quantity is 0 or less; invalid frequency; start date in the past; caller not permitted |
 
 ###### GetSupplySchedules
 
@@ -2879,7 +2926,7 @@ GetSupplySchedules(StoreID? : int, SupplyHubID? : int, IngredientIDs? : int[])
 | **Parameters** | `StoreID`: limits the result to one store <br> `SupplyHubID`: limits the result to one hub <br> `IngredientIDs`: limits the result to these supply items |
 | **Permissions** | A logistics_manager for the stores' region; a manager or admin for the store; a super_admin. When no store is given, the result covers the caller's region, store, or every store. |
 | **Behavior** | 1. Searches the caller's scoped SupplySchedule table, filtered by the parameters given <br> 2. Loads each schedule's store, hub, and ingredient <br> 3. Sorts the schedules by store, then by ingredient |
-| **Returns** | A list of schedules (id, store id and name, hub id and name, ingredient id, name, and unit, quantity, frequency, createdByUserId) |
+| **Returns** | A list of schedules (id, store id and name, hub id and name, ingredient id, name, and unit, quantity, frequency, startDate, createdByUserId) |
 | **Errors** | Store, hub, or ingredient not found; caller not permitted |
 
 ###### DeleteSupplySchedule
