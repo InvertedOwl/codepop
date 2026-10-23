@@ -2872,17 +2872,17 @@ GetSupplyForecast(StoreID? : int, IngredientIDs? : int[], StartDate? : date, End
 ###### SaveSupplySchedule
 
 ```js
-SaveSupplySchedule(StoreID : int, IngredientID : int, SupplyHubID : int, Quantity : float, Frequency : string, ScheduleID? : int)
+SaveSupplySchedule(StoreID : int, IngredientID : int, SupplyHubID : int, Quantity : float, Frequency : string, StartDate? : date, ScheduleID? : int)
 ```
 
 | | |
 | :---- | :---- |
 | **Service** | Forecast service |
-| **Parameters** | `StoreID`: the store being supplied <br> `IngredientID`: the supply item <br> `SupplyHubID`: the hub that supplies it <br> `Quantity`: the amount delivered each time, in the ingredient's unit; more than 0 <br> `Frequency`: `daily`, `weekly`, `biweekly`, or `monthly` <br> `ScheduleID`: the schedule to update; when left out, a new schedule is created |
+| **Parameters** | `StoreID`: the store being supplied <br> `IngredientID`: the supply item <br> `SupplyHubID`: the hub that supplies it <br> `Quantity`: the amount delivered each time, in the ingredient's unit; more than 0 <br> `Frequency`: `daily`, `weekly`, `biweekly`, or `monthly` <br> `StartDate`: the date of the first delivery, in the store's local date. Later deliveries are one `Frequency` apart from it. When creating a schedule, defaults to today at the store; when updating, the schedule keeps its current `startDate` unless a new one is given. A new `StartDate` cannot be in the past. <br> `ScheduleID`: the schedule to update; when left out, a new schedule is created |
 | **Permissions** | A logistics_manager for the store's region; a super_admin |
-| **Behavior** | 1. Checks that the store, ingredient, and hub exist and are active, and that the schedule (if `ScheduleID` is given) is for this store and ingredient <br> 2. Checks that the hub is within 1,000 miles of the store, using the haversine distance between their `latitude` and `longitude`. A hub in another region may be used, as long as it is within the limit. <br> 3. Checks that the store has no other schedule for this ingredient, so each store and ingredient has at most one schedule <br> 4. Inside `transaction.atomic()`, creates or updates the SupplySchedule row with `createdByUserId` set to the caller, and adds a SyncOutbox row <br> 5. Writes an AuditLog entry with the before and after values <br> 6. If `Quantity` is less than the suggested quantity from `GetSupplyForecast()` for this frequency, the schedule is still saved, and the result includes a warning |
-| **Returns** | The SupplySchedule (id, supplyHubId, storeId, ingredientId, quantity, frequency, createdByUserId), the hub's distance from the store, and a warning if the quantity is below the forecast |
-| **Errors** | Store, ingredient, hub, or schedule not found; hub more than 1,000 miles from the store; store already has a schedule for this ingredient; quantity is 0 or less; invalid frequency; caller not permitted |
+| **Behavior** | 1. Checks that the store, ingredient, and hub exist and are active, and that the schedule (if `ScheduleID` is given) is for this store and ingredient <br> 2. Checks that the hub is within 1,000 miles of the store, using the haversine distance between their `latitude` and `longitude`. A hub in another region may be used, as long as it is within the limit. <br> 3. Checks that the store has no other schedule for this ingredient, so each store and ingredient has at most one schedule <br> 4. Checks that `StartDate`, if given, is today or later in the store's time zone <br> 5. Inside `transaction.atomic()`, creates or updates the SupplySchedule row with its `startDate` and with `createdByUserId` set to the caller, and adds a SyncOutbox row <br> 6. Writes an AuditLog entry with the before and after values <br> 7. If `Quantity` is less than the suggested quantity from `GetSupplyForecast()` for this frequency, the schedule is still saved, and the result includes a warning |
+| **Returns** | The SupplySchedule (id, supplyHubId, storeId, ingredientId, quantity, frequency, startDate, createdByUserId), the hub's distance from the store, and a warning if the quantity is below the forecast |
+| **Errors** | Store, ingredient, hub, or schedule not found; hub more than 1,000 miles from the store; store already has a schedule for this ingredient; quantity is 0 or less; invalid frequency; start date in the past; caller not permitted |
 
 ###### GetSupplySchedules
 
@@ -2896,7 +2896,7 @@ GetSupplySchedules(StoreID? : int, SupplyHubID? : int, IngredientIDs? : int[])
 | **Parameters** | `StoreID`: limits the result to one store <br> `SupplyHubID`: limits the result to one hub <br> `IngredientIDs`: limits the result to these supply items |
 | **Permissions** | A logistics_manager for the stores' region; a manager or admin for the store; a super_admin. When no store is given, the result covers the caller's region, store, or every store. |
 | **Behavior** | 1. Searches the caller's scoped SupplySchedule table, filtered by the parameters given <br> 2. Loads each schedule's store, hub, and ingredient <br> 3. Sorts the schedules by store, then by ingredient |
-| **Returns** | A list of schedules (id, store id and name, hub id and name, ingredient id, name, and unit, quantity, frequency, createdByUserId) |
+| **Returns** | A list of schedules (id, store id and name, hub id and name, ingredient id, name, and unit, quantity, frequency, startDate, createdByUserId) |
 | **Errors** | Store, hub, or ingredient not found; caller not permitted |
 
 ###### DeleteSupplySchedule
