@@ -678,7 +678,7 @@ The backend decides whether preparation may start. A client timer, displayed est
 
 * **Access/context:** Restrict data to the assigned store and keep its name visible.
 * **Elements:** Revenue, inventory levels, machine status, active/past orders, cooler occupancy, wait/pickup statistics, alerts, and supply requests.
-* **Inventory:** Show item, remaining stock, threshold, and last-updated information. Allow sorting by remaining stock. A supply request captures item, quantity, and destination store.
+* **Inventory:** Show item, remaining stock, threshold, and last-updated information. Allow sorting by remaining stock. A supply request captures item, quantity, and destination store. List incoming shipments that are in transit, with a control to confirm each one when it arrives.
 * **Orders/coolers:** Show active and scheduled orders prominently, retain past-order outcomes, and display occupied coolers with waiting duration.
 * **Actions:** Selecting an alert opens its record. Refund requests open an order-specific review; show the submitted review result and eventual refund status.
 * **Permissions:** Machine status is viewable here; repair updates are reserved for authorized repair staff. Managers do not receive account-creation controls.
@@ -2434,7 +2434,7 @@ UpdateInventory(StoreID? : int, IngredientID : int, ChangeAmount : float, Reason
 | :---- | :---- |
 | **Service** | Inventory service |
 | **Parameters** | `StoreID`: required for every reason except `shipment_in` and `shipment_out`, which take the location from the shipment; `IngredientID`: the ingredient whose stock changed <br> `ChangeAmount`: the change in the ingredient's unit; negative for usage, waste, and stock leaving a supply hub, positive for restocks and stock arriving at a store <br> `Reason`: `order`, `shipment_in`, `shipment_out`, `restock`, `waste`, or `correction` <br> `OrderID`: the order that used the stock; required when `Reason` is `order` <br> `ShipmentID`: the shipment the stock moved on; required when `Reason` is `shipment_in` or `shipment_out` |
-| **Permissions** | `order`: only the Order service, when an order moves to `in_progress` (see `UpdateOrder()`). `shipment_out`: only the Inventory service, once per ShipmentItem when a Shipment from a supply hub moves to `in_transit`. `shipment_in`: only the Inventory service, once per ShipmentItem when a Shipment moves to `delivered`. Shipments from a local supplier have no hub, so they record only `shipment_in`. `restock`, `waste`, and `correction`: a manager or admin for the store, or a super_admin. |
+| **Permissions** | `order`: only the Order service, when an order moves to `in_progress` (see `UpdateOrder()`). `shipment_out`: only the Inventory service, once per ShipmentItem when a Shipment from a supply hub moves to `in_transit` (see `UpdateShipmentStatus()`). `shipment_in`: only the Inventory service, once per ShipmentItem when a Shipment moves to `delivered`. Shipments from a local supplier have no hub, so they record only `shipment_in`. `restock`, `waste`, and `correction`: a manager or admin for the store, or a super_admin. |
 | **Behavior** | 1. Searches for the Inventory row for the ingredient: at the shipment's store for `shipment_in`, at the shipment's supply hub for `shipment_out`, and at `StoreID` otherwise. For the shipment reasons, also checks that the shipment has a ShipmentItem for the ingredient. A `restock` or `shipment_in` for an ingredient the store does not stock yet creates the row with the ingredient's default `thresholdLevel`. <br> 2. Checks that `ChangeAmount` has the right sign for `Reason` (negative for `order`, `shipment_out`, and `waste`, positive for `shipment_in` and `restock`) <br> 3. Inside `transaction.atomic()`, adds an InventoryUsage row, recalculates `quantity` from the InventoryUsage rows, and sets `lastUpdated`. A `quantity` below 0 is stored as is (the store used more than was recorded) and is flagged for correction rather than rejected, so an order that is already being made is never stopped. <br> 4. Adds a SyncOutbox row for the Inventory and InventoryUsage changes in the same transaction <br> 5. If `quantity` dropped from above `thresholdLevel` to at or below it, sends a low stock Notification (with `inventoryId`) to the store's managers and admins. If it dropped to 0 or below, the Notification says the ingredient is out of stock and that drinks using it are off the menu. <br> 6. Writes an AuditLog entry for `correction` and `waste` changes |
 | **Returns** | The updated Inventory row (ingredientId, quantity, thresholdLevel, isLow, lastUpdated), or an error |
 | **Errors** | Store, ingredient, or shipment not found; invalid reason; change amount has the wrong sign or is 0; `OrderID` missing for `order`; `ShipmentID` missing for `shipment_in` or `shipment_out`; `StoreID` missing for the other reasons; ingredient not on the shipment; `shipment_out` for a shipment from a local supplier; inventory row not found (for anything other than `restock` and `shipment_in`); caller not permitted |
@@ -2453,6 +2453,36 @@ CheckForecastedShortages(StoreID : int, DaysAhead : int = 7)
 | **Behavior** | 1. Calls `CheckInventory()` for the store to get each ingredient's `quantity` and `predictedRunOutDate` <br> 2. Selects the ingredients whose `predictedRunOutDate` is within `DaysAhead` days and that have no Shipment for the store that is `planned` or `in transit` and arrives before that date <br> 3. Sends one low stock Notification to the store's managers and admins listing those ingredients and their predicted run-out dates. An ingredient that was already reported in the last 24 hours is not reported again. |
 | **Returns** | The list of ingredients expected to run low (ingredientId, name, quantity, predictedRunOutDate) |
 | **Errors** | Store not found; no forecast exists for the store (the Notification says forecasts are missing instead); caller not permitted |
+
+###### CreateShipment
+
+```js
+CreateShipment(StoreID : int, ScheduledDate : date, Items : {IngredientID : int, Quantity : float}[], SupplyHubID? : int, LocalSupplierName? : string)
+```
+
+| | |
+| :---- | :---- |
+| **Service** | Inventory service |
+| **Parameters** | `StoreID`: the store receiving the shipment <br> `ScheduledDate`: the day the shipment should arrive, in the store's local date <br> `Items`: the ingredients to send and the amount of each, in the ingredient's unit; more than 0 <br> `SupplyHubID`: the hub sending the shipment <br> `LocalSupplierName`: the local supplier sending the shipment, when no hub can cover it (UC-31). Exactly one of `SupplyHubID` and `LocalSupplierName` is given. |
+| **Permissions** | A logistics_manager for the store's region; a super_admin. The supply hub node also calls it each night for its SupplySchedules, creating one shipment per store for the deliveries due the next day. It skips a schedule's delivery if a shipment from that hub to that store on that date already includes the ingredient. |
+| **Behavior** | 1. Checks that the store, hub (if given), and ingredients exist and are active, that `Items` is not empty, and that no ingredient appears twice <br> 2. For a hub, checks that it is within 1,000 miles of the store, using the haversine distance between their `latitude` and `longitude`. A hub in another region may be used, as long as it is within the limit (UC-30). <br> 3. Checks that `ScheduledDate` is today or later in the store's time zone <br> 4. For a hub, checks each item against the hub's available stock: its Inventory `quantity` minus the items on its other `planned` shipments. A manual shipment that asks for more than is available is rejected. A scheduled shipment is still created, and the logistics managers for the store's region get a Notification (type `other`) listing the items that are short. <br> 5. Inside `transaction.atomic()`, creates the Shipment with `status` set to `planned` and a ShipmentItem for each item, and adds a SyncOutbox row. No stock moves until the shipment is set to `in_transit` (see `UpdateShipmentStatus()`). <br> 6. Writes an AuditLog entry for manual shipments |
+| **Returns** | The Shipment (id, supplyHubId, localSupplierName, storeId, status, scheduledDate) with its ShipmentItems (ingredientId, quantity), the hub's distance from the store, and any items the hub is short on (scheduled shipments only) |
+| **Errors** | Store, hub, or ingredient not found; both or neither of `SupplyHubID` and `LocalSupplierName` given; no items; ingredient listed twice; quantity is 0 or less; hub more than 1,000 miles from the store; scheduled date in the past; hub does not have enough stock (manual shipments only); caller not permitted |
+
+###### UpdateShipmentStatus
+
+```js
+UpdateShipmentStatus(ShipmentID : int, Status : string)
+```
+
+| | |
+| :---- | :---- |
+| **Service** | Inventory service |
+| **Parameters** | `ShipmentID`: the shipment to update <br> `Status`: `in_transit`, `delivered`, or `canceled` |
+| **Permissions** | `in_transit` and `canceled`: a logistics_manager for the store's region. `delivered`: a manager or admin for the receiving store, once the supplies have arrived. A super_admin can make any change. |
+| **Behavior** | 1. Searches for the shipment in the caller's scoped Shipment table and loads its ShipmentItems <br> 2. Checks that the change is allowed: `planned` to `in_transit` or `canceled`, and `in_transit` to `delivered`. `delivered` and `canceled` are final. A shipment from a local supplier also goes through `in_transit`, which the logistics manager sets when the supplier sends it. <br> 3. Checks that the shipment has at least one ShipmentItem, unless it is being canceled <br> 4. Inside `transaction.atomic()`: <br> &nbsp;&nbsp;• sets `status`, and sets `deliveredAt` to now for `delivered` <br> &nbsp;&nbsp;• for `in_transit` from a supply hub, calls `UpdateInventory()` with `shipment_out` and minus the item's `quantity` for each ShipmentItem <br> &nbsp;&nbsp;• for `delivered`, calls `UpdateInventory()` with `shipment_in` and the item's `quantity` for each ShipmentItem <br> &nbsp;&nbsp;• adds a SyncOutbox row for the Shipment <br> If any `UpdateInventory()` call fails, the whole change is rolled back. <br> 5. For `in_transit`, sends a Notification (type `other`, with `storeId`) to the store's managers and admins saying the shipment is on its way and must be confirmed when it arrives <br> 6. Writes an AuditLog entry with the old and new status |
+| **Returns** | The Shipment (id, supplyHubId, localSupplierName, storeId, status, scheduledDate, deliveredAt) with its ShipmentItems (ingredientId, quantity), or an error |
+| **Errors** | Shipment not found; invalid status; change not allowed from the current status; shipment has no items; caller not permitted |
 
 #### AI Recommendation Module
 
