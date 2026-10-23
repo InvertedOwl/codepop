@@ -1796,22 +1796,22 @@ ReviewAppeal(AppealID : int, Approve : bool, ReviewNotes : string)
 ###### RegisterStore
 
 ```js
-RegisterStore(Name : string, RegionID : int, Address : string, Latitude : float, Longitude : float, OpeningHours : object, PublicKey : string)
+RegisterStore(Name : string, RegionID : int, Address : string, Latitude : float, Longitude : float, TimeZone : string, OpeningHours : object, PublicKey : string)
 ```
 
 | | |
 | :---- | :---- |
 | **Service** | User service |
-| **Parameters** | `Name`: the store's display name <br> `RegionID`: the region the store belongs to <br> `Address`: the store's physical address <br> `Latitude`, `Longitude`: the store's coordinates <br> `OpeningHours`: the opening and closing time for each day of the week <br> `PublicKey`: the store node's public signing key. The node creates its own key pair during setup, and its private key never leaves the node. |
+| **Parameters** | `Name`: the store's display name <br> `RegionID`: the region the store belongs to <br> `Address`: the store's physical address <br> `Latitude`, `Longitude`: the store's coordinates <br> `TimeZone`: the store's IANA time zone name (e.g., `America/Denver`). Opening hours are in this time zone, and revenue is counted by the store's local date in it. <br> `OpeningHours`: a list of (dayOfWeek, openTime, closeTime), at most one for each day. `dayOfWeek` runs from 0 (Monday) to 6 (Sunday), and the times are in the store's local time. A day that is not listed is a day the store is closed. A `closeTime` earlier than `openTime` means the store closes after midnight. <br> `PublicKey`: the store node's public signing key. The node creates its own key pair during setup, and its private key never leaves the node. |
 | **Permissions** | A super_admin |
-| **Behavior** | 1. Checks that the region exists, the address is not already used by another store, the coordinates are in range, and each day's hours are valid <br> 2. Checks that `PublicKey` is a valid public key and is not used by any other store <br> 3. Finds the nearest supply hub. If no hub is within 1,000 miles, the store is still registered, and the result includes a warning, since nothing could supply it. <br> 4. Inside `transaction.atomic()`, creates the Store row with `isActive` set to false and adds a SyncOutbox row. The store is turned on with `UpdateStore()` once its node has received the global data and is ready to take orders. <br> 5. Writes an AuditLog entry |
-| **Returns** | The new Store (id, name, regionId, address, latitude, longitude, openingHours, isActive), the nearest hub and its distance, and a warning if no hub is within 1,000 miles |
-| **Errors** | Region not found; address already in use; coordinates out of range; opening hours invalid; public key invalid or already in use; caller not permitted |
+| **Behavior** | 1. Checks that the region exists, the address is not already used by another store, the coordinates are in range, `TimeZone` is a valid IANA time zone name (one of Python's `zoneinfo.available_timezones()`), and each day's hours are valid (no day listed twice, and `openTime` is not the same as `closeTime`) <br> 2. Checks that `PublicKey` is a valid public key and is not used by any other store <br> 3. Finds the nearest supply hub. If no hub is within 1,000 miles, the store is still registered, and the result includes a warning, since nothing could supply it. <br> 4. Inside `transaction.atomic()`, creates the Store row with `isActive` set to false and a StoreHours row for each day in `OpeningHours`, and adds a SyncOutbox row for the Store and its StoreHours. The store is turned on with `UpdateStore()` once its node has received the global data and is ready to take orders. <br> 5. Writes an AuditLog entry |
+| **Returns** | The new Store (id, name, regionId, address, latitude, longitude, timeZone, isActive) with its StoreHours (dayOfWeek, openTime, closeTime), the nearest hub and its distance, and a warning if no hub is within 1,000 miles |
+| **Errors** | Region not found; address already in use; coordinates out of range; time zone invalid; opening hours invalid; public key invalid or already in use; caller not permitted |
 
 ###### UpdateStore
 
 ```js
-UpdateStore(StoreID : int, Name? : string, Address? : string, Latitude? : float, Longitude? : float, OpeningHours? : object, IsActive? : bool)
+UpdateStore(StoreID : int, Name? : string, Address? : string, Latitude? : float, Longitude? : float, TimeZone? : string, OpeningHours? : object, IsActive? : bool)
 ```
 
 | | |
@@ -1819,24 +1819,24 @@ UpdateStore(StoreID : int, Name? : string, Address? : string, Latitude? : float,
 | **Service** | User service |
 | **Parameters** | `StoreID`; every other parameter is optional, and only the fields that are given are changed <br> `IsActive`: turns the store on or off. A store's region cannot be changed, since its staff and supply scopes depend on it. |
 | **Permissions** | An admin for the store, for `OpeningHours` only; a super_admin, for every field. Admins cannot change the store list, so only a super_admin can change the other fields. |
-| **Behavior** | 1. Searches for the store and checks each field given, as in `RegisterStore()` <br> 2. Inside `transaction.atomic()`, updates the Store row and adds a SyncOutbox row <br> 3. **Opening hours:** orders already scheduled outside the new hours are kept, and their users are sent a Notification so they can change or cancel them <br> 4. **Turning off:** the store stops taking new orders, and orders already placed are still finished. Turning a store on is only allowed while it has a public key (see `RevokeStoreKey()`). <br> 5. **New location:** lists any SupplySchedules whose hub is now more than 1,000 miles away, so a logistics_manager can move them <br> 6. Writes an AuditLog entry with the before and after values |
+| **Behavior** | 1. Searches for the store and checks each field given, as in `RegisterStore()` <br> 2. Inside `transaction.atomic()`, updates the Store row. When `OpeningHours` is given, it replaces the whole week: each listed day's StoreHours row is created or has its `openTime` and `closeTime` updated, and the rows for days that are not listed are deleted. Adds a SyncOutbox row for the Store and for any StoreHours rows that were created, updated, or deleted. <br> 3. **Opening hours:** orders already scheduled outside the new hours are kept, and their users are sent a Notification so they can change or cancel them <br> 4. **Turning off:** the store stops taking new orders, and orders already placed are still finished. Turning a store on is only allowed while it has a public key (see `RevokeStoreKey()`). <br> 5. **New location:** lists any SupplySchedules whose hub is now more than 1,000 miles away, so a logistics_manager can move them <br> 6. **New time zone:** opening hours keep the same local times in the new time zone. Revenue already calculated for past days is not recalculated; later days use the new time zone. <br> 7. Writes an AuditLog entry with the before and after values |
 | **Returns** | The updated Store, and any warnings from steps 3 and 5 |
 | **Errors** | Store not found; any check from `RegisterStore()`; store has no public key (when turning on); caller not permitted |
 
 ###### RegisterSupplyHub
 
 ```js
-RegisterSupplyHub(Name : string, RegionID : int, Address : string, Latitude : float, Longitude : float)
+RegisterSupplyHub(Name : string, RegionID : int, Address : string, Latitude : float, Longitude : float, TimeZone : string)
 ```
 
 | | |
 | :---- | :---- |
 | **Service** | User service |
-| **Parameters** | `Name`: the hub's display name <br> `RegionID`: the region the hub belongs to <br> `Address`: the hub's physical address <br> `Latitude`, `Longitude`: the hub's coordinates, used for the 1,000-mile delivery limit |
+| **Parameters** | `Name`: the hub's display name <br> `RegionID`: the region the hub belongs to <br> `Address`: the hub's physical address <br> `Latitude`, `Longitude`: the hub's coordinates, used for the 1,000-mile delivery limit <br> `TimeZone`: the hub's IANA time zone name (e.g., `America/Denver`), used for the hub's local dates |
 | **Permissions** | A super_admin |
-| **Behavior** | 1. Checks that the region exists, the address is not already used by another hub, and the coordinates are in range <br> 2. Inside `transaction.atomic()`, creates the SupplyHub row and adds a SyncOutbox row <br> 3. Lists the stores in the region that are more than 1,000 miles from the hub, since this hub cannot supply them <br> 4. Writes an AuditLog entry |
-| **Returns** | The new SupplyHub (id, name, regionId, address, latitude, longitude) and the stores in the region it cannot reach |
-| **Errors** | Region not found; address already in use; coordinates out of range; caller not permitted |
+| **Behavior** | 1. Checks that the region exists, the address is not already used by another hub, the coordinates are in range, and `TimeZone` is a valid IANA time zone name, as in `RegisterStore()` <br> 2. Inside `transaction.atomic()`, creates the SupplyHub row and adds a SyncOutbox row <br> 3. Lists the stores in the region that are more than 1,000 miles from the hub, since this hub cannot supply them <br> 4. Writes an AuditLog entry |
+| **Returns** | The new SupplyHub (id, name, regionId, address, latitude, longitude, timeZone) and the stores in the region it cannot reach |
+| **Errors** | Region not found; address already in use; coordinates out of range; time zone invalid; caller not permitted |
 
 ##### Authentication service
 
@@ -2066,7 +2066,7 @@ CreateOrder(UserID? : int, StoreID : int, Items : OrderItem[], StartMethod : str
 | **Service** | Order service |
 | **Parameters** | `UserID`: the user placing the order; left out for general users ordering without an account <br> `StoreID`: the store that will make the order <br> `Items`: a list of (drinkId, quantity) pairs; must contain at least one item <br> `StartMethod`: `start_button`, `scheduled_time`, or `geolocation` <br> `ScheduledReadyTime`: when the user wants the order ready; required when `StartMethod` is `scheduled_time` <br> `StripeID`: the Stripe PaymentIntent id from checkout, if the order has been paid for <br> `OriginalOrderID`: the order being remade, for free remakes only |
 | **Permissions** | Anyone can create an order for themselves. If `UserID` is given, it must match the caller's login token. Only the AI Chatbot Module's Remake service and staff for the original order's store can set `OriginalOrderID`. |
-| **Behavior** | 1. Checks that the store exists, is active, and (for `start_button`) is open now. A `ScheduledReadyTime` must be in the future and within the store's `openingHours`. <br> 2. Checks that every drink exists, is active, and that the store has stock of each drink's ingredients. Stock is not reduced yet; it is reduced when the order moves to `in_progress`. <br> 3. Inside `transaction.atomic()`, creates the Order row with `storeId`, `userId`, `startMethod`, `scheduledReadyTime`, and `createdAt`. The status is `scheduled` for `scheduled_time` and `waiting_to_start` otherwise. <br> 4. Creates an OrderItem row for each item, copying the drink's current `basePrice` into `unitPrice` <br> 5. Calculates `totalPrice` from the OrderItems on the server. Prices sent by the app are ignored. A remake order has a `totalPrice` of 0. <br> 6. Generates a unique `pickupCode` and the order's QRCode row <br> 7. Adds a SyncOutbox row for the Order and its OrderItems <br> 8. If `StripeID` is given, passes it to the Payment service, which verifies the PaymentIntent with Stripe and creates the Payment row <br> 9. Sends the user an order update Notification |
+| **Behavior** | 1. Checks that the store exists, is active, and (for `start_button`) is open now. A `ScheduledReadyTime` must be in the future and at a time the store is open. A store is **open** at a given time when that time, converted to the store's `timeZone`, falls between `openTime` and `closeTime` of that day's StoreHours row, or of the previous day's row when that row closes after midnight. A day with no row is closed. <br> 2. Checks that every drink exists, is active, and that the store has stock of each drink's ingredients. Stock is not reduced yet; it is reduced when the order moves to `in_progress`. <br> 3. Inside `transaction.atomic()`, creates the Order row with `storeId`, `userId`, `startMethod`, `scheduledReadyTime`, and `createdAt`. The status is `scheduled` for `scheduled_time` and `waiting_to_start` otherwise. <br> 4. Creates an OrderItem row for each item, copying the drink's current `basePrice` into `unitPrice` <br> 5. Calculates `totalPrice` from the OrderItems on the server. Prices sent by the app are ignored. A remake order has a `totalPrice` of 0. <br> 6. Generates a unique `pickupCode` and the order's QRCode row <br> 7. Adds a SyncOutbox row for the Order and its OrderItems <br> 8. If `StripeID` is given, passes it to the Payment service, which verifies the PaymentIntent with Stripe and creates the Payment row <br> 9. Sends the user an order update Notification |
 | **Returns** | The new Order (see `GetOrderInfo()`), or an error |
 | **Errors** | No items given; drink not found or inactive; ingredient out of stock; store not found, inactive, or closed; scheduled time invalid; payment could not be verified; caller not permitted |
 
@@ -2333,7 +2333,7 @@ GetNearbyStores(Latitude? : float, Longitude? : float, Limit : int = 10)
 | **Service** | Order completion service |
 | **Parameters** | `Latitude`, `Longitude`: the user's location; when left out, every active store is listed <br> `Limit`: the number of stores to return when a location is given (default 10, at most 50) |
 | **Permissions** | Anyone, including general users |
-| **Behavior** | 1. Loads the active stores. With a location, sorts them by haversine distance and keeps the nearest `Limit`. Without one, sorts them by name. <br> 2. For each store, works out whether it is open now from `openingHours`, and when it next opens if it is closed <br> 3. For each open store, adds the estimated time until an order started now would be ready. Each store node shares its estimate with its peers once a minute, so this does not need a request to every store. <br> 4. The location is only used to sort the stores. It is never saved. |
+| **Behavior** | 1. Loads the active stores. With a location, sorts them by haversine distance and keeps the nearest `Limit`. Without one, sorts them by name. <br> 2. For each store, works out whether it is open now from its StoreHours rows (as defined in `CreateOrder()`), and when it next opens if it is closed <br> 3. For each open store, adds the estimated time until an order started now would be ready. Each store node shares its estimate with its peers once a minute, so this does not need a request to every store. <br> 4. The location is only used to sort the stores. It is never saved. |
 | **Returns** | A list of stores (id, name, address, latitude, longitude, distance in miles when a location is given, `isOpenNow`, next opening time, estimated ready time) |
 | **Errors** | Location invalid (only one of latitude or longitude given, or out of range); limit out of range |
 
