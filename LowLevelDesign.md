@@ -1620,15 +1620,19 @@ One row per peer this node sends changes to.
 - `lastAckedSequence` is the highest `syncOutbox.sequence` the peer has confirmed receiving. The background worker sends the peer every outbox row after it that the peer should receive, based on the row's sync tier.
 - `lastContactAt` shows how long a peer has been unreachable.
 
-### Backend UML
-
-<!-- TODO: diagram -->
-
 ### Module functions
+
+#### Notes On Changes
+
+- The original LLD document had a single backend UML diagram depicting the interactions between each module, their functions, and database tables. With the number of database tables and new functions described in this new version of the document, and with the limited practicality and level of detail of an image of a UML diagram, it made more sense to produce backend UMLs of each module individually.
+- The HLD described the need for a machine to shut down after a certain amount of time of being in a `warning` state. Rather than have the timer be only applicable to the `warning` status, this timer in the database table now uses a generic timer for any machine status that requires it to be shut down after a certain amount of time.
 
 #### User Management Module
 
+
 The User Management Module is split into the three services described in the High-Level Design: the User service, the Authentication service, and the Recommendation service. Every function checks the role of the user calling it as well as the store scope they have access to via their login token rather than values the app sends to prevent manipulation of these values or malicious injection. "Admin for the user's store" means the target user's `homeStoreId` is one of the admin's StaffAssignment stores.
+
+![User Management Module](misc/BackendUML/UserManagementModule.png)
 
 ##### User service
 
@@ -2038,9 +2042,13 @@ RateDrink(UserID : int, DrinkID : int, OrderID : int, Rating : int, Comment? : s
 
 #### Order Management Module
 
+
+
 The Order Management Module is split into the three services described in the High-Level Design: the Order service, the Payment service, and the Order completion service. As in the User Management Module, the caller's identity, role, and store scope come from their login token, not from values the app sends. Orders are store-local data. Each order is written only by the store node that owns it, and every write also adds a SyncOutbox row in the same transaction. Staff can only see orders for the stores in their scope (`Order.objects.for_user()`).
 
 An order moves through the following statuses. No other transitions are allowed.
+
+![Order Management Module](misc/BackendUML/OrderManagementModule.png)
 
 | From | To | Triggered by |
 | :---- | :---- | :---- |
@@ -2358,6 +2366,8 @@ The Soda Catalog Module is split into the three services described in the High-L
 
 An ingredient is **in stock** at a store when the store's Inventory row for it has a `quantity` greater than 0. A drink can be made at a store when, for every DrinkIngredient in the drink, the store's `quantity` of that ingredient is at least the DrinkIngredient's `amount`.
 
+![Soda Catalog Module](misc/BackendUML/SodaCatalogModule.png)
+
 ##### Product service
 
 ###### GetMenu
@@ -2495,6 +2505,8 @@ Two terms are used throughout this module:
 * **Similarity** between two sets of tags is the cosine similarity of their tag vectors (the same method `drinkAI.py` uses with `CountVectorizer`). The tag vectors are built once when the service starts and rebuilt whenever a flavor profile changes.
 * **Counted orders** are orders that started being made (`startedAt` is set). Canceled orders are not counted, since their drinks were never made.
 
+![AI Recommendation Module](misc/BackendUML/AIRecommendationModule.png)
+
 ##### AI Model
 
 ###### GetAvailableOptions
@@ -2599,6 +2611,8 @@ Refunds and remakes change store-local data (Orders, Payments, Refunds), so each
 
 * A **refund** is only possible while the order's drinks have not started being made (`startedAt` is null). The chatbot never issues a refund itself; a manager or admin for the order's store must approve it. While a refund is waiting for review, the order is **on hold** and cannot move to `in_progress`, so the drinks are not made while the manager decides. The user can still cancel the order at any time, which refunds it automatically (see `UpdateOrder()`) and closes the request.
 * A **remake** is offered once the drinks have been made. It is a free order at the same store, linked to the original order through `originalOrderId`.
+
+![AI Chatbot Module](misc/BackendUML/AIChatbotModule.png)
 
 ##### Chatbot service
 
@@ -2715,6 +2729,8 @@ Machines and their status logs are store-local data. Each machine is written onl
 | `schedule-service` | Yes | Sets `serviceDueBy` to one month after the status was recorded, if that is earlier |
 
 `serviceDueBy` only moves later after a `repair-end`. Changing the status of a machine with an `error` back to `normal`, for example, does not remove its one-week deadline, so a status change cannot hide a missed repair. Whenever `serviceDueBy` changes and the machine has no open MaintenanceSchedule visit, a visit is created for `serviceDueBy`. It is assigned to the repair staff member for the store with the fewest open visits.
+
+![Machine Maintenance Module](misc/BackendUML/MachineMaintenanceModule.png)
 
 ##### Status service
 
@@ -2849,6 +2865,8 @@ The Supply Forecasting Module is split into the two components described in the 
 Forecasts, supply schedules, and supply usage imports are regional data. They are stored on the region's supply hub node and shared with the stores in that region, so `CheckInventory()` and `CheckForecastedShortages()` can read a store's forecast from its own node, even while the hub is offline. Each forecast run adds new SupplyForecast rows instead of overwriting old ones. Every reader uses the most recent run for each store and ingredient.
 
 Forecasts use a seasonal time-series model, never a large language model. Prophet is used by default, with weekly and yearly seasonality. SARIMA (`statsmodels`, with a weekly period) is used for any series Prophet cannot fit. Fitting runs in a background worker (e.g., Celery), never inside an app request.
+
+![Supply Forecasting Module](misc/BackendUML/SupplyForecastingModule.png)
 
 ##### Import service
 
