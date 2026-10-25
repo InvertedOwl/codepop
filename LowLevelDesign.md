@@ -808,7 +808,8 @@ Consult the High Level Design for descriptions of these tables and fields.
 - **Sync tiers:** Each table belongs to one of the tiers from the High Level Design's Data Access Layer. The tier decides which nodes hold a row, and therefore which foreign keys the database can enforce.
   - **Global** (every node): `userTable`, `emailConfirmationToken`, `revokedToken`, `pushDevice`, `staffAssignment`, `region`, `store`, `storeHours`, `supplyHub`, `node`, `ingredient`, `ingredientFlavorTag`, `preference`, `drink`, `drinkIngredient`, `favoriteDrink`, `rating`, `appeal`
   - **Store-local** (the node that owns it, usually a store, plus at least two peers in its region): `orderTable`, `orderItem`, `payment`, `refund`, `revenue`, `storeExpense`, `pickupCooler`, `qrCode`, `machine`, `maintenanceSchedule`, `machineStatusLog`, `supportTicket`, `chatMessage`, `notification`, `notificationIngredient`, `auditLog`, and `inventory` and `inventoryUsage` rows that belong to a store. Which peers back up each store is set in each node's configuration, not in the database.
-  - **Regional** (the supply hub node and the stores in its region): `shipment`, `shipmentItem`, `supplyForecast`, `supplySchedule`, `supplyUsageRecord`, `csvImport`, and `inventory` and `inventoryUsage` rows that belong to a supply hub
+  - **Regional** (the supply hub node and the stores in its region): `supplyForecast`, `supplySchedule`, `supplyUsageRecord`, `csvImport`, and `inventory` and `inventoryUsage` rows that belong to a supply hub
+  - **Shipment** (every node in the receiving store's region and, for a shipment from a supply hub, every node in the hub's region): `shipment` and `shipmentItem`. Both ends of a shipment can therefore track it, even when the hub is in another region (UC-30). When the hub and the store are in the same region, this is the same as the regional tier. A `shipmentItem` goes to the same nodes as its shipment.
   - **Not synced:** `syncOutbox`, `syncTombstone`, `syncPeerState`
 - **Change order:** Changes are applied in order of `version`. Two nodes can produce the same `version`, so ties are broken by comparing `originNodeId`. This gives every node the same order without a lock.
 - **Timestamps:** All timestamps are `TIMESTAMPTZ` and stored in UTC, since stores span multiple time zones. Fields that only need a calendar day use `DATE`.
@@ -845,7 +846,7 @@ Consult the High Level Design for descriptions of these tables and fields.
 | :------------------ | :----------- | :------------------------------------------------------------------------------------------------------ |
 | id                  | UUID         | PK                                                                                                      |
 | username            | VARCHAR(150) | not null, unique                                                                                        |
-| name                | VARCHAR(150) | nullable (null once deleted), encrypted                                                                 |
+| name                | TEXT         | nullable (null once deleted), encrypted                                                                 |
 | email               | TEXT         | nullable (null once deleted), encrypted                                                                 |
 | emailHash           | CHAR(64)     | nullable (null once deleted), unique (hex HMAC-SHA256)                                                  |
 | emailConfirmedAt    | TIMESTAMPTZ  | nullable (null until the current email is confirmed)                                                    |
@@ -1318,6 +1319,8 @@ Like `userTable`, this table is named `orderTable` because `order` is a reserved
 - `CHECK (num_nonnulls(supplyHubId, localSupplierName) = 1)`: a shipment comes from either a supply hub or a local supplier.
 - `localSupplierName` was added so logistics managers can order from local suppliers when a supply hub cannot cover a store (UC-31). Only shipments from a supply hub create `shipment_out` entries.
 - When a shipment is delivered, the store records `shipment_in` entries in `inventoryUsage` for each `shipmentItem`.
+- Shipments use the shipment sync tier (see Conventions), so a shipment from a hub in another region is held in both the hub's region and the store's region. The hub's `shipment_out` entries are held in the hub's region and the store's `shipment_in` entries are held in the store's region. Both regions hold the shipment, so `inventoryUsage.shipmentId` can still be a database foreign key.
+- Changes between regions are passed along by relay nodes (the supply hubs). A change can take longer than 5 seconds to reach the other region.
 
 #### Shipment Item Table (`shipmentItem`)
 
@@ -1329,6 +1332,7 @@ Like `userTable`, this table is named `orderTable` because `order` is a reserved
 | quantity     | NUMERIC(10, 2) | not null, `> 0`                                   |
 
 - Unique: `(shipmentId, ingredientId)`
+- Held by the same nodes as its shipment (see `shipment`).
 
 #### Supply Forecast Table (`supplyForecast`)
 
@@ -1387,25 +1391,27 @@ One row per store, ingredient, and day of supply usage history imported by `Impo
 
 #### Machine Table (`machine`)
 
-| Field Data         | Data Type   | Constraints                                                                                                     |
-| :----------------- | :---------- | :-------------------------------------------------------------------------------------------------------------- |
-| id                 | UUID        | PK                                                                                                              |
-| storeId            | UUID        | FK → `store.id`, not null                                                                                       |
-| machineType        | VARCHAR(64) | not null                                                                                                        |
-| status             | VARCHAR(16) | not null, one of `normal`, `repair_start`, `repair_end`, `warning`, `error`, `out_of_order`, `schedule_service` |
-| statusRecordedAt   | TIMESTAMPTZ | not null                                                                                                        |
-| isShutDown         | BOOLEAN     | not null, default `false`                                                                                       |
-| serviceDueBy       | TIMESTAMPTZ | nullable                                                                                                        |
-| lastServicedAt     | TIMESTAMPTZ | nullable (null until the first service)                                                                         |
-| operationalSince   | DATE        | not null                                                                                                        |
-| warningStartedAt   | TIMESTAMPTZ | nullable                                                                                                        |
-| maxWarningDuration | INTERVAL    | not null, `> 0` (value pending customer confirmation)                                                           |
-| maxServiceInterval | INTERVAL    | not null, `> 0` (value pending customer confirmation)                                                           |
-| isActive           | BOOLEAN     | not null, default `true`                                                                                        |
+| Field Data           | Data Type   | Constraints                                                                                                     |
+| :-----------------   | :---------- | :-------------------------------------------------------------------------------------------------------------- |
+| id                   | UUID        | PK                                                                                                              |
+| storeId              | UUID        | FK → `store.id`, not null                                                                                       |
+| machineType          | VARCHAR(64) | not null                                                                                                        |
+| status               | VARCHAR(16) | not null, one of `normal`, `repair_start`, `repair_end`, `warning`, `error`, `out_of_order`, `schedule_service` |
+| statusRecordedAt     | TIMESTAMPTZ | not null                                                                                                        |
+| isShutDown           | BOOLEAN     | not null, default `false`                                                                                       |
+| serviceDueBy         | TIMESTAMPTZ | nullable                                                                                                        |
+| lastServicedAt       | TIMESTAMPTZ | nullable (null until the first service)                                                                         |
+| operationalSince     | DATE        | not null                                                                                                        |
+| statusTimerStartedAt | TIMESTAMPTZ | nullable                                                                                                        |
+| maxWarningDuration   | INTERVAL    | not null, `> 0`, default 3 months                                                                               |
+| maxErrorDuration     | INTERVAL    | not null, `> 0`, default 7 days                                                                                 |
+| maxServiceInterval   | INTERVAL    | not null, `> 0`, default 6 months                                                                               |
+| isActive             | BOOLEAN     | not null, default `true`                                                                                        |
 
-- `CHECK ((status = 'warning') = (warningStartedAt IS NOT NULL))`
 - `isActive` was added so a machine can be retired. Machines can never be deleted, since `machineStatusLog` is append-only and references them.
-- `INTERVAL` is used for the two durations so they can be added directly to timestamps (e.g., `warningStartedAt + maxWarningDuration`).
+- The `warningStartedAt` row has been changed from the High Level Design to `statusTimerStartedAt`, since a warning is not the only status that needs to be tracked. If a warning is escalated to an error, this field can track both without having to be reset or without another row in the table.
+- The `statusTimerStartedAt` should be reset to null when the status changes from a warning or an error to `repair_start`, since a repair beginning stops the clock for when the machine needs servicing.
+- `INTERVAL` is used for the three durations so they can be added directly to timestamps (e.g., `statusTimerStartedAt + maxWarningDuration`).
 
 #### Maintenance Schedule Table (`maintenanceSchedule`)
 
@@ -2475,7 +2481,7 @@ CreateShipment(StoreID : int, ScheduledDate : date, Items : {IngredientID : int,
 | **Service** | Inventory service |
 | **Parameters** | `StoreID`: the store receiving the shipment <br> `ScheduledDate`: the day the shipment should arrive, in the store's local date <br> `Items`: the ingredients to send and the amount of each, in the ingredient's unit; more than 0 <br> `SupplyHubID`: the hub sending the shipment <br> `LocalSupplierName`: the local supplier sending the shipment, when no hub can cover it (UC-31). Exactly one of `SupplyHubID` and `LocalSupplierName` is given. |
 | **Permissions** | A logistics_manager for the store's region; a super_admin. The supply hub node also calls it each night for its SupplySchedules, creating one shipment per store for the deliveries due the next day. It skips a schedule's delivery if a shipment from that hub to that store on that date already includes the ingredient. |
-| **Behavior** | 1. Checks that the store, hub (if given), and ingredients exist and are active, that `Items` is not empty, and that no ingredient appears twice <br> 2. For a hub, checks that it is within 1,000 miles of the store, using the haversine distance between their `latitude` and `longitude`. A hub in another region may be used, as long as it is within the limit (UC-30). <br> 3. Checks that `ScheduledDate` is today or later in the store's time zone <br> 4. For a hub, checks each item against the hub's available stock: its Inventory `quantity` minus the items on its other `planned` shipments. A manual shipment that asks for more than is available is rejected. A scheduled shipment is still created, and the logistics managers for the store's region get a Notification (type `other`) listing the items that are short. <br> 5. Inside `transaction.atomic()`, creates the Shipment with `status` set to `planned` and a ShipmentItem for each item, and adds a SyncOutbox row. No stock moves until the shipment is set to `in_transit` (see `UpdateShipmentStatus()`). <br> 6. Writes an AuditLog entry for manual shipments |
+| **Behavior** | 1. Checks that the store, hub (if given), and ingredients exist and are active, that `Items` is not empty, and that no ingredient appears twice <br> 2. For a hub, checks that it is within 1,000 miles of the store, using the haversine distance between their `latitude` and `longitude`. A hub in another region may be used, as long as it is within the limit (UC-30). <br> 3. Checks that `ScheduledDate` is today or later in the store's time zone <br> 4. For a hub, checks each item against the hub's available stock: its Inventory `quantity` minus the items on its other `planned` shipments. Only the hub's region holds the hub's Inventory, so for a hub in another region this check is sent to the hub's node, or to a store in the hub's region if the hub is offline. A manual shipment that asks for more than is available is rejected. A scheduled shipment is still created, and the logistics managers for the store's region get a Notification (type `other`) listing the items that are short. <br> 5. Inside `transaction.atomic()`, creates the Shipment with `status` set to `planned` and a ShipmentItem for each item, and adds a SyncOutbox row. No stock moves until the shipment is set to `in_transit` (see `UpdateShipmentStatus()`). <br> 6. Writes an AuditLog entry for manual shipments |
 | **Returns** | The Shipment (id, supplyHubId, localSupplierName, storeId, status, scheduledDate) with its ShipmentItems (ingredientId, quantity), the hub's distance from the store, and any items the hub is short on (scheduled shipments only) |
 | **Errors** | Store, hub, or ingredient not found; both or neither of `SupplyHubID` and `LocalSupplierName` given; no items; ingredient listed twice; quantity is 0 or less; hub more than 1,000 miles from the store; scheduled date in the past; hub does not have enough stock (manual shipments only); caller not permitted |
 
@@ -2489,8 +2495,8 @@ UpdateShipmentStatus(ShipmentID : int, Status : string)
 | :---- | :---- |
 | **Service** | Inventory service |
 | **Parameters** | `ShipmentID`: the shipment to update <br> `Status`: `in_transit`, `delivered`, or `canceled` |
-| **Permissions** | `in_transit` and `canceled`: a logistics_manager for the store's region. `delivered`: a manager or admin for the receiving store, once the supplies have arrived. A super_admin can make any change. |
-| **Behavior** | 1. Searches for the shipment in the caller's scoped Shipment table and loads its ShipmentItems <br> 2. Checks that the change is allowed: `planned` to `in_transit` or `canceled`, and `in_transit` to `delivered`. `delivered` and `canceled` are final. A shipment from a local supplier also goes through `in_transit`, which the logistics manager sets when the supplier sends it. <br> 3. Checks that the shipment has at least one ShipmentItem, unless it is being canceled <br> 4. Inside `transaction.atomic()`: <br> &nbsp;&nbsp;• sets `status`, and sets `deliveredAt` to now for `delivered` <br> &nbsp;&nbsp;• for `in_transit` from a supply hub, calls `UpdateInventory()` with `shipment_out` and minus the item's `quantity` for each ShipmentItem <br> &nbsp;&nbsp;• for `delivered`, calls `UpdateInventory()` with `shipment_in` and the item's `quantity` for each ShipmentItem <br> &nbsp;&nbsp;• adds a SyncOutbox row for the Shipment <br> If any `UpdateInventory()` call fails, the whole change is rolled back. <br> 5. For `in_transit`, sends a Notification (type `other`, with `storeId`) to the store's managers and admins saying the shipment is on its way and must be confirmed when it arrives <br> 6. Writes an AuditLog entry with the old and new status |
+| **Permissions** | `in_transit` and `canceled`: a logistics_manager for the store's region or, for a shipment from a supply hub, the hub's region. `delivered`: a manager or admin for the receiving store, once the supplies have arrived. A super_admin can make any change. |
+| **Behavior** | 1. Searches for the shipment in the caller's scoped Shipment table and loads its ShipmentItems. A logistics_manager's scope includes every shipment whose store or supply hub is in their region. <br> 2. Checks that the change is allowed: `planned` to `in_transit` or `canceled`, and `in_transit` to `delivered`. `delivered` and `canceled` are final. A shipment from a local supplier also goes through `in_transit`, which the logistics manager sets when the supplier sends it. <br> 3. Checks that the shipment has at least one ShipmentItem, unless it is being canceled <br> 4. Runs the change on a node that holds the stock it moves. `in_transit` from a supply hub runs on the hub's node, or on a store in the hub's region if the hub is offline, since only that region holds the hub's Inventory. `delivered` runs on the receiving store's node, or on a peer holding its backup copy. If the caller's node is not one of these, the request is sent there. Inside `transaction.atomic()`: <br> &nbsp;&nbsp;• sets `status`, and sets `deliveredAt` to now for `delivered` <br> &nbsp;&nbsp;• for `in_transit` from a supply hub, calls `UpdateInventory()` with `shipment_out` and minus the item's `quantity` for each ShipmentItem <br> &nbsp;&nbsp;• for `delivered`, calls `UpdateInventory()` with `shipment_in` and the item's `quantity` for each ShipmentItem <br> &nbsp;&nbsp;• adds a SyncOutbox row for the Shipment <br> If any `UpdateInventory()` call fails, the whole change is rolled back. <br> 5. For `in_transit`, sends a Notification (type `other`, with `storeId`) to the store's managers and admins saying the shipment is on its way and must be confirmed when it arrives <br> 6. Writes an AuditLog entry with the old and new status |
 | **Returns** | The Shipment (id, supplyHubId, localSupplierName, storeId, status, scheduledDate, deliveredAt) with its ShipmentItems (ingredientId, quantity), or an error |
 | **Errors** | Shipment not found; invalid status; change not allowed from the current status; shipment has no items; caller not permitted |
 
@@ -2720,10 +2726,10 @@ Machines and their status logs are store-local data. Each machine is written onl
 
 | Status | Can fill orders | Effect when recorded |
 | :---- | :---- | :---- |
-| `normal` | Yes, unless shut down | Clears `warningStartedAt`. A machine that has been shut down stays shut down; only `repair-end` clears it. |
+| `normal` | Yes, unless shut down | Clears `statusTimerStartedAt`. A machine that has been shut down stays shut down; only `repair-end` clears it. |
 | `repair-start` | No | Servicing has started and the machine is offline |
-| `repair-end` | Yes | Allowed only after `repair-start`. Sets `lastServicedAt`, clears `isShutDown` and `warningStartedAt`, resets `serviceDueBy` to `lastServicedAt + maxServiceInterval`, and completes the machine's open MaintenanceSchedule visit (sets `completedAt`). |
-| `warning` | Yes, until `maxWarningDuration` runs out | Sets `warningStartedAt` if the machine was not already in warning, and schedules the automatic shutdown (see `EnforceWarningShutdowns()`) |
+| `repair-end` | Yes | Allowed only after `repair-start`. Sets `lastServicedAt`, clears `isShutDown` and `statusTimerStartedAt`, resets `serviceDueBy` to `lastServicedAt + maxServiceInterval`, and completes the machine's open MaintenanceSchedule visit (sets `completedAt`). |
+| `warning` | Yes, until `maxWarningDuration` runs out | Sets `statusTimerStartedAt` if the machine was not already in warning, and schedules the automatic shutdown (see `EnforceWarningShutdowns()`) |
 | `error` | Yes | Sets `serviceDueBy` to one week after the status was recorded, if that is earlier |
 | `out-of-order` | No | None |
 | `schedule-service` | Yes | Sets `serviceDueBy` to one month after the status was recorded, if that is earlier |
@@ -2775,7 +2781,7 @@ EnforceWarningShutdowns(MachineID? : int)
 | **Service** | Status service |
 | **Parameters** | `MachineID`: the machine to check; when left out, every machine at the store is checked |
 | **Permissions** | Run only by the store node. Not exposed to the app. |
-| **Behavior** | 1. When a machine enters `warning`, a task (e.g., a Celery task with an `eta`) is scheduled for `warningStartedAt + maxWarningDuration` with the machine's id, so the shutdown happens as soon as the time runs out. A sweep of every machine also runs once a minute, in case a task is lost or the node restarts. <br> 2. For each machine checked, inside `transaction.atomic()` with the machine row locked: if the machine is still in `warning`, is not shut down, and its warning time has run out, sets `isShutDown` to true and adds a MachineStatusLog row with `source` set to `automatic shutdown`. A machine that left `warning` before the time ran out is skipped. <br> 3. Adds a SyncOutbox row for each machine shut down <br> 4. Sends a machine warning Notification to each manager and repair staff member for the store, saying the machine has been shut down and needs service |
+| **Behavior** | 1. When a machine enters `warning`, a task (e.g., a Celery task with an `eta`) is scheduled for `statusTimerStartedAt + maxWarningDuration` with the machine's id, so the shutdown happens as soon as the time runs out. A sweep of every machine also runs once a minute, in case a task is lost or the node restarts. <br> 2. For each machine checked, inside `transaction.atomic()` with the machine row locked: if the machine is still in `warning`, is not shut down, and its warning time has run out, sets `isShutDown` to true and adds a MachineStatusLog row with `source` set to `automatic shutdown`. A machine that left `warning` before the time ran out is skipped. <br> 3. Adds a SyncOutbox row for each machine shut down <br> 4. Sends a machine warning Notification to each manager and repair staff member for the store, saying the machine has been shut down and needs service |
 | **Returns** | The ids of the machines that were shut down |
 | **Errors** | Machine not found. A machine that does not need shutting down is not an error. |
 
