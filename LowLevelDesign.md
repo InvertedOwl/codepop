@@ -3201,9 +3201,9 @@ Security is built on Django's login and permission system. Because there's no ce
 
 * Every store has a copy of every account (including the password hash), so any store can check a login on its own, even if other stores are offline.
 * Users can log in with their email or username. Since emails are stored encrypted, we look them up using `User.emailHash`, a keyed hash of the email.
-* After logging in, the user gets a login token. Every store trusts the same signing keys, so a token from one store works at any other store. These signing keys are replaced on a sechdule.
+* After logging in, the user gets a login token (JWT) signed with the private key of the store that issued it. Any store can check it with that store's public key, so a token from one store works at every store. If a store's key is revoked, every token it issued stops working too.
     * Tokens expire quickly (lets say after 15 minutes) and are renewed with a longer lasting refresh token.
-    * When an admin freezes an account, the change is sent to every store right away instead of waiting for the next sync. A frozen account can't renew its token.
+    * Every request checks if the account is frozen or deleted, so its tokens stop working right away. Signing out adds the token to `revokedToken`.
 * Passwords must pass Django's password checks (is it long enough, too common, not just all numbers, not too close to the acutal username). Managers, admins, logistics managers, and super admins need longer passwords with special characters.
 * The login page limits how many tries someone gets, to slow down password guessing.
 
@@ -3245,12 +3245,12 @@ Security is built on Django's login and permission system. Because there's no ce
 * In transit: all traffic uses HTTPS, between the app and a store between stores.
 * Passwords: hashed with Django. Each hash is salted and slow to crack, so a stolen hash is hard to use.
 * Email and other personal info: encrypted in the database, so the app can still read it when needed.
-* Location: live location is kept in Redis only while an order is active and expires on its own. Any location we do save is encrypted and deleted after a set time(24hrs after pickup).
+* Location: only used to check how close the user is to the store. It's never saved to the database or written to logs.
 
 ### Compliance
 
 * Payments: Stripe handles all card data. Card details are typed into Stripe's own form, so they are not saved on our servers. We only save Stripe's payment ID and the status. This leaves most of the card security to Stripe.
-* Privacy laws: we follow the main ideas behind laws like GDPR and CCPA. Users opt in to features that use their data, they can see what we have about them, and deleting their account removes it from every store.
+* Privacy laws: we follow the main ideas behind laws like GDPR and CCPA. Users opt in to features that use their data, they can see what we have about them.
 
 ### Sensitive data
 
@@ -3260,7 +3260,7 @@ Security is built on Django's login and permission system. Because there's no ce
 | Email | Every store | Encrypted, `emailHash` for lookup |
 | Preferences, favorites, ratings | Every store | HTTPS, only the owner can see them |
 | Payment info | Stripe only | We only keep Stripe's payment ID and status |
-| Location | The store's Redis, for a short time | Expires, encrypted if saved, never synced |
+| Location | Not stored | Only used for the distance check, never saved or synced |
 | Revenue and expenses | The store, plus two backup stores | Only that store's manager and admin, and super admins |
 | Inventory and supply data | The store and its supply hub | Role and scope checks |
 | Maintenance logs | The store, plus two backup stores | Only assigned repair staff, entries can't be edited |
@@ -3269,9 +3269,9 @@ Security is built on Django's login and permission system. Because there's no ce
 ### Privacy
 
 * Users opt in to every feature that uses their personal data: location, drink preferences, and email.
-* Location is only used while an order is active, it's never shared with other stores, and is deleted after pickup
+* Location is only used while an order is waiting to start, and it's never saved or shared with other stores.
 * Stores only share what other stores need to serve the user(account, preferences, favorites, points). Payment info and location are never shared.
-* Deleting an account syncs like any other change, so every store deletes its copy.
+ * Deleting an account wipes the user's name, email, preferences, and favorites at every store. Their past orders and payments stay for store records but aren't tied to them anymore.
 
 ### Risks and mitigations
 
@@ -3361,31 +3361,88 @@ These are the risks from the High-Level Design, with how we'll build each fix
 (This scares me. -Peter.)
 
 ## Deployment plan
+The old design deployed one central Django server and one database to the cloud. CodePop no longer has a central server, so every store and supply hub runs its own node (Django, PostgreSQL, Redis, and Celery), and stores in a region sync with each other directly. Because of that, we don't deploy "the app" once. We deploy the same node software to every store and hub, and roll changes out region by region. The steps below are based on the old plan, changed to fit that.
 
 ### 1. Development Environment Setup
 
-- TODO
+* **Version control:** Git with our GitLab repo. Each person works on their own branch and opens a merge request into `master`, same as we've done for the docs.
+* **Local setup:** each developer follows the README: Python virtual environment, PostgreSQL, Django, and `npm` for the front end, plus the Android emulator for testing the app.
+* **New tools:** developers also install Redis and Celery locally, since the sync, CSV imports, and forecasting run in the background worker.
+* **Testing sync locally:** a developer can run two or three store nodes on one computer (each with its own database and port) to test store-to-store sync without needing a real network.
+* **Dependencies:** `pip` and `requirements.txt` for python, `npm` for the front end. Anyone who adds a package updates the requirements file and pushes it.
+* **Why:** this matches how the team already works, so there's nothing new to learn except Redis and Celery.
 
 ### 2. Staging Environment
 
-- TODO
+* **What it is:** a small test version of the real network, using the test data from the Requirements Document:
+  * 7 supply hubs (Regions A–G)
+  * 20 stores in Region C, and at least 5 stores within 200 miles in each neighboring region
+  * Seeded accounts for every role, and machines in all seven statuses
+
+* **How:** each store and hub runs as its own container or small virtual machine, so it behaves like separate real stores.
+* **Testing before anything goes live:**
+  * **Unit tests:** `python manage.py test` must pass on every merge request.
+  * **Role tests:** every role is tested against what it should and shouldn't be able to see (another store's data should be blocked).
+  * **Sync tests:** a change at one store reaches the rest of the region within 5 seconds.
+  * **Offline test:** disconnect a store, place orders, reconnect it, and check that it catches up.
+  * **CSV tests:** good and bad files, checking that a bad file saves nothing.
+  * **Payments:** Stripe in test mode, so no real money is charged.
+* **Why:** a single test server can't show sync or offline problems. We need several nodes talking to each other to test the parts that are new this year.
 
 ### 3. User Acceptance Testing (UAT)
-
-- TODO
+* The customer (Prof. Bastian) and the team try the staging system using the seeded accounts, one for each role (customer, manager, admin, logistics manager, repair staff, super admin).
+* Each person goes through a checklist of that role's main tasks from the Requirements Document. For example, a customer orders and picks up a drink, a manager checks inventory, and repair staff update a machine's status.
+* Anything that's confusing or broken is logged as an issue and fixed before going to production.
+* **Why:** the people who use each dashboard are the best ones to say if it actually works for their job.
 
 ### 4. Production Environment Setup
+* **Store nodes:** each store gets its own server (a small on-site computer or a cloud server for that store) running Django, PostgreSQL, Redis, and Celery.
+* **Hub nodes:** each of the 7 regional supply hubs runs a node too. Hubs also pass changes between regions.
+* **Registering a store:**
+  1. The store's node creates its own key pair.
+  2. A super admin registers the store and adds its public key.
+  3. The key is copied to every other node, so they trust the new store.
 
-- TODO
+* **Security setup:**
+  * HTTPS on every node.
+  * API keys (Stripe, MapBox, Firebase) and database passwords are stored in environment variables, never in the repo.
+  * Each node's firewall only allows HTTPS and store-to-store sync traffic.
+
+* **Backups:** each store's data is already copied to at least two other stores in its region. Each node also runs a nightly `pg_dump` backup.
+* **App:** the front end is built and published so customers can install it (starting with Android), and it connects to a store node to place orders.
 
 ### 5. Production Deployment
+* **Code freeze:** no new features are merged a few days before a release. Only bug fixes.
+* **Roll out one region at a time, starting small:**
+  1. Update one store first and check that it works.
+  2. Then update the rest of that region.
+  3. Then move on to the next region.
 
-- TODO
+* **Migrations:** database changes have to be backward compatible, so updated and not-yet-updated stores can still sync during the rollout.
+* **Checks after each store is updated:**
+  * Logging in, placing an order, and paying all work.
+  * Sync reaches the rest of the region.
+  * Each dashboard only shows what that role is allowed to see.
+
+* **Rollback:** if a store has problems, it goes back to the previous version. Its data is safe because its peers have copies.
+* **Why:** updating every store at once could take the whole network down. Going one store and one region at a time keeps any problem small.
 
 ### 6. Post-Deployment Monitoring & Maintenance
+* **What each node reports:**
+  * How far behind its sync is, and how many changes are waiting to be sent.
+  * Whether its Celery worker is running.
+  * Errors and failed logins.
 
-- TODO
+* **Alerts:** super admins get an alert if a store stops syncing, its backlog keeps growing, or it goes offline for too long.
+* **Security:**
+  * Libraries and Django get security updates on a regular schedule.
+  * If a store is hacked or a machine is stolen, a super admin revokes its key right away.
+
+* **Backups:** restoring a store from its peers and from `pg_dump` is tested every so often, not just assumed to work.
+* **Bug fixes:** issues reported by users or staff are tracked in GitLab and fixed through normal merge requests.
 
 ### 7. Scaling & Future Enhancements
-
-- TODO
+* **Adding stores:** a new store just gets its own node and registers its key. Nothing central has to be upgraded, which is how we support hundreds of stores.
+* **Adding regions:** a new region gets a supply hub node and a relay to the other regions.
+Future features: Could Have features from the Requirements Document (like points, seasonal drinks, and shared drink links) are added in later sprints, using the same rollout steps.
+* **Performance:** sync times, CSV import times, and chatbot reply times are reviewed regularly against the goals in the System performance section.
