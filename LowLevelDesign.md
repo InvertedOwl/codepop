@@ -460,8 +460,8 @@ The normal customer ordering flow is as follows:
 1. The customer uses the React interface to create a drink, review the cart, select a store, and choose an available pickup option.
 2. The client submits the request to the application API.
 3. The application validates the request and verifies the user's permissions and selected store.
-4. The payment integration processes the transaction and returns its status.
-5. After payment confirmation, the order is authorized for fulfillment and transferred to the selected store's local order-processing system.
+4. The selected store's local order-processing system creates the order, prices it on the server, and holds it unpaid.
+5. The payment integration charges the order's total and confirms the payment with the store. Only after payment confirmation is the order authorized for fulfillment.
 6. The store checks local operational constraints, including ingredient availability, machine status, and pickup capacity, before preparing the order.
 7. The store records preparation and pickup status and provides the appropriate order-ready information and pickup code.
 8. Relevant store changes are synchronized with regional peers when connectivity permits.
@@ -697,13 +697,13 @@ The backend decides whether preparation may start. A client timer, displayed est
 * **Elements:** Searchable store list showing store name, location, and region.
 * **Flow:** Select a store -> open its administrative view -> return to the store results. Preserve search and filters on return.
 * **Context:** Display the selected store on every detail screen. Clear the previous store's data before loading another so stale content is not labeled as belonging to the new store.
-* **Additional controls:** Provide separate store/hub registration and store-key revocation entry points for the responsibilities described in the high-level security section. Identify the affected store before confirming revocation.
+* **Additional controls:** Provide separate store/hub registration and store/hub key revocation entry points for the responsibilities described in the high-level security section. Identify the affected store or hub before confirming revocation.
 * **States:** Distinguish no matching stores from failed or incomplete search results. Show unavailable stores explicitly rather than hiding them from a nationwide view.
 
 #### Repair Schedule Dashboard
 
 * **Access/context:** Limit the list and details to assigned stores. Label See All Stores as See All Assigned Stores.
-* **Elements:** Priority list, filters, CSV import, route optimization, and machine-detail access. Each row/card includes store, machine, recorded status, status date, service deadline, and warning time remaining when applicable.
+* **Elements:** Priority list, filters, CSV import, route optimization, and machine-detail access. Each row/card includes store, machine, recorded status, status date, service deadline, and time remaining before automatic shutdown when applicable.
 * **Detail flow:** Select a repair -> view machine details/history -> update an allowed status or schedule work -> save -> refresh the details and priority list.
 * **Statuses:** Present machine operating condition separately from maintenance-record status until their mapping is defined. Do not silently collapse the CSV status codes into the shorter operating-condition list.
 * **Deadlines:** Show backend-provided service deadlines and overdue indicators, including the specified error and scheduled-service limits. Display the warning countdown and shutdown state, but leave safety enforcement to the machine/backend.
@@ -788,7 +788,7 @@ The following contracts describe the information exchanged by UI actions. They a
 
 Note that these tables do not include the tables or fields marked _(S)_ or _(C)_ in the High Level Design. They may be added later to this document, but since they are not necessary, they are omitted for now.
 
-Consult the High Level Design for descriptions of these tables and fields.
+Consult the High Level Design for descriptions of these tables and fields. Tables and fields that are not in the High Level Design, or that work differently from it, are described in the notes under each table below and summarized in Notes On Changes.
 
 ### Conventions
 
@@ -1631,12 +1631,26 @@ One row per peer this node sends changes to.
 #### Notes On Changes
 
 - The original LLD document had a single backend UML diagram depicting the interactions between each module, their functions, and database tables. With the number of database tables and new functions described in this new version of the document, and with the limited practicality and level of detail of an image of a UML diagram, it made more sense to produce backend UMLs of each module individually.
-- The HLD described the need for a machine to shut down after a certain amount of time of being in a `warning` state. Rather than have the timer be only applicable to the `warning` status, this timer in the database table now uses a generic timer for any machine status that requires it to be shut down after a certain amount of time.
+- The HLD only describes a machine shutting down after a certain amount of time in a `warning` state. The LLD replaces that warning timer with a status timer (`statusTimerStartedAt`) that starts when a machine enters `warning` or `error` and keeps running when a warning escalates to an error, so changing statuses cannot restart the warning time. A machine in `error` is also shut down automatically if it is not repaired within `maxErrorDuration` (see the status rules in the Machine Maintenance Module). The HLD's machine status rules, Machine entry, and test plan still describe only the warning timer and a one-week `error` deadline.
+- **Machine limits:** the HLD leaves `maxWarningDuration` and `maxServiceInterval` pending customer confirmation. The LLD uses defaults until the customer confirms them: 3 months for `maxWarningDuration`, 6 months for `maxServiceInterval`, and 7 days for the new `maxErrorDuration`, which matches the HLD's one-week `error` deadline.
+- **Tables not in the HLD:** `storeHours` (replaces the HLD's `Store.openingHours`, one row per day), `emailConfirmationToken`, `revokedToken`, `pushDevice`, `ingredientFlavorTag`, `supplyUsageRecord`, and `notificationIngredient`.
+- **Fields not in the HLD:**
+  - `userTable`: `name`, `emailConfirmedAt`, `tokensValidAfter`, `agreementVersion`, `agreementAcceptedAt`, `notificationsOptIn`, `locationOptIn`, and `deletedAt`. The HLD's `password` is `passwordHash`.
+  - `store` and `supplyHub`: `timeZone`, `latitude`, and `longitude`, plus `isActive` for supply hubs
+  - `ingredient`: `thresholdLevel`, `allergens`, and `createdAt`
+  - `orderTable`: `taxAmount`
+  - `shipment`: `localSupplierName`, so `supplyHubId` can be null
+  - `machine`: `maxErrorDuration` and `isActive`. `warningStartedAt` is `statusTimerStartedAt` (see above).
+  - `maintenanceSchedule`: `canceledAt`
+  - `notification`: `alertKind`. The HLD's `timestamp` is `createdAt`, and `userId` can be null for a guest's order notifications.
+- **Shipment sync tier:** the HLD's Data Access Layer lists shipments as Regional data and says relay nodes only pass on global changes. The LLD adds a Shipment tier (see Sync tiers): a shipment is held in both the receiving store's region and the hub's region, and the relay nodes also pass shipment changes between those two regions.
 
 #### User Management Module
 
 
 The User Management Module is split into the three services described in the High-Level Design: the User service, the Authentication service, and the Recommendation service. Every function checks the role of the user calling it as well as the store scope they have access to via their login token rather than values the app sends to prevent manipulation of these values or malicious injection. "Admin for the user's store" means the target user's `homeStoreId` is one of the admin's StaffAssignment stores.
+
+Notifications and orders are store-local, so a user's rows are spread across the stores they have used. A user's **known stores** are the store of the node handling the request, their `homeStoreId`, their StaffAssignment stores, and, for a logistics_manager, every store and the supply hub in their region. Functions that list a user's notifications or orders send the query to the node of each known store (or to a peer holding its backup copy if that node is offline), as in the High-Level Design's Cross-Store Reporting, and merge the results. A store that cannot be reached is skipped and listed in the result's `unreachableStoreIds`. Rows at a store outside this set are not listed, although a single order can still be opened with `GetOrderInfo()`.
 
 ![User Management Module](misc/BackendUML/UserManagementModule.png)
 
@@ -1645,7 +1659,7 @@ The User Management Module is split into the three services described in the Hig
 ###### RequestUserInfo
 
 ```js
-RequestUserInfo(UserID : int)
+RequestUserInfo(UserID : uuid)
 ```
 
 | | |
@@ -1654,13 +1668,13 @@ RequestUserInfo(UserID : int)
 | **Parameters** | `UserID`: the id of the user to look up |
 | **Permissions** | The user themselves; an admin for the user's store; a super_admin |
 | **Behavior** | 1. Searches for the user in the User table <br> 2. Searches for the user's preferences in the Preference table |
-| **Returns** | The User (id, decrypted name, username, decrypted email, role, homeStoreId, preferredStoreId, isFrozen, dateJoined, lastLogin) and a list of their Preferences (ingredientId, preferenceType). Never returns `password` or `emailHash`. |
+| **Returns** | The User (id, decrypted name, username, decrypted email, role, homeStoreId, isFrozen, dateJoined, lastLogin) and a list of their Preferences (ingredientId, preferenceType). Never returns `passwordHash` or `emailHash`. |
 | **Errors** | User not found; caller not permitted |
 
 ###### CreateUserAccount
 
 ```js
-CreateUserAccount(Name : string, Username : string, Password : string, Email : string, Role : string = "account_user", Preferences : Preference[], StoreIDs? : int[], RegionID? : int, AgreementVersion? : string)
+CreateUserAccount(Name : string, Username : string, Password : string, Email : string, Role : string = "account_user", Preferences : Preference[], StoreIDs? : uuid[], RegionID? : uuid, AgreementVersion? : string)
 ```
 
 | | |
@@ -1675,14 +1689,14 @@ CreateUserAccount(Name : string, Username : string, Password : string, Email : s
 ###### EditUser
 
 ```js
-EditUser(UserID : int, Username? : string, Password? : string, Email? : string, Role? : string, Preferences? : Preference[], StoreIDs? : int[], RegionID? : int)
+EditUser(UserID : uuid, Username? : string, Password? : string, Email? : string, Role? : string, Preferences? : Preference[], StoreIDs? : uuid[], RegionID? : uuid, NotificationsOptIn? : bool, LocationOptIn? : bool)
 ```
 
 | | |
 | :---- | :---- |
 | **Service** | User service |
-| **Parameters** | `UserID`; every other parameter is optional, and only the fields that are given are changed <br> `StoreIDs`, `RegionID`: the new role's stores or region. Required when `Role` changes to a role that needs them (see the staff scope table under `UpdateStaffAssignments()`). |
-| **Permissions** | The user themselves (all fields except `Role`); an admin for the user's store; a super_admin. An admin who needs a change outside their authority (e.g., on a logistics_manager account) submits an Appeal instead (see `SubmitAppeal()`). |
+| **Parameters** | `UserID`; every other parameter is optional, and only the fields that are given are changed <br> `StoreIDs`, `RegionID`: the new role's stores or region. Required when `Role` changes to a role that needs them (see the staff scope table under `UpdateStaffAssignments()`). <br> `NotificationsOptIn`, `LocationOptIn`: the user's choices in the app's settings for push notifications and for starting orders by location. Turning off notifications keeps the user's PushDevice rows, so turning it back on works without registering each device again. |
+| **Permissions** | The user themselves (all fields except `Role`); an admin for the user's store; a super_admin. `NotificationsOptIn` and `LocationOptIn` can only be changed by the user themselves. An admin who needs a change outside their authority (e.g., on a logistics_manager account) submits an Appeal instead (see `SubmitAppeal()`). |
 | **Behavior** | 1. Searches for the user in the User table <br> 2. Updates each field that was given. A new password is re-hashed. A new email is re-encrypted, its `emailHash` is recomputed, and it must be confirmed again. <br> 3. If `Preferences` is given, replaces the user's Preference rows with the new list <br> 4. If `Role` changes, calls `UpdateStaffAssignments()` with the new role's `StoreIDs` and `RegionID`, so the account's scope always matches its role. Changing to `account_user` or `super_admin` removes every StaffAssignment row and clears `regionId`. <br> 5. Writes an AuditLog entry with the before and after values for role changes and changes made by an admin |
 | **Returns** | The updated User, or an error |
 | **Errors** | User not found; username or email already in use; invalid role; any error from `UpdateStaffAssignments()`; caller not permitted |
@@ -1690,7 +1704,7 @@ EditUser(UserID : int, Username? : string, Password? : string, Email? : string, 
 ###### UpdateStaffAssignments
 
 ```js
-UpdateStaffAssignments(UserID : int, StoreIDs? : int[], RegionID? : int)
+UpdateStaffAssignments(UserID : uuid, StoreIDs? : uuid[], RegionID? : uuid)
 ```
 
 | | |
@@ -1716,7 +1730,7 @@ Each role's scope is set as follows. Any other combination is rejected.
 ###### DeleteUser
 
 ```js
-DeleteUser(UserID : int)
+DeleteUser(UserID : uuid)
 ```
 
 | | |
@@ -1724,29 +1738,44 @@ DeleteUser(UserID : int)
 | **Service** | User service |
 | **Parameters** | `UserID`: the id of the user to delete |
 | **Permissions** | The user themselves; an admin for the user's store; a super_admin |
-| **Behavior** | 1. Searches for the user in the User table <br> 2. Deletes the user's Preference, FavoriteDrink, Rating, and StaffAssignment rows <br> 3. Sets `userId` to null on the user's Orders so store revenue history is kept <br> 4. Deletes the User row <br> 5. Writes an AuditLog entry |
+| **Behavior** | 1. Searches for the user in the User table. `deletedAt` must be null. <br> 2. Inside `transaction.atomic()`, anonymizes the User row instead of deleting it (see the `userTable` notes): sets `deletedAt`, replaces `username` with `deleted-<id>`, clears `name`, `email`, `emailHash`, and `emailConfirmedAt`, makes `passwordHash` unusable, and sets `tokensValidAfter` to now <br> 3. In the same transaction, deletes the user's Preference, FavoriteDrink, StaffAssignment, EmailConfirmationToken, and PushDevice rows, sets `comment` to null on the user's Ratings, and adds SyncOutbox rows for every change. Ratings, Orders, and Payments keep pointing at the anonymized row, so store revenue history is kept. <br> 4. Each node deletes the user's Notifications and empties their ChatMessages when the deletion reaches it through sync <br> 5. Writes an AuditLog entry |
 | **Returns** | True if the operation succeeded, or an error |
-| **Errors** | User not found; caller not permitted |
+| **Errors** | User not found; user already deleted; caller not permitted |
 
 ###### GetNotifications
 
 ```js
-GetNotifications(UnreadOnly : bool = false, Types? : string[], StoreID? : int, Before? : datetime, Limit : int = 50)
+GetNotifications(UnreadOnly : bool = false, Types? : string[], StoreID? : uuid, Before? : datetime, Limit : int = 50)
 ```
 
 | | |
 | :---- | :---- |
 | **Service** | User service |
-| **Parameters** | `UnreadOnly`: only returns notifications that have not been read <br> `Types`: limits the result to these types (e.g., `order update`, `low stock`, `machine warning`) <br> `StoreID`: limits the result to notifications about one store, for staff who cover several stores <br> `Before`: returns notifications sent before this time, for loading older pages <br> `Limit`: the number of notifications to return (default 50, at most 200) |
+| **Parameters** | `UnreadOnly`: only returns notifications that have not been read <br> `Types`: limits the result to these types (e.g., `order_update`, `low_stock`, `machine_warning`) <br> `StoreID`: limits the result to notifications about one store, for staff who cover several stores <br> `Before`: returns notifications sent before this time, for loading older pages <br> `Limit`: the number of notifications to return (default 50, at most 200) |
 | **Permissions** | Any logged-in user, for their own notifications only. Every role's dashboard uses this function, so there is no separate version for each dashboard. |
-| **Behavior** | 1. Searches the Notification table for rows whose `userId` is the caller, filtered by the parameters given <br> 2. Sorts them newest first <br> 3. Counts the caller's unread notifications, for the badge on the dashboard |
-| **Returns** | A list of notifications (id, type, message, storeId, orderId, inventoryId, machineId, qrCodeId, isRead, timestamp) and the total number unread |
+| **Behavior** | 1. Searches the Notification table at each of the caller's known stores (see the module introduction) for rows whose `userId` is the caller, filtered by the parameters given, and merges the results <br> 2. Sorts them newest first <br> 3. Counts the caller's unread notifications, for the badge on the dashboard |
+| **Returns** | A list of notifications (id, type, message, storeId, orderId, inventoryId, machineId, qrCodeId, isRead, createdAt), the total number unread, and `unreachableStoreIds` |
 | **Errors** | Invalid type; limit out of range; caller not logged in |
+
+###### GetOrderNotifications
+
+```js
+GetOrderNotifications(OrderID : uuid, PickupCode : string, MarkRead : bool = true)
+```
+
+| | |
+| :---- | :---- |
+| **Service** | User service |
+| **Parameters** | `OrderID`: the order the notifications are about <br> `PickupCode`: the order's pickup code, which proves the caller placed it <br> `MarkRead`: when true, marks the returned notifications as read |
+| **Permissions** | Anyone who gives the order's `OrderID` and `PickupCode`. This is how general users, who have no account, get their order's notifications (e.g., the order is ready). Signed-in users use `GetNotifications()`. The app polls it at most once every 15 seconds while the Order Status page is open; extra requests are rejected. |
+| **Behavior** | 1. Searches for the order as in `GetOrderInfo()` and checks `PickupCode`. A wrong code is treated as not found. <br> 2. On the order's store node (or a peer holding its backup copy), searches the Notification table for rows whose `orderId` is the order and whose `userId` is null, newest first. Notifications sent to a user or to staff about the same order are never returned. <br> 3. If `MarkRead` is true, sets `isRead` to true on the unread ones and adds a SyncOutbox row |
+| **Returns** | A list of notifications (id, type, message, orderId, qrCodeId, isRead, createdAt) |
+| **Errors** | Order not found or pickup code incorrect; too many requests |
 
 ###### MarkNotificationRead
 
 ```js
-MarkNotificationRead(NotificationIDs? : int[], All : bool = false)
+MarkNotificationRead(NotificationIDs? : uuid[], All : bool = false)
 ```
 
 | | |
@@ -1754,14 +1783,46 @@ MarkNotificationRead(NotificationIDs? : int[], All : bool = false)
 | **Service** | User service |
 | **Parameters** | `NotificationIDs`: the notifications to mark as read <br> `All`: when true, marks every one of the caller's notifications as read. Either `NotificationIDs` or `All` must be given. |
 | **Permissions** | Any logged-in user, for their own notifications only |
-| **Behavior** | 1. Searches the Notification table for the given ids (or all of the caller's unread notifications) and checks that each one belongs to the caller. A notification belonging to someone else is treated as not found. <br> 2. Sets `isRead` to true and adds a SyncOutbox row so the change appears at other stores |
-| **Returns** | The number of notifications marked as read and the caller's new unread count |
+| **Behavior** | 1. Searches the Notification table at each of the caller's known stores (see the module introduction) for the given ids (or all of the caller's unread notifications) and checks that each one belongs to the caller. A notification belonging to someone else is treated as not found. <br> 2. Sends the change to the node that holds each notification, which sets `isRead` to true and adds a SyncOutbox row so the change reaches its peers. Notifications at a store that cannot be reached stay unread. |
+| **Returns** | The number of notifications marked as read, the caller's new unread count, and `unreachableStoreIds` |
 | **Errors** | Neither `NotificationIDs` nor `All` given; notification not found; caller not logged in |
+
+###### RegisterPushDevice
+
+```js
+RegisterPushDevice(DeviceToken : string, Platform : string)
+```
+
+| | |
+| :---- | :---- |
+| **Service** | User service |
+| **Parameters** | `DeviceToken`: the device's push notification token from Firebase Cloud Messaging, at most 4,096 characters <br> `Platform`: `ios`, `android`, or `web` |
+| **Permissions** | Any signed-in user, for their own account only. The app calls it after sign-in and whenever Firebase Cloud Messaging gives the device a new token. |
+| **Behavior** | 1. Checks that `Platform` is valid and `DeviceToken` is not empty <br> 2. Inside `transaction.atomic()`, searches the PushDevice table for `DeviceToken`. If it already belongs to the caller, sets `lastSeenAt` to now. If it belongs to another user (someone else signed in on the same device), deletes that row first, since a device only receives one account's notifications. Otherwise creates a PushDevice row with `userId` set to the caller. Adds a SyncOutbox row for the changes. |
+| **Returns** | The PushDevice (id, platform, createdAt, lastSeenAt) and the caller's `notificationsOptIn`, so the app can ask the user to turn notifications on if they are off |
+| **Errors** | Invalid platform; device token missing or too long; not signed in |
+
+###### RemovePushDevice
+
+```js
+RemovePushDevice(DeviceToken : string)
+```
+
+| | |
+| :---- | :---- |
+| **Service** | User service |
+| **Parameters** | `DeviceToken`: the device's push notification token |
+| **Permissions** | Any signed-in user, for their own devices only. `EndSession()` also calls it. |
+| **Behavior** | 1. Searches the PushDevice table for `DeviceToken`. A device that belongs to someone else is treated as not found. <br> 2. Deletes the row and adds a SyncOutbox row, so no node sends to the device again |
+| **Returns** | True if the device was removed |
+| **Errors** | Device not found; not signed in |
+
+**Push delivery.** Whenever a node creates a Notification with a `userId`, it also sends it as a push notification through Firebase Cloud Messaging to each of that user's PushDevice rows, as long as the user's `notificationsOptIn` is true. The push is queued for the Celery worker after the transaction commits, so a slow push never delays the request, and a failed push never rolls back the Notification, which stays in the app. A token that Firebase Cloud Messaging reports as invalid or unregistered is deleted, as in `RemovePushDevice()`.
 
 ###### SubmitAppeal
 
 ```js
-SubmitAppeal(RequestedAction : string, Reason : string, TargetUserID? : int)
+SubmitAppeal(RequestedAction : string, Reason : string, TargetUserID? : uuid)
 ```
 
 | | |
@@ -1776,7 +1837,7 @@ SubmitAppeal(RequestedAction : string, Reason : string, TargetUserID? : int)
 ###### GetAppeals
 
 ```js
-GetAppeals(Statuses? : string[], StoreID? : int, TargetUserID? : int, AppealID? : int)
+GetAppeals(Statuses? : string[], StoreID? : uuid, TargetUserID? : uuid, AppealID? : uuid)
 ```
 
 | | |
@@ -1791,7 +1852,7 @@ GetAppeals(Statuses? : string[], StoreID? : int, TargetUserID? : int, AppealID? 
 ###### ReviewAppeal
 
 ```js
-ReviewAppeal(AppealID : int, Approve : bool, ReviewNotes : string)
+ReviewAppeal(AppealID : uuid, Approve : bool, ReviewNotes : string)
 ```
 
 | | |
@@ -1806,7 +1867,7 @@ ReviewAppeal(AppealID : int, Approve : bool, ReviewNotes : string)
 ###### RegisterStore
 
 ```js
-RegisterStore(Name : string, RegionID : int, Address : string, Latitude : float, Longitude : float, TimeZone : string, OpeningHours : object, PublicKey : string)
+RegisterStore(Name : string, RegionID : uuid, Address : string, Latitude : float, Longitude : float, TimeZone : string, OpeningHours : object, PublicKey : string)
 ```
 
 | | |
@@ -1814,14 +1875,14 @@ RegisterStore(Name : string, RegionID : int, Address : string, Latitude : float,
 | **Service** | User service |
 | **Parameters** | `Name`: the store's display name <br> `RegionID`: the region the store belongs to <br> `Address`: the store's physical address <br> `Latitude`, `Longitude`: the store's coordinates <br> `TimeZone`: the store's IANA time zone name (e.g., `America/Denver`). Opening hours are in this time zone, and revenue is counted by the store's local date in it. <br> `OpeningHours`: a list of (dayOfWeek, openTime, closeTime), at most one for each day. `dayOfWeek` runs from 0 (Monday) to 6 (Sunday), and the times are in the store's local time. A day that is not listed is a day the store is closed. A `closeTime` earlier than `openTime` means the store closes after midnight. <br> `PublicKey`: the store node's public signing key. The node creates its own key pair during setup, and its private key never leaves the node. |
 | **Permissions** | A super_admin |
-| **Behavior** | 1. Checks that the region exists, the address is not already used by another store, the coordinates are in range, `TimeZone` is a valid IANA time zone name (one of Python's `zoneinfo.available_timezones()`), and each day's hours are valid (no day listed twice, and `openTime` is not the same as `closeTime`) <br> 2. Checks that `PublicKey` is a valid public key and is not used by any other store <br> 3. Finds the nearest supply hub. If no hub is within 1,000 miles, the store is still registered, and the result includes a warning, since nothing could supply it. <br> 4. Inside `transaction.atomic()`, creates the Store row with `isActive` set to false and a StoreHours row for each day in `OpeningHours`, and adds a SyncOutbox row for the Store and its StoreHours. The store is turned on with `UpdateStore()` once its node has received the global data and is ready to take orders. <br> 5. Writes an AuditLog entry |
-| **Returns** | The new Store (id, name, regionId, address, latitude, longitude, timeZone, isActive) with its StoreHours (dayOfWeek, openTime, closeTime), the nearest hub and its distance, and a warning if no hub is within 1,000 miles |
+| **Behavior** | 1. Checks that the region exists, the address is not already used by another store, the coordinates are in range, `TimeZone` is a valid IANA time zone name (one of Python's `zoneinfo.available_timezones()`), and each day's hours are valid (no day listed twice, and `openTime` is not the same as `closeTime`) <br> 2. Checks that `PublicKey` is a valid public key and is not used by any other node <br> 3. Finds the nearest supply hub. If no hub is within 1,000 miles, the store is still registered, and the result includes a warning, since nothing could supply it. <br> 4. Inside `transaction.atomic()`, creates the Store row with `isActive` set to false, the store's Node row with its `publicKey`, and a StoreHours row for each day in `OpeningHours`, and adds a SyncOutbox row for the Store, its Node, and its StoreHours. The store is turned on with `UpdateStore()` once its node has received the global data and is ready to take orders. <br> 5. Writes an AuditLog entry |
+| **Returns** | The new Store (id, name, regionId, address, latitude, longitude, timeZone, isActive) with its StoreHours (dayOfWeek, openTime, closeTime), its node id, the nearest hub and its distance, and a warning if no hub is within 1,000 miles |
 | **Errors** | Region not found; address already in use; coordinates out of range; time zone invalid; opening hours invalid; public key invalid or already in use; caller not permitted |
 
 ###### UpdateStore
 
 ```js
-UpdateStore(StoreID : int, Name? : string, Address? : string, Latitude? : float, Longitude? : float, TimeZone? : string, OpeningHours? : object, IsActive? : bool)
+UpdateStore(StoreID : uuid, Name? : string, Address? : string, Latitude? : float, Longitude? : float, TimeZone? : string, OpeningHours? : object, IsActive? : bool)
 ```
 
 | | |
@@ -1829,24 +1890,24 @@ UpdateStore(StoreID : int, Name? : string, Address? : string, Latitude? : float,
 | **Service** | User service |
 | **Parameters** | `StoreID`; every other parameter is optional, and only the fields that are given are changed <br> `IsActive`: turns the store on or off. A store's region cannot be changed, since its staff and supply scopes depend on it. |
 | **Permissions** | An admin for the store, for `OpeningHours` only; a super_admin, for every field. Admins cannot change the store list, so only a super_admin can change the other fields. |
-| **Behavior** | 1. Searches for the store and checks each field given, as in `RegisterStore()` <br> 2. Inside `transaction.atomic()`, updates the Store row. When `OpeningHours` is given, it replaces the whole week: each listed day's StoreHours row is created or has its `openTime` and `closeTime` updated, and the rows for days that are not listed are deleted. Adds a SyncOutbox row for the Store and for any StoreHours rows that were created, updated, or deleted. <br> 3. **Opening hours:** orders already scheduled outside the new hours are kept, and their users are sent a Notification so they can change or cancel them <br> 4. **Turning off:** the store stops taking new orders, and orders already placed are still finished. Turning a store on is only allowed while it has a public key (see `RevokeStoreKey()`). <br> 5. **New location:** lists any SupplySchedules whose hub is now more than 1,000 miles away, so a logistics_manager can move them <br> 6. **New time zone:** opening hours keep the same local times in the new time zone. Revenue already calculated for past days is not recalculated; later days use the new time zone. <br> 7. Writes an AuditLog entry with the before and after values |
+| **Behavior** | 1. Searches for the store and checks each field given, as in `RegisterStore()` <br> 2. Inside `transaction.atomic()`, updates the Store row. When `OpeningHours` is given, it replaces the whole week: each listed day's StoreHours row is created or has its `openTime` and `closeTime` updated, and the rows for days that are not listed are deleted. Adds a SyncOutbox row for the Store and for any StoreHours rows that were created, updated, or deleted. <br> 3. **Opening hours:** orders already scheduled outside the new hours are kept, and their users are sent a Notification so they can change or cancel them <br> 4. **Turning off:** the store stops taking new orders, and orders already placed are still finished. Turning a store on is only allowed while its node's key is not revoked (see `RevokeNodeKey()`). <br> 5. **New location:** lists any SupplySchedules whose hub is now more than 1,000 miles away, so a logistics_manager can move them <br> 6. **New time zone:** opening hours keep the same local times in the new time zone. Revenue already calculated for past days is not recalculated; later days use the new time zone. <br> 7. Writes an AuditLog entry with the before and after values |
 | **Returns** | The updated Store, and any warnings from steps 3 and 5 |
-| **Errors** | Store not found; any check from `RegisterStore()`; store has no public key (when turning on); caller not permitted |
+| **Errors** | Store not found; any check from `RegisterStore()`; store's key is revoked (when turning on); caller not permitted |
 
 ###### RegisterSupplyHub
 
 ```js
-RegisterSupplyHub(Name : string, RegionID : int, Address : string, Latitude : float, Longitude : float, TimeZone : string)
+RegisterSupplyHub(Name : string, RegionID : uuid, Address : string, Latitude : float, Longitude : float, TimeZone : string, PublicKey : string)
 ```
 
 | | |
 | :---- | :---- |
 | **Service** | User service |
-| **Parameters** | `Name`: the hub's display name <br> `RegionID`: the region the hub belongs to <br> `Address`: the hub's physical address <br> `Latitude`, `Longitude`: the hub's coordinates, used for the 1,000-mile delivery limit <br> `TimeZone`: the hub's IANA time zone name (e.g., `America/Denver`), used for the hub's local dates |
+| **Parameters** | `Name`: the hub's display name <br> `RegionID`: the region the hub belongs to <br> `Address`: the hub's physical address <br> `Latitude`, `Longitude`: the hub's coordinates, used for the 1,000-mile delivery limit <br> `TimeZone`: the hub's IANA time zone name (e.g., `America/Denver`), used for the hub's local dates <br> `PublicKey`: the hub node's public signing key, created by the node during setup as in `RegisterStore()` |
 | **Permissions** | A super_admin |
-| **Behavior** | 1. Checks that the region exists, the address is not already used by another hub, the coordinates are in range, and `TimeZone` is a valid IANA time zone name, as in `RegisterStore()` <br> 2. Inside `transaction.atomic()`, creates the SupplyHub row and adds a SyncOutbox row <br> 3. Lists the stores in the region that are more than 1,000 miles from the hub, since this hub cannot supply them <br> 4. Writes an AuditLog entry |
-| **Returns** | The new SupplyHub (id, name, regionId, address, latitude, longitude, timeZone) and the stores in the region it cannot reach |
-| **Errors** | Region not found; address already in use; coordinates out of range; time zone invalid; caller not permitted |
+| **Behavior** | 1. Checks that the region exists, the address is not already used by another hub, the coordinates are in range, `TimeZone` is a valid IANA time zone name, and `PublicKey` is a valid public key not used by any other node, as in `RegisterStore()` <br> 2. Inside `transaction.atomic()`, creates the SupplyHub row and the hub's Node row with its `publicKey`, and adds a SyncOutbox row for both <br> 3. Lists the stores in the region that are more than 1,000 miles from the hub, since this hub cannot supply them <br> 4. Writes an AuditLog entry |
+| **Returns** | The new SupplyHub (id, name, regionId, address, latitude, longitude, timeZone), its node id, and the stores in the region it cannot reach |
+| **Errors** | Region not found; address already in use; coordinates out of range; time zone invalid; public key invalid or already in use; caller not permitted |
 
 ##### Authentication service
 
@@ -1868,7 +1929,7 @@ AuthenticateUser(UsernameOrEmail : string, Password : string)
 ###### SendConfirmationEmail
 
 ```js
-SendConfirmationEmail(UserID : int)
+SendConfirmationEmail(UserID : uuid)
 ```
 
 | | |
@@ -1915,22 +1976,22 @@ AcceptAgreement(AgreementVersion : string)
 ###### EndSession
 
 ```js
-EndSession(Token : string)
+EndSession(Token : string, DeviceToken? : string)
 ```
 
 | | |
 | :---- | :---- |
 | **Service** | Authentication service |
-| **Parameters** | `Token`: the caller's login token |
+| **Parameters** | `Token`: the caller's login token <br> `DeviceToken`: the device's push notification token, if it registered one with `RegisterPushDevice()` |
 | **Permissions** | The token's owner |
-| **Behavior** | 1. Revokes the login token so it can no longer be used <br> 2. The app deletes its stored copy of the token |
+| **Behavior** | 1. Revokes the login token so it can no longer be used <br> 2. If `DeviceToken` is given, calls `RemovePushDevice()` so the signed-out device stops receiving the user's notifications. A device that is not found is ignored. <br> 3. The app deletes its stored copy of the token |
 | **Returns** | True if the user was signed out |
 | **Errors** | Token invalid |
 
 ###### GetAccessibleInterfaces
 
 ```js
-GetAccessibleInterfaces(UserID : int)
+GetAccessibleInterfaces(UserID : uuid)
 ```
 
 | | |
@@ -1956,7 +2017,7 @@ This function only tells the app which screens to show. Every function still che
 ###### SetUserFrozen
 
 ```js
-SetUserFrozen(UserID : int, Frozen : bool)
+SetUserFrozen(UserID : uuid, Frozen : bool)
 ```
 
 | | |
@@ -1968,27 +2029,27 @@ SetUserFrozen(UserID : int, Frozen : bool)
 | **Returns** | True if the operation succeeded, or an error |
 | **Errors** | User not found; caller not permitted |
 
-###### RevokeStoreKey
+###### RevokeNodeKey
 
 ```js
-RevokeStoreKey(StoreID : int, Reason : string, NewPublicKey? : string)
+RevokeNodeKey(NodeID : uuid, Reason : string, NewPublicKey? : string)
 ```
 
 | | |
 | :---- | :---- |
 | **Service** | Authentication service |
-| **Parameters** | `StoreID`: the store whose key is revoked <br> `Reason`: why the key is being revoked (e.g., the store node was hacked), 10 to 1,000 characters <br> `NewPublicKey`: the store's new public key, once its node has been rebuilt and has created a new key pair. When left out, the store is left with no key until this function is called again with one. |
+| **Parameters** | `NodeID`: the store or supply hub node whose key is revoked <br> `Reason`: why the key is being revoked (e.g., the node was hacked), 10 to 1,000 characters <br> `NewPublicKey`: the node's new public key, once it has been rebuilt and has created a new key pair. When left out, the node's key stays revoked until this function is called again with one. |
 | **Permissions** | A super_admin |
-| **Behavior** | 1. Searches for the store. `NewPublicKey`, if given, must be a valid public key that is not the old key and is not used by any other store. <br> 2. Inside `transaction.atomic()`, replaces the store's `publicKey` with `NewPublicKey`, or clears it. A store with no key is turned off (`isActive` set to false). Adds a SyncOutbox row. <br> 3. Sends the change to every node right away instead of waiting for the next sync. From then on, every node rejects changes signed with the old key, since they no longer match the store's `publicKey`, including changes that arrive late. <br> 4. Once the store has a new key, any of its changes that other nodes had not yet accepted are signed again with the new key and sent again from its SyncOutbox, so no real changes are lost <br> 5. Writes an AuditLog entry (`store key revoked`) with the reason, and sends a Notification to the other super_admins and to the store's managers and admins |
-| **Returns** | The store (id, name, isActive) and whether it now has a key |
-| **Errors** | Store not found; reason missing, too short, or too long; new key invalid, the same as the old key, or used by another store; caller not permitted |
+| **Behavior** | 1. Searches for the node in the Node table. `NewPublicKey`, if given, must be a valid public key that is not the old key and is not used by any other node. A node whose key is already revoked must be given a `NewPublicKey`. <br> 2. Inside `transaction.atomic()`, sets the node's `keyRevokedAt` to now and turns off its store or supply hub (`isActive` set to false). If `NewPublicKey` is given, replaces `publicKey` with it and clears `keyRevokedAt`; the store or hub stays off until it is turned back on (see `UpdateStore()`). Adds a SyncOutbox row. <br> 3. Sends the change to every node right away instead of waiting for the next sync. From then on, every node rejects changes and login tokens signed with the old key, including changes that arrive late, since they are signed by a revoked key or no longer match the node's `publicKey`. <br> 4. Once the node has a new key, any of its changes that other nodes had not yet accepted are signed again with the new key and sent again from its SyncOutbox, so no real changes are lost <br> 5. Writes an AuditLog entry (`store key revoked` or `hub key revoked`) with the reason, and sends a Notification to the other super_admins and, for a store, to the store's managers and admins |
+| **Returns** | The node (id, storeId, supplyHubId, keyRevokedAt) and whether its store or hub is active |
+| **Errors** | Node not found; reason missing, too short, or too long; key already revoked and no new key given; new key invalid, the same as the old key, or used by another node; caller not permitted |
 
 ##### Recommendation service
 
 ###### GetOrderHistory
 
 ```js
-GetOrderHistory(UserID : int)
+GetOrderHistory(UserID : uuid)
 ```
 
 | | |
@@ -1996,15 +2057,15 @@ GetOrderHistory(UserID : int)
 | **Service** | Recommendation service |
 | **Parameters** | `UserID`: the user whose orders are returned |
 | **Permissions** | The user themselves; an admin for the user's store; a super_admin |
-| **Behavior** | 1. Searches the Order table for orders with this `userId`, newest first, including their drinks |
-| **Returns** | A list of Orders, or an error |
+| **Behavior** | 1. Searches the Order table at each of the user's known stores (see the module introduction) for orders with this `userId`, including their drinks, and merges the results newest first |
+| **Returns** | A list of Orders and `unreachableStoreIds`, or an error |
 | **Errors** | User not found; caller not permitted |
 
 ###### AddFavoriteDrink / RemoveFavoriteDrink
 
 ```js
-AddFavoriteDrink(UserID : int, DrinkID : int)
-RemoveFavoriteDrink(UserID : int, DrinkID : int)
+AddFavoriteDrink(UserID : uuid, DrinkID : uuid)
+RemoveFavoriteDrink(UserID : uuid, DrinkID : uuid)
 ```
 
 | | |
@@ -2019,7 +2080,7 @@ RemoveFavoriteDrink(UserID : int, DrinkID : int)
 ###### GetFavoriteDrinks
 
 ```js
-GetFavoriteDrinks(UserID : int)
+GetFavoriteDrinks(UserID : uuid)
 ```
 
 | | |
@@ -2034,7 +2095,7 @@ GetFavoriteDrinks(UserID : int)
 ###### RateDrink
 
 ```js
-RateDrink(UserID : int, DrinkID : int, OrderID : int, Rating : int, Comment? : string)
+RateDrink(UserID : uuid, DrinkID : uuid, OrderID : uuid, Rating : int, Comment? : string)
 ```
 
 | | |
@@ -2051,6 +2112,8 @@ RateDrink(UserID : int, DrinkID : int, OrderID : int, Rating : int, Comment? : s
 
 
 The Order Management Module is split into the three services described in the High-Level Design: the Order service, the Payment service, and the Order completion service. As in the User Management Module, the caller's identity, role, and store scope come from their login token, not from values the app sends. Orders are store-local data. Each order is written only by the store node that owns it, and every write also adds a SyncOutbox row in the same transaction. Staff can only see orders for the stores in their scope (`Order.objects.for_user()`).
+
+When a function in this module (or in the AI Chatbot Module) "sends the user a Notification" about an order placed by a general user, the Notification is created with `userId` null and `orderId` set to the order. The general user reads it with `GetOrderNotifications()`. No push notification is sent for it, since push devices belong to user accounts.
 
 An order moves through the following statuses. No other transitions are allowed.
 
@@ -2069,25 +2132,27 @@ An order moves through the following statuses. No other transitions are allowed.
 
 ##### Order service
 
+Each store sets its own sales tax rate in its node's configuration, not in the database. An order's **tax** is its subtotal (the sum of `quantity × unitPrice` over its OrderItems) times the store's rate, rounded to the cent. The order stores the tax in `taxAmount` and the subtotal plus the tax in `totalPrice`. A free remake has a `taxAmount` and `totalPrice` of 0.
+
 ###### CreateOrder
 
 ```js
-CreateOrder(UserID? : int, StoreID : int, Items : OrderItem[], StartMethod : string, ScheduledReadyTime? : datetime, StripeID? : string, OriginalOrderID? : int)
+CreateOrder(UserID? : uuid, StoreID : uuid, Items : OrderItem[], StartMethod : string, ScheduledReadyTime? : datetime, OriginalOrderID? : uuid)
 ```
 
 | | |
 | :---- | :---- |
 | **Service** | Order service |
-| **Parameters** | `UserID`: the user placing the order; left out for general users ordering without an account <br> `StoreID`: the store that will make the order <br> `Items`: a list of (drinkId, quantity) pairs; must contain at least one item <br> `StartMethod`: `start_button`, `scheduled_time`, or `geolocation` <br> `ScheduledReadyTime`: when the user wants the order ready; required when `StartMethod` is `scheduled_time` <br> `StripeID`: the Stripe PaymentIntent id from checkout, if the order has been paid for <br> `OriginalOrderID`: the order being remade, for free remakes only |
+| **Parameters** | `UserID`: the user placing the order; left out for general users ordering without an account <br> `StoreID`: the store that will make the order <br> `Items`: a list of (drinkId, quantity) pairs; must contain at least one item <br> `StartMethod`: `start_button`, `scheduled_time`, or `geolocation` <br> `ScheduledReadyTime`: when the user wants the order ready; required when `StartMethod` is `scheduled_time` <br> `OriginalOrderID`: the order being remade, for free remakes only |
 | **Permissions** | Anyone can create an order for themselves. If `UserID` is given, it must match the caller's login token. Only the AI Chatbot Module's Remake service and staff for the original order's store can set `OriginalOrderID`. |
-| **Behavior** | 1. Checks that the store exists, is active, and (for `start_button`) is open now. A `ScheduledReadyTime` must be in the future and at a time the store is open. A store is **open** at a given time when that time, converted to the store's `timeZone`, falls between `openTime` and `closeTime` of that day's StoreHours row, or of the previous day's row when that row closes after midnight. A day with no row is closed. <br> 2. Checks that every drink exists, is active, and that the store has stock of each drink's ingredients. Stock is not reduced yet; it is reduced when the order moves to `in_progress`. <br> 3. Inside `transaction.atomic()`, creates the Order row with `storeId`, `userId`, `startMethod`, `scheduledReadyTime`, and `createdAt`. The status is `scheduled` for `scheduled_time` and `waiting_to_start` otherwise. <br> 4. Creates an OrderItem row for each item, copying the drink's current `basePrice` into `unitPrice` <br> 5. Calculates `totalPrice` from the OrderItems on the server. Prices sent by the app are ignored. A remake order has a `totalPrice` of 0. <br> 6. Generates a unique `pickupCode` and the order's QRCode row <br> 7. Adds a SyncOutbox row for the Order and its OrderItems <br> 8. If `StripeID` is given, passes it to the Payment service, which verifies the PaymentIntent with Stripe and creates the Payment row <br> 9. Sends the user an order update Notification |
+| **Behavior** | 1. Checks that the store exists, is active, and (for `start_button`) is open now. A `ScheduledReadyTime` must be in the future and at a time the store is open. A store is **open** at a given time when that time, converted to the store's `timeZone`, falls between `openTime` and `closeTime` of that day's StoreHours row, or of the previous day's row when that row closes after midnight. A day with no row is closed. For `geolocation`, a signed-in user's `locationOptIn` must be true. General users have no account setting, so the app relies on the device's location permission for them. <br> 2. Checks that every drink exists, is active, and that the store has stock of each drink's ingredients. Stock is not reduced yet; it is reduced when the order moves to `in_progress`. <br> 3. Inside `transaction.atomic()`, creates the Order row with `storeId`, `userId`, `startMethod`, `scheduledReadyTime`, and `createdAt`. The status is `scheduled` for `scheduled_time` and `waiting_to_start` otherwise. <br> 4. Creates an OrderItem row for each item, copying the drink's current `basePrice` into `unitPrice` <br> 5. Calculates `taxAmount` and `totalPrice` from the OrderItems on the server, using the store's tax rate (see above). Prices sent by the app are ignored. A remake order has a `taxAmount` and `totalPrice` of 0. <br> 6. Generates a unique `pickupCode` and the order's QRCode row <br> 7. Adds a SyncOutbox row for the Order and its OrderItems <br> 8. Sends the user an order update Notification <br> The order is created unpaid. The app then pays for it with `StartCardPayment()` (see the Payment service), and the order cannot start until it is paid in full. |
 | **Returns** | The new Order (see `GetOrderInfo()`), or an error |
-| **Errors** | No items given; drink not found or inactive; ingredient out of stock; store not found, inactive, or closed; scheduled time invalid; payment could not be verified; caller not permitted |
+| **Errors** | No items given; drink not found or inactive; ingredient out of stock; store not found, inactive, or closed; scheduled time invalid; `geolocation` chosen while location is turned off in the user's settings; caller not permitted |
 
 ###### GetOrderInfo
 
 ```js
-GetOrderInfo(OrderID : int, PickupCode? : string)
+GetOrderInfo(OrderID : uuid, PickupCode? : string)
 ```
 
 | | |
@@ -2096,13 +2161,13 @@ GetOrderInfo(OrderID : int, PickupCode? : string)
 | **Parameters** | `OrderID`: the order to look up <br> `PickupCode`: required for general users, who have no login token to prove the order is theirs |
 | **Permissions** | The user who placed the order; a general user who gives the order's `PickupCode`; a manager or admin for the order's store; a super_admin |
 | **Behavior** | 1. Searches for the order in the caller's scoped Order table. If the order belongs to another store, the request is sent to that store's node, or to a peer holding its backup copy if that node is offline. <br> 2. Loads the order's OrderItems and each item's Drink with its DrinkIngredients <br> 3. Loads the order's Payments and any Refunds |
-| **Returns** | The Order (id, userId, storeId, status, startMethod, scheduledReadyTime, totalPrice, originalOrderId, createdAt, startedAt, readyAt, pickedUpAt), its items (drink details, quantity, unitPrice), and a payment summary (amount, paymentMethod, paymentStatus, refunded amount). `pickupCode`, the QR code, and `coolerId` are only returned to the user who placed the order and to staff for the order's store. Card details are never returned. |
+| **Returns** | The Order (id, userId, storeId, status, startMethod, scheduledReadyTime, taxAmount, totalPrice, originalOrderId, createdAt, startedAt, readyAt, pickedUpAt), its items (drink details, quantity, unitPrice), and a payment summary (amount, paymentMethod, paymentStatus, refunded amount). `pickupCode`, the QR code, and `coolerId` are only returned to the user who placed the order and to staff for the order's store. Card details are never returned. |
 | **Errors** | Order not found; pickup code incorrect; caller not permitted. An order outside the caller's scope returns "not found" so callers cannot tell which order IDs exist. |
 
 ###### UpdateOrder
 
 ```js
-UpdateOrder(OrderID : int, Status? : string, AddItems? : OrderItem[], RemoveItems? : int[], StartMethod? : string, ScheduledReadyTime? : datetime, CoolerID? : int)
+UpdateOrder(OrderID : uuid, Status? : string, AddItems? : OrderItem[], RemoveItems? : uuid[], StartMethod? : string, ScheduledReadyTime? : datetime, CoolerID? : uuid)
 ```
 
 | | |
@@ -2110,14 +2175,14 @@ UpdateOrder(OrderID : int, Status? : string, AddItems? : OrderItem[], RemoveItem
 | **Service** | Order service |
 | **Parameters** | `OrderID`; every other parameter is optional, and only the fields that are given are changed <br> `Status`: the new status (see the status table above) <br> `AddItems`: a list of (drinkId, quantity) pairs to add <br> `RemoveItems`: a list of drink ids to remove <br> `StartMethod`, `ScheduledReadyTime`: change how or when the order starts <br> `CoolerID`: the pickup cooler the order was placed in; required when `Status` is `ready` |
 | **Permissions** | The user who placed the order may change items, `StartMethod`, and `ScheduledReadyTime`, start the order (`in_progress` with `start_button`), and cancel it. The store system and staff for the order's store may make any allowed status change and set `CoolerID`. A super_admin may cancel any order. |
-| **Behavior** | 1. Searches for the order in the caller's scoped Order table <br> 2. Rejects changes to items, `StartMethod`, and `ScheduledReadyTime` once `startedAt` is set. Items also cannot change once a payment has succeeded; the user cancels and orders again instead. <br> 3. Adds or removes OrderItem rows and recalculates `totalPrice`. The order must still have at least one item afterward. <br> 4. If `Status` is given, checks that the change is allowed by the status table, then: <br> &nbsp;&nbsp;• `in_progress`: checks that the order is paid in full (see the Payment service; free remakes always are) and that the order has no Refund waiting for review (see `RequestRefund()`), sets `startedAt`, and adds InventoryUsage rows (reason `order`) for each ingredient used <br> &nbsp;&nbsp;• `ready`: sets `readyAt` and `coolerId`, marks the PickupCooler as in use, and sends the user a pickup Notification with the QR code <br> &nbsp;&nbsp;• `picked_up` / `thrown_out`: sets `pickedUpAt` (for `picked_up`) and frees the PickupCooler <br> &nbsp;&nbsp;• `canceled`: calls `RefundPayment()` for every successful payment, so the order is refunded automatically. If the order already has Refund rows that are `requested` or `approved` (see `RequestRefund()` and `ReviewRefund()`), the Payment service completes those rows instead of creating new ones, so a payment is never refunded twice. Inventory is not touched because the drinks were never made. <br> 5. Adds a SyncOutbox row for the change, inside the same transaction as steps 3 and 4 <br> 6. Sends the user an order update Notification for any status change, and writes an AuditLog entry when staff cancel an order |
+| **Behavior** | 1. Searches for the order in the caller's scoped Order table <br> 2. Rejects changes to items, `StartMethod`, and `ScheduledReadyTime` once `startedAt` is set. Items also cannot change once a payment has succeeded; the user cancels and orders again instead. <br> 3. Adds or removes OrderItem rows and recalculates `taxAmount` and `totalPrice`. The order must still have at least one item afterward. <br> 4. If `Status` is given, checks that the change is allowed by the status table, then: <br> &nbsp;&nbsp;• `in_progress`: checks that the order is paid in full (see the Payment service; free remakes always are) and that the order has no Refund waiting for review (see `RequestRefund()`), sets `startedAt`, and adds InventoryUsage rows (reason `order`) for each ingredient used <br> &nbsp;&nbsp;• `ready`: sets `readyAt` and `coolerId`, marks the PickupCooler as in use, and sends the user a pickup Notification with the QR code <br> &nbsp;&nbsp;• `picked_up` / `thrown_out`: sets `pickedUpAt` (for `picked_up`) and frees the PickupCooler <br> &nbsp;&nbsp;• `canceled`: calls `RefundPayment()` for every successful payment, so the order is refunded automatically. If the order already has Refund rows that are `requested` or `approved` (see `RequestRefund()` and `ReviewRefund()`), the Payment service completes those rows instead of creating new ones, so a payment is never refunded twice. Inventory is not touched because the drinks were never made. <br> 5. Adds a SyncOutbox row for the change, inside the same transaction as steps 3 and 4 <br> 6. Sends the user an order update Notification for any status change, and writes an AuditLog entry when staff cancel an order |
 | **Returns** | The updated Order (see `GetOrderInfo()`), or an error |
 | **Errors** | Order not found; status change not allowed; order already started; order already paid (for item changes); order not paid in full (for `in_progress`); refund waiting for review (for `in_progress`); order would have no items; drink not found or inactive; cooler not found or in use; caller not permitted |
 
 ###### GetStoreOrders
 
 ```js
-GetStoreOrders(StoreID : int, Statuses? : string[], StartDate? : date, EndDate? : date, Before? : datetime, Limit : int = 50)
+GetStoreOrders(StoreID : uuid, Statuses? : string[], StartDate? : date, EndDate? : date, Before? : datetime, Limit : int = 50)
 ```
 
 | | |
@@ -2126,7 +2191,7 @@ GetStoreOrders(StoreID : int, Statuses? : string[], StartDate? : date, EndDate? 
 | **Parameters** | `StoreID`: the store whose orders are listed <br> `Statuses`: limits the result to these statuses; when left out, only active orders are returned (`scheduled`, `waiting_to_start`, `in_progress`, `ready`) <br> `StartDate`, `EndDate`: limits the result to orders created in this range, for order history <br> `Before`: returns orders created before this time, for loading older pages <br> `Limit`: the number of orders to return (default 50, at most 200) |
 | **Permissions** | A manager or admin for the store; a super_admin; the store system |
 | **Behavior** | 1. Searches the caller's scoped Order table for the store, filtered by the parameters given <br> 2. Loads each order's OrderItems and payment summary <br> 3. Sorts active orders by when they need to be ready (`scheduledReadyTime`, or `createdAt` if there is none), so the queue shows the most urgent order first. Order history is sorted newest first. <br> 4. Marks orders that are on hold for a refund request (see `RequestRefund()`) |
-| **Returns** | A list of orders (id, status, startMethod, scheduledReadyTime, totalPrice, originalOrderId, coolerId, createdAt, startedAt, readyAt, pickedUpAt, `isOnHold`), each with its items (drink name, quantity) and payment status. The user's username is included for account users; emails are never returned. `pickupCode` and the QR code are left out of the list and are only returned by `GetOrderInfo()`. |
+| **Returns** | A list of orders (id, status, startMethod, scheduledReadyTime, taxAmount, totalPrice, originalOrderId, coolerId, createdAt, startedAt, readyAt, pickedUpAt, `isOnHold`), each with its items (drink name, quantity) and payment status. The user's username is included for account users; emails are never returned. `pickupCode` and the QR code are left out of the list and are only returned by `GetOrderInfo()`. |
 | **Errors** | Store not found; invalid status; invalid date range; limit out of range; caller not permitted |
 
 ##### Payment service
@@ -2138,7 +2203,7 @@ An order is **paid in full** when its successful payments, minus their completed
 ###### StartCardPayment
 
 ```js
-StartCardPayment(OrderID : int, Amount? : float, PickupCode? : string)
+StartCardPayment(OrderID : uuid, Amount? : float, PickupCode? : string)
 ```
 
 | | |
@@ -2160,7 +2225,7 @@ ConfirmCardPayment(ProcessorPaymentID : string)
 | :---- | :---- |
 | **Service** | Payment service |
 | **Parameters** | `ProcessorPaymentID`: the Stripe PaymentIntent id |
-| **Permissions** | Stripe's webhook (the request's Stripe signature is checked); the app, after checkout; `CreateOrder()`, when it is given a `StripeID` |
+| **Permissions** | Stripe's webhook (the request's Stripe signature is checked); the app, after checkout |
 | **Behavior** | 1. Searches for the Payment with this `processorPaymentId`. If it is already `successful` or `failed`, returns it unchanged, so the webhook and the app can both call this safely. <br> 2. Retrieves the PaymentIntent from Stripe. The status the caller sends is never trusted. <br> 3. Checks that the PaymentIntent's amount, currency, and order id match the Payment. A mismatch marks the Payment `failed` and writes an AuditLog entry. <br> 4. Inside `transaction.atomic()`, sets `paymentStatus` to `successful` (Stripe status `succeeded`) or `failed` (`canceled` or `requires_payment_method`) and sets `createdAt`. A payment that is still `processing` stays `pending`. Adds a SyncOutbox row. <br> 5. If the order was canceled before the payment succeeded, calls `RefundPayment()` straight away <br> 6. Sends the user an order update Notification saying the payment was received, or that it failed and they should try again |
 | **Returns** | The Payment (id, amount, paymentStatus, createdAt) and whether the order is now paid in full |
 | **Errors** | Payment not found; amount or order does not match; Stripe could not be reached (the Payment stays pending and `ProcessQueuedPayments()` checks it again later); webhook signature invalid |
@@ -2168,7 +2233,7 @@ ConfirmCardPayment(ProcessorPaymentID : string)
 ###### PayWithPoints
 
 ```js
-PayWithPoints(OrderID : int, Points : int)
+PayWithPoints(OrderID : uuid, Points : int)
 ```
 
 | | |
@@ -2183,7 +2248,7 @@ PayWithPoints(OrderID : int, Points : int)
 ###### RefundPayment
 
 ```js
-RefundPayment(PaymentID : int, RefundID? : int)
+RefundPayment(PaymentID : uuid, RefundID? : uuid)
 ```
 
 | | |
@@ -2191,7 +2256,7 @@ RefundPayment(PaymentID : int, RefundID? : int)
 | **Service** | Payment service |
 | **Parameters** | `PaymentID`: the payment to refund <br> `RefundID`: an existing `requested` or `approved` Refund for this payment to complete; when left out, a new Refund is created for everything not yet refunded |
 | **Permissions** | Called only by other functions: `UpdateOrder()` when an order is canceled, `ReviewRefund()`, `ConfirmCardPayment()`, and `ProcessQueuedPayments()`. Not exposed to the app. |
-| **Behavior** | 1. Searches for the payment. It must be `successful`, and the order must not have started. <br> 2. Uses the given Refund, or creates one with status `approved` for the payment's amount minus anything already refunded <br> 3. **Card:** creates a Stripe Refund for the Refund's amount, using the Refund's id as the idempotency key so a retry can never refund twice. When Stripe confirms it, sets the Refund to `completed`. If Stripe fails, the Refund stays `approved` and `ProcessQueuedPayments()` retries it. <br> 4. **Loyalty points:** sends the refund to the user's home store, which adds a PointsTransaction of type `refunded`, and sets the Refund to `completed` <br> 5. Adds a SyncOutbox row. If the payment was made before today, `CalculateDailyRevenue()` is run again for that day. <br> 6. Sends the user an order update Notification with the amount refunded |
+| **Behavior** | 1. Searches for the payment. It must be `successful`, and the order must not have started. <br> 2. Uses the given Refund, or creates one with status `approved` for the payment's amount minus anything already refunded <br> 3. **Card:** creates a Stripe Refund for the Refund's amount, using the Refund's id as the idempotency key so a retry can never refund twice. When Stripe confirms it, sets the Refund to `completed`. If Stripe fails, the Refund stays `approved` and `ProcessQueuedPayments()` retries it. <br> 4. **Loyalty points:** sends the refund to the user's home store, which adds a PointsTransaction of type `refunded`, and sets the Refund to `completed` <br> 5. Adds a SyncOutbox row. The refund is counted in the revenue of the day it is completed (see `CalculateDailyRevenue()`). <br> 6. Sends the user an order update Notification with the amount refunded |
 | **Returns** | The Refund (id, paymentId, amount, status) |
 | **Errors** | Payment or refund not found; payment not successful; refund does not belong to the payment; nothing left to refund; order already started. A Stripe failure is not returned as an error; the Refund stays `approved` and is retried. |
 
@@ -2215,7 +2280,7 @@ Revenue is calculated on each store's node from that store's own Payments, Refun
 ###### CalculateDailyRevenue
 
 ```js
-CalculateDailyRevenue(StoreID : int, Date : date)
+CalculateDailyRevenue(StoreID : uuid, Date : date)
 ```
 
 | | |
@@ -2223,14 +2288,14 @@ CalculateDailyRevenue(StoreID : int, Date : date)
 | **Service** | Payment service |
 | **Parameters** | `StoreID`: the store to calculate revenue for <br> `Date`: the day to calculate |
 | **Permissions** | Run only by the store node. Not exposed to the app. |
-| **Behavior** | 1. Runs every night shortly after the store closes, for that day. It also runs again for a past day whenever something changes that day's totals: a Refund on a payment from that day is completed, a StoreExpense for that day is added, or a payment from that day arrives late through sync. <br> 2. Adds up `grossAmount` from the Payments with `paymentStatus` successful whose `createdAt` is on `Date`. Only card payments are counted; loyalty point payments are not money received. <br> 3. Adds up `refundAmount` from the Refunds with status `completed` whose `createdAt` is on `Date` <br> 4. Adds up `expenseAmount` from the StoreExpenses whose `date` is `Date` <br> 5. Sets `netAmount` to `grossAmount − refundAmount − expenseAmount` <br> 6. Inside `transaction.atomic()`, creates the Revenue row for (`StoreID`, `Date`) or replaces the existing one, since there is exactly one row per store per day, and sets `createdAt` |
+| **Behavior** | 1. Runs every night shortly after the store closes, for that day. It also runs again for a past day whenever something changes that day's totals: a StoreExpense for that day is added, or a payment or completed refund from that day arrives late through sync. <br> 2. Adds up `grossAmount` from the card Payments with `paymentStatus` successful whose `createdAt` is on `Date`. Loyalty point payments are not money received. <br> 3. Adds up `refundAmount` from the Refunds of card Payments with status `completed` whose `completedAt` is on `Date`. Refunds of loyalty point payments are not money returned. <br> 4. Revenue does not include sales tax, since it is owed to the state. Each payment and refund counts only its pre-tax share: `amount × (totalPrice − taxAmount) / totalPrice` of its order. <br> 5. Adds up `expenseAmount` from the StoreExpenses whose `date` is `Date`. `netAmount` is generated by the database from these three totals. <br> 6. Inside `transaction.atomic()`, creates the Revenue row for (`StoreID`, `Date`) or replaces the existing one, since there is exactly one row per store per day, and sets `createdAt` |
 | **Returns** | The Revenue row (storeId, date, grossAmount, refundAmount, expenseAmount, netAmount, createdAt) |
 | **Errors** | Store not found; date in the future |
 
 ###### GetRevenueReport
 
 ```js
-GetRevenueReport(StoreID? : int, StartDate : date, EndDate : date, GroupBy : string = "day")
+GetRevenueReport(StoreID? : uuid, StartDate : date, EndDate : date, GroupBy : string = "day")
 ```
 
 | | |
@@ -2245,7 +2310,7 @@ GetRevenueReport(StoreID? : int, StartDate : date, EndDate : date, GroupBy : str
 ###### AddStoreExpense
 
 ```js
-AddStoreExpense(StoreID : int, Category : string, Amount : float, Description : string, Date : date)
+AddStoreExpense(StoreID : uuid, Category : string, Amount : float, Description : string, Date : date)
 ```
 
 | | |
@@ -2260,7 +2325,7 @@ AddStoreExpense(StoreID : int, Category : string, Amount : float, Description : 
 ###### GetStoreExpenses
 
 ```js
-GetStoreExpenses(StoreID : int, StartDate : date, EndDate : date, Category? : string)
+GetStoreExpenses(StoreID : uuid, StartDate : date, EndDate : date, Category? : string)
 ```
 
 | | |
@@ -2294,7 +2359,7 @@ AdvanceScheduledOrders()
 ###### ReportUserLocation
 
 ```js
-ReportUserLocation(OrderID : int, Latitude : float, Longitude : float, PickupCode? : string)
+ReportUserLocation(OrderID : uuid, Latitude : float, Longitude : float, PickupCode? : string)
 ```
 
 | | |
@@ -2302,14 +2367,14 @@ ReportUserLocation(OrderID : int, Latitude : float, Longitude : float, PickupCod
 | **Service** | Order completion service |
 | **Parameters** | `OrderID`: the order waiting to start <br> `Latitude`, `Longitude`: the user's current location <br> `PickupCode`: required for general users |
 | **Permissions** | The user who placed the order; a general user who gives the order's `PickupCode`. The app sends this at most once every 15 seconds; extra requests are rejected. |
-| **Behavior** | 1. Searches for the order. Its `startMethod` must be `geolocation` and its status `waiting_to_start`. <br> 2. Works out the haversine distance from the location to the store's `latitude` and `longitude` <br> 3. If the user is within 500 yards, the order is paid in full, and it has no refund waiting for review, moves the order to `in_progress` <br> 4. The location is only used for this check. It is never saved to the database or written to logs. |
+| **Behavior** | 1. Searches for the order. Its `startMethod` must be `geolocation` and its status `waiting_to_start`. If the order has a `userId`, that user's `locationOptIn` must be true; if they turned it off after ordering, the app tells them to press start instead (`UpdateOrder()`). <br> 2. Works out the haversine distance from the location to the store's `latitude` and `longitude` <br> 3. If the user is within 500 yards, the order is paid in full, and it has no refund waiting for review, moves the order to `in_progress` <br> 4. The location is only used for this check. It is never saved to the database or written to logs. |
 | **Returns** | The distance to the store, whether the order was started, and, if it was not, the reason (e.g., too far away, not paid in full) |
-| **Errors** | Order not found; pickup code incorrect; order does not use geolocation or is not waiting to start; location invalid; too many requests; caller not permitted |
+| **Errors** | Order not found; pickup code incorrect; order does not use geolocation or is not waiting to start; location turned off in the user's settings; location invalid; too many requests; caller not permitted |
 
 ###### VerifyPickupCode
 
 ```js
-VerifyPickupCode(StoreID : int, PickupCode : string)
+VerifyPickupCode(StoreID : uuid, PickupCode : string)
 ```
 
 | | |
@@ -2354,7 +2419,7 @@ GetNearbyStores(Latitude? : float, Longitude? : float, Limit : int = 10)
 ###### GetOrderStats
 
 ```js
-GetOrderStats(StoreID? : int, StartDate : date, EndDate : date, GroupBy : string = "day")
+GetOrderStats(StoreID? : uuid, StartDate : date, EndDate : date, GroupBy : string = "day")
 ```
 
 | | |
@@ -2379,7 +2444,7 @@ An ingredient is **in stock** at a store when the store's Inventory row for it h
 ###### GetMenu
 
 ```js
-GetMenu(StoreID? : int, DrinkIDs? : int[])
+GetMenu(StoreID? : uuid, DrinkIDs? : uuid[])
 ```
 
 | | |
@@ -2387,20 +2452,20 @@ GetMenu(StoreID? : int, DrinkIDs? : int[])
 | **Service** | Product service |
 | **Parameters** | `StoreID`: the store the user is ordering from; when left out, availability is not checked <br> `DrinkIDs`: limits the result to these drinks; when left out, the whole menu is returned |
 | **Permissions** | Anyone, including general users without an account |
-| **Behavior** | 1. Searches the Drink table for drinks with `source = menu` and `isActive = true`. Seasonal drinks are only included when today is between `availableFrom` and `availableUntil`. If `DrinkIDs` is given, only those drinks are searched, and they may also be custom drinks. <br> 2. Loads each drink's DrinkIngredients and their Ingredients <br> 3. If `StoreID` is given, calls `CheckInventory()` for the store and marks each drink that cannot be made as unavailable. Unavailable drinks are still returned so the app can show them greyed out. <br> 4. Loads each drink's average rating and number of ratings from the Rating table |
-| **Returns** | A list of Drinks (id, name, size, iceLevel, basePrice, isSeasonal, availableUntil, average rating, number of ratings, `isAvailable`) and, for each drink, its ingredients (ingredientId, name, category, amount, unit). `isAvailable` is only present when `StoreID` is given. |
+| **Behavior** | 1. Searches the Drink table for drinks with `source = menu` and `isActive = true`. Seasonal drinks are marked _(C)_ in the High-Level Design and are not part of the current tables. If `DrinkIDs` is given, only those drinks are searched, and they may also be custom drinks. <br> 2. Loads each drink's DrinkIngredients and their Ingredients <br> 3. If `StoreID` is given, calls `CheckInventory()` for the store and marks each drink that cannot be made as unavailable. Unavailable drinks are still returned so the app can show them greyed out. <br> 4. Loads each drink's average rating and number of ratings from the Rating table |
+| **Returns** | A list of Drinks (id, name, size, iceLevel, basePrice, average rating, number of ratings, `isAvailable`) and, for each drink, its ingredients (ingredientId, name, category, amount, unit). `isAvailable` is only present when `StoreID` is given. |
 | **Errors** | Store not found or inactive. Drink IDs that are not found or are inactive are left out of the result rather than causing an error. |
 
 ###### GetIngredients
 
 ```js
-GetIngredients(StoreID? : int, Category? : string)
+GetIngredients(StoreID? : uuid, Category? : string)
 ```
 
 | | |
 | :---- | :---- |
 | **Service** | Product service |
-| **Parameters** | `StoreID`: the store the user is ordering from; when left out, availability is not checked <br> `Category`: `soda`, `syrup`, `cream`, or `add-in`; when left out, every category is returned |
+| **Parameters** | `StoreID`: the store the user is ordering from; when left out, availability is not checked <br> `Category`: `soda`, `syrup`, `cream`, or `add_in`; when left out, every category is returned |
 | **Permissions** | Anyone, including general users without an account |
 | **Behavior** | 1. Searches the Ingredient table for ingredients with `isActive = true`, filtered by `Category` if given <br> 2. If `StoreID` is given, calls `CheckInventory()` for the store and marks each ingredient that is out of stock as unavailable |
 | **Returns** | A list of Ingredients (id, name, category, unit, and `isAvailable` when `StoreID` is given), grouped by category. Used to build the drink creation screen and the preferences screen. |
@@ -2418,7 +2483,7 @@ CreateCustomDrink(Name? : string, Size : string, IceLevel : string, Ingredients 
 | :---- | :---- |
 | **Service** | Customization service |
 | **Parameters** | `Name`: an optional name for the drink; defaults to a name built from its soda and first syrup (e.g., "Coke + Vanilla") <br> `Size`: `small`, `medium`, or `large` <br> `IceLevel`: `none`, `light`, `medium`, or `heavy` <br> `Ingredients`: a list of (ingredientId, amount) pairs; must contain at least one soda <br> `Source`: `manual` (defaults) or `ai_generated` |
-| **Permissions** | Anyone can create a `manual` drink. Only the AI Recommendation Module can create an `ai_generated` drink. |
+| **Permissions** | Anyone. The app sets `Source` to `ai_generated` when it saves a recipe from `GenerateDrink()`. |
 | **Behavior** | 1. Checks that `Size` and `IceLevel` are valid, that every ingredient exists and is active, that each `amount` is greater than 0, that no ingredient is listed twice, and that at least one ingredient is a soda <br> 2. Inside `transaction.atomic()`, creates the Drink row with `source`, `size`, `iceLevel`, `isActive = true`, and `createdAt`. `createdByUserId` is set from the caller's login token, or null for general users. <br> 3. Calculates `basePrice` on the server from the drink's size and ingredients. Prices sent by the app are ignored. <br> 4. Creates a DrinkIngredient row for each ingredient <br> Stock is not checked here, since the drink may be ordered later or at another store. `CreateOrder()` checks stock when the drink is ordered. Drinks are never edited after they are created; to change a drink, the app creates a new one so past orders keep their original recipe. |
 | **Returns** | The new Drink with its ingredients (same format as one entry of `GetMenu()`), or an error |
 | **Errors** | Invalid size or ice level; ingredient not found or inactive; amount invalid; duplicate ingredient; no soda given; caller not permitted |
@@ -2428,7 +2493,7 @@ CreateCustomDrink(Name? : string, Size : string, IceLevel : string, Ingredients 
 ###### CheckInventory
 
 ```js
-CheckInventory(StoreID : int, IngredientIDs? : int[], DrinkIDs? : int[])
+CheckInventory(StoreID : uuid, IngredientIDs? : uuid[], DrinkIDs? : uuid[])
 ```
 
 | | |
@@ -2443,7 +2508,7 @@ CheckInventory(StoreID : int, IngredientIDs? : int[], DrinkIDs? : int[])
 ###### UpdateInventory
 
 ```js
-UpdateInventory(StoreID? : int, IngredientID : int, ChangeAmount : float, Reason : string, OrderID? : int, ShipmentID? : int)
+UpdateInventory(StoreID? : uuid, IngredientID : uuid, ChangeAmount : float, Reason : string, OrderID? : uuid, ShipmentID? : uuid)
 ```
 
 | | |
@@ -2458,7 +2523,7 @@ UpdateInventory(StoreID? : int, IngredientID : int, ChangeAmount : float, Reason
 ###### CheckForecastedShortages
 
 ```js
-CheckForecastedShortages(StoreID : int, DaysAhead : int = 7)
+CheckForecastedShortages(StoreID : uuid, DaysAhead : int = 7)
 ```
 
 | | |
@@ -2466,14 +2531,14 @@ CheckForecastedShortages(StoreID : int, DaysAhead : int = 7)
 | **Service** | Inventory service |
 | **Parameters** | `StoreID`; `DaysAhead`: how far ahead to warn about shortages (defaults to 7 days) |
 | **Permissions** | Run once a day by the store node for each of its stores. A manager or admin for the store, or a super_admin, can also run it from the manager dashboard. |
-| **Behavior** | 1. Calls `CheckInventory()` for the store to get each ingredient's `quantity` and `predictedRunOutDate` <br> 2. Selects the ingredients whose `predictedRunOutDate` is within `DaysAhead` days and that have no Shipment for the store that is `planned` or `in transit` and arrives before that date <br> 3. Sends one low stock Notification to the store's managers and admins listing those ingredients and their predicted run-out dates. An ingredient that was already reported in the last 24 hours is not reported again. |
+| **Behavior** | 1. Calls `CheckInventory()` for the store to get each ingredient's `quantity` and `predictedRunOutDate` <br> 2. Selects the ingredients whose `predictedRunOutDate` is within `DaysAhead` days and that have no Shipment for the store that is `planned` or `in_transit` and arrives before that date <br> 3. Sends one low stock Notification to the store's managers and admins listing those ingredients and their predicted run-out dates. An ingredient that was already reported in the last 24 hours is not reported again. |
 | **Returns** | The list of ingredients expected to run low (ingredientId, name, quantity, predictedRunOutDate) |
 | **Errors** | Store not found; no forecast exists for the store (the Notification says forecasts are missing instead); caller not permitted |
 
 ###### CreateShipment
 
 ```js
-CreateShipment(StoreID : int, ScheduledDate : date, Items : {IngredientID : int, Quantity : float}[], SupplyHubID? : int, LocalSupplierName? : string)
+CreateShipment(StoreID : uuid, ScheduledDate : date, Items : {IngredientID : uuid, Quantity : float}[], SupplyHubID? : uuid, LocalSupplierName? : string)
 ```
 
 | | |
@@ -2488,7 +2553,7 @@ CreateShipment(StoreID : int, ScheduledDate : date, Items : {IngredientID : int,
 ###### UpdateShipmentStatus
 
 ```js
-UpdateShipmentStatus(ShipmentID : int, Status : string)
+UpdateShipmentStatus(ShipmentID : uuid, Status : string)
 ```
 
 | | |
@@ -2500,11 +2565,26 @@ UpdateShipmentStatus(ShipmentID : int, Status : string)
 | **Returns** | The Shipment (id, supplyHubId, localSupplierName, storeId, status, scheduledDate, deliveredAt) with its ShipmentItems (ingredientId, quantity), or an error |
 | **Errors** | Shipment not found; invalid status; change not allowed from the current status; shipment has no items; caller not permitted |
 
+###### RequestSupplies
+
+```js
+RequestSupplies(StoreID : uuid, Items : {IngredientID : uuid, Quantity : float}[], NeededBy? : date, Notes? : string)
+```
+
+| | |
+| :---- | :---- |
+| **Service** | Inventory service |
+| **Parameters** | `StoreID`: the store that needs the supplies <br> `Items`: the ingredients and the amount of each, in the ingredient's unit; more than 0, at most 50 items <br> `NeededBy`: the day the store needs them by, in the store's local date; when left out, the request has no deadline <br> `Notes`: anything the logistics manager should know, at most 500 characters |
+| **Permissions** | A manager for the store. A logistics_manager does not use this function; they create the shipment directly with `CreateShipment()`. |
+| **Behavior** | 1. Checks that the store and every ingredient exist and are active, that `Items` is not empty, that no ingredient appears twice, and that `NeededBy`, if given, is today or later in the store's time zone <br> 2. Writes an AuditLog entry (`supply request created`, entity type Store, `entityId` and `storeId` set to the store) with the items, `NeededBy`, and `Notes` in `details`. This entry is the record of the request, and its id is the request's id. <br> 3. Sends a Notification (type `other`, with `storeId`) to each logistics_manager for the store's region, listing the items, quantities, `NeededBy`, `Notes`, and the request's id. If the region has no logistics_manager, it goes to the super_admins instead. <br> A supply request does not reserve or move any stock. The logistics manager fulfills it by creating a Shipment with `CreateShipment()`, and the store sees the shipment on its inventory screen once it is created. |
+| **Returns** | The request's id, the items, `NeededBy`, and the number of logistics managers notified |
+| **Errors** | Store or ingredient not found or inactive; no items or too many; ingredient listed twice; quantity is 0 or less; `NeededBy` in the past; notes too long; caller not permitted |
+
 #### AI Recommendation Module
 
 The AI Recommendation Module is split into the two components described in the High-Level Design: the Data Analysis service and the AI Model. As in the other modules, the caller's identity and role come from their login token, not from values the app sends. The module does not own the Ingredient, Drink, or Inventory tables. It reads them through the Soda Catalog Module (`GetIngredients()`, `CheckInventory()`), so the rules for what counts as "in stock" are defined in one place.
 
-The AI Model chooses ingredients by flavor, using a **flavor profile** for each ingredient. A flavor profile is a set of tags that say what the ingredient tastes like (its `flavor` tags), and which syrup and soda flavors it goes well with (its `pairs_with_syrup` and `pairs_with_soda` tags). In the current codebase this data is kept in the `type` and `best-match-*` columns of `Sodas.csv`, `Syrups.csv`, and `AddIns.csv`. How flavor profiles are stored is left to the database design. This module only requires that it can look up an ingredient's flavor profile by `ingredientId` rather than by name, so that renaming an ingredient or adding one to the catalog cannot silently break the match. The module never writes flavor data while handling a request; all similarity calculations are done in memory, so two requests at the same time cannot interfere with each other.
+The AI Model chooses ingredients by flavor, using a **flavor profile** for each ingredient. A flavor profile is a set of tags that say what the ingredient tastes like (its `flavor` tags), and which syrup and soda flavors it goes well with (its `pairs_with_syrup` and `pairs_with_soda` tags). In the current codebase this data is kept in the `type` and `best-match-*` columns of `Sodas.csv`, `Syrups.csv`, and `AddIns.csv`. Flavor profiles are stored in the IngredientFlavorTag table, one row per tag, and are looked up by `ingredientId` rather than by name, so that renaming an ingredient or adding one to the catalog cannot silently break the match. The module never writes flavor data while handling a request; all similarity calculations are done in memory, so two requests at the same time cannot interfere with each other.
 
 Two terms are used throughout this module:
 
@@ -2518,22 +2598,22 @@ Two terms are used throughout this module:
 ###### GetAvailableOptions
 
 ```js
-GetAvailableOptions(StoreID : int, UserID? : int, Categories? : string[])
+GetAvailableOptions(StoreID : uuid, UserID? : uuid, Categories? : string[])
 ```
 
 | | |
 | :---- | :---- |
 | **Service** | AI Model |
-| **Parameters** | `StoreID`: the store the drink will be ordered from <br> `UserID`: the user the drink is being generated for; left out for general users <br> `Categories`: limits the result to these categories (`soda`, `syrup`, `cream`, `add-in`); when left out, every category is returned |
+| **Parameters** | `StoreID`: the store the drink will be ordered from <br> `UserID`: the user the drink is being generated for; left out for general users <br> `Categories`: limits the result to these categories (`soda`, `syrup`, `cream`, `add_in`); when left out, every category is returned |
 | **Permissions** | Called only by other AI Recommendation Module functions (e.g., `GenerateDrink()`); it is not exposed to the app. The app uses `GetIngredients()` to build its own screens. |
-| **Behavior** | 1. Calls `GetIngredients(StoreID, Categories)` to get the active ingredients and whether each one is in stock at the store. Only drink ingredients are returned, so physical supplies such as cups, lids, and straws are never offered. <br> 2. Removes every ingredient that is out of stock. "Out of stock" uses the Soda Catalog Module's definition (`quantity` is 0 or less). Ingredients that are low but not out are kept. <br> 3. If `UserID` is given, loads the user's Preference rows. Ingredients the user dislikes are removed, since the AI must never suggest them. Ingredients the user likes are marked as liked. <br> 4. Loads the flavor profile for each remaining ingredient. An ingredient with no flavor profile is left out, since the AI cannot place it in a drink, and a warning is logged so the profile can be added. <br> 5. Checks that the result contains at least one soda and one syrup, since every generated drink needs both |
+| **Behavior** | 1. Calls `GetIngredients(StoreID, Categories)` to get the active ingredients and whether each one is in stock at the store. <br> 2. Removes every ingredient that is out of stock. "Out of stock" uses the Soda Catalog Module's definition (`quantity` is 0 or less). Ingredients that are low but not out are kept. <br> 3. If `UserID` is given, loads the user's Preference rows. Ingredients the user dislikes are removed, since the AI must never suggest them. Ingredients the user likes are marked as liked. <br> 4. Loads the flavor profile (IngredientFlavorTag rows) for each remaining ingredient. An ingredient with no flavor profile is left out, since the AI cannot place it in a drink, and a warning is logged so the profile can be added. <br> 5. Checks that the result contains at least one soda and one syrup, since every generated drink needs both |
 | **Returns** | The available ingredients grouped by category. Each one has ingredientId, name, unit, `isLiked` (only when `UserID` is given), and its flavor profile. Quantities and threshold levels are never returned, since this data is used to build drinks for customers. |
 | **Errors** | Store not found or inactive; user not found; not enough ingredients in stock to build a drink (no soda or no syrup available) |
 
 ###### GetTasteProfile
 
 ```js
-GetTasteProfile(UserID : int)
+GetTasteProfile(UserID : uuid)
 ```
 
 | | |
@@ -2548,22 +2628,22 @@ GetTasteProfile(UserID : int)
 ###### GenerateDrink
 
 ```js
-GenerateDrink(StoreID : int, UserID? : int, Size : string = "medium", IceLevel : string = "medium")
+GenerateDrink(StoreID : uuid, UserID? : uuid, Size : string = "medium", IceLevel : string = "medium")
 ```
 
 | | |
 | :---- | :---- |
 | **Service** | AI Model |
 | **Parameters** | `StoreID`: the store the drink will be ordered from <br> `UserID`: the user the drink is for; left out for general users <br> `Size`: `small`, `medium` (default), or `large` <br> `IceLevel`: `none`, `light`, `medium` (default), or `heavy` |
-| **Permissions** | Anyone, including general users. If `UserID` is given, it must match the caller's login token. Limited to 10 requests per minute for each user (or each IP address for general users), since each request creates a Drink row. |
-| **Behavior** | 1. Calls `GetAvailableOptions(StoreID, UserID)` <br> 2. Chooses the **seed flavors** the drink is built around: <br> &nbsp;&nbsp;• account users: calls `GetTasteProfile(UserID)` and uses the user's top-scoring syrups and their `flavorScores` <br> &nbsp;&nbsp;• general users, or account users whose profile is a cold start: calls `GetPopularIngredients(StoreID)` for the last 30 days and uses the top syrups. This replaces the hardcoded list of flavors in `views.py`. <br> 3. **Syrups:** chooses 1 or 2 different syrups. The first is chosen at random from the seed syrups, weighted by score. The second is chosen at random from the 5 available syrups most similar to the first. For account users, there is a 1 in 3 chance that the second syrup is one they have never ordered (not in `triedIngredientIds`), so they can find new favorites. <br> 4. **Soda:** compares the combined `flavor` tags of the chosen syrups with each available soda's `pairs_with_syrup` tags. If the user likes any available sodas, the one that matches best is used. Otherwise, one of the 5 best-matching sodas is chosen at random. <br> 5. **Add-ins and creams:** chooses 0 to 2 different add-ins or creams whose `pairs_with_syrup` tags match the syrups and whose `pairs_with_soda` tags match the soda. Ingredients the user likes are chosen first. <br> 6. Sets each ingredient's amount from the standard serving amount for its category and the drink's `Size`, kept in the AI module's configuration <br> 7. Builds a name from the soda and syrups (e.g., "Dr. Pepper + Coconut + Vanilla") and calls `CreateCustomDrink(Name, Size, IceLevel, Ingredients, Source = "ai_generated")`. `CreateCustomDrink()` sets the price and `createdByUserId`. <br> If any step has nothing to choose from, the step is retried with the next-best seed syrup, up to 3 times. AI-generated drinks that are never ordered or favorited are deleted by a nightly cleanup job after 7 days, so pressing the button repeatedly does not fill the Drink table. |
-| **Returns** | The new Drink with its ingredients (same format as `CreateCustomDrink()`), plus a short `reason` the app can show (e.g., "Built around Vanilla, which you like" or "Built around Mango, popular at this store this month") |
+| **Permissions** | Anyone, including general users. If `UserID` is given, it must match the caller's login token. Limited to 10 requests per minute for each user (or each IP address for general users). |
+| **Behavior** | 1. Calls `GetAvailableOptions(StoreID, UserID)` <br> 2. Chooses the **seed flavors** the drink is built around: <br> &nbsp;&nbsp;• account users: calls `GetTasteProfile(UserID)` and uses the user's top-scoring syrups and their `flavorScores` <br> &nbsp;&nbsp;• general users, or account users whose profile is a cold start: calls `GetPopularIngredients(StoreID)` for the last 30 days and uses the top syrups. This replaces the hardcoded list of flavors in `views.py`. <br> 3. **Syrups:** chooses 1 or 2 different syrups. The first is chosen at random from the seed syrups, weighted by score. The second is chosen at random from the 5 available syrups most similar to the first. For account users, there is a 1 in 3 chance that the second syrup is one they have never ordered (not in `triedIngredientIds`), so they can find new favorites. <br> 4. **Soda:** compares the combined `flavor` tags of the chosen syrups with each available soda's `pairs_with_syrup` tags. If the user likes any available sodas, the one that matches best is used. Otherwise, one of the 5 best-matching sodas is chosen at random. <br> 5. **Add-ins and creams:** chooses 0 to 2 different add-ins or creams whose `pairs_with_syrup` tags match the syrups and whose `pairs_with_soda` tags match the soda. Ingredients the user likes are chosen first. <br> 6. Sets each ingredient's amount from the standard serving amount for its category and the drink's `Size`, kept in the AI module's configuration <br> 7. Builds a name from the soda and syrups (e.g., "Dr. Pepper + Coconut + Vanilla") and estimates the price the same way `CreateCustomDrink()` does <br> If any step has nothing to choose from, the step is retried with the next-best seed syrup, up to 3 times. <br> The recipe is not saved. The app opens it in Drink Design for review, and only when the user adds it to the cart or favorites it does the app call `CreateCustomDrink(Name, Size, IceLevel, Ingredients, Source = "ai_generated")`, which creates the Drink row and sets the final price. Pressing the button repeatedly therefore never fills the Drink table. |
+| **Returns** | The unsaved recipe (name, size, iceLevel, estimated price, and each ingredient's id, name, and amount), plus a short `reason` the app can show (e.g., "Built around Vanilla, which you like" or "Built around Mango, popular at this store this month") |
 | **Errors** | Any error from `GetAvailableOptions()`; invalid size or ice level; no drink could be generated after 3 tries; too many requests; caller not permitted |
 
 ###### GetRecommendations
 
 ```js
-GetRecommendations(UserID : int, StoreID : int, Limit : int = 5)
+GetRecommendations(UserID : uuid, StoreID : uuid, Limit : int = 5)
 ```
 
 | | |
@@ -2582,13 +2662,13 @@ Both functions in this service report on counted orders. For a single store, the
 ###### GetPopularIngredients
 
 ```js
-GetPopularIngredients(StoreID? : int, StartDate : date, EndDate : date, Category? : string, Limit : int = 10)
+GetPopularIngredients(StoreID? : uuid, StartDate : date, EndDate : date, Category? : string, Limit : int = 10)
 ```
 
 | | |
 | :---- | :---- |
 | **Service** | Data Analysis service |
-| **Parameters** | `StoreID`: the store to report on; when left out, every store the caller can see is included <br> `StartDate`, `EndDate`: the dates to report on, at most one year apart <br> `Category`: limits the result to one category (`soda`, `syrup`, `cream`, `add-in`) <br> `Limit`: the number of ingredients to return (default 10, at most 100) |
+| **Parameters** | `StoreID`: the store to report on; when left out, every store the caller can see is included <br> `StartDate`, `EndDate`: the dates to report on, at most one year apart <br> `Category`: limits the result to one category (`soda`, `syrup`, `cream`, `add_in`) <br> `Limit`: the number of ingredients to return (default 10, at most 100) |
 | **Permissions** | Other AI Recommendation Module functions, which only receive ingredientIds and ranks. A manager or admin for the store; a logistics_manager for the store's region; a super_admin. Leaving out `StoreID` covers the caller's stores, the caller's region (logistics_manager), or every store (super_admin). |
 | **Behavior** | 1. Sums the InventoryUsage rows with reason `order` in the date range, for each ingredient. This is the amount actually used, including drinks that were later thrown out, which is what stock planning needs. <br> 2. Counts the counted orders in the date range that contain each ingredient, through OrderItem and DrinkIngredient. This shows how many customers chose it. <br> 3. Calculates each ingredient's share of all orders, and its change in order count compared with the same number of days just before `StartDate` <br> 4. Ranks the ingredients by order count, filtered by `Category` if given |
 | **Returns** | A list of ingredients (ingredientId, name, category, rank, totalUsed with its unit, orderCount, share of orders, change from the previous period). Other AI functions receive only ingredientId and rank. |
@@ -2597,21 +2677,21 @@ GetPopularIngredients(StoreID? : int, StartDate : date, EndDate : date, Category
 ###### GetDrinkTrends
 
 ```js
-GetDrinkTrends(StoreID? : int, StartDate : date, EndDate : date, SortBy : string = "orders", Limit : int = 10)
+GetDrinkTrends(StoreID? : uuid, StartDate : date, EndDate : date, SortBy : string = "orders", Limit : int = 10)
 ```
 
 | | |
 | :---- | :---- |
 | **Service** | Data Analysis service |
 | **Parameters** | `StoreID`: the store to report on; when left out, every store the caller can see is included <br> `StartDate`, `EndDate`: the dates to report on, at most one year apart <br> `SortBy`: `orders`, `rating`, or `revenue` <br> `Limit`: the number of drinks to return (default 10, at most 100) |
-| **Permissions** | Other AI Recommendation Module functions; a manager or admin for the store; a logistics_manager for the store's region; a super_admin. Leaving out `StoreID` works as in `GetPopularIngredients()`. |
+| **Permissions** | Other AI Recommendation Module functions; a manager or admin for the store; a logistics_manager for the store's region; a super_admin. Leaving out `StoreID` works as in `GetPopularIngredients()`. Logistics managers cannot see revenue (see the role table), so for them `SortBy` cannot be `revenue` and the revenue column is left out of the result. |
 | **Behavior** | 1. Adds up the `quantity` and `quantity × unitPrice` of the OrderItems in the counted orders in the date range, for each drink. Free remake orders are left out, so a drink is not counted twice. <br> 2. Loads each drink's average rating and number of ratings from Rating rows created in the date range. When `SortBy` is `rating`, drinks with fewer than 5 ratings are left out, so one 5-star rating cannot top the list. <br> 3. Menu drinks are listed one by one. Custom drinks are usually ordered only once each, so they are combined into two summary rows, "Custom drinks" and "AI-generated drinks". These rows show how often customers build their own drinks instead of ordering from the menu. <br> 4. Ranks the drinks by `SortBy` |
 | **Returns** | A list of drinks (drinkId, name, rank, quantity ordered, revenue, average rating, number of ratings) and the two summary rows for custom and AI-generated drinks |
-| **Errors** | Store not found; invalid date range; invalid sort; caller not permitted |
+| **Errors** | Store not found; invalid date range; invalid sort (including `revenue` for a logistics_manager); caller not permitted |
 
 #### AI Chatbot Module
 
-The AI Chatbot Module is split into the three components described in the High-Level Design: the Chatbot service, the Refund service, and the Remake service. This section covers the support ticket functions of the Chatbot service, which managers use to view and resolve tickets, and the Refund and Remake services. The Chatbot service only calls the Refund and Remake services after the user has confirmed in the conversation that they want a refund or a remake, and it passes the conversation's SupportTicket so the request and the chat stay together. The app may also call them directly (e.g., from an order's page), in which case a new SupportTicket is created. As in the other modules, the caller's identity and role come from their login token, not from values the app or the language model sends. The language model never decides whether an order is eligible; these functions check it on the server.
+The AI Chatbot Module is split into the three components described in the High-Level Design: the Chatbot service, the Refund service, and the Remake service. This section covers the Chatbot service's conversation functions, which customers use to talk to the chatbot, and its support ticket functions, which managers use to view and resolve tickets, as well as the Refund and Remake services. Every conversation is a SupportTicket, and each message in it is a ChatMessage. The Chatbot service only calls the Refund and Remake services after the user has confirmed in the conversation that they want a refund or a remake, and it passes the conversation's SupportTicket so the request and the chat stay together. The app may also call them directly (e.g., from an order's page), in which case a new SupportTicket is created. As in the other modules, the caller's identity and role come from their login token, not from values the app or the language model sends. The language model never decides whether an order is eligible; these functions check it on the server.
 
 Refunds and remakes change store-local data (Orders, Payments, Refunds), so each write is made on the store node that owns the order and adds a SyncOutbox row in the same transaction, as in the Order Management Module.
 
@@ -2622,25 +2702,55 @@ Refunds and remakes change store-local data (Orders, Payments, Refunds), so each
 
 ##### Chatbot service
 
-###### GetSupportTickets
+###### SendChatMessage
 
 ```js
-GetSupportTickets(StoreID? : int, TicketID? : int, Types? : string[], Statuses? : string[], StartDate? : date, EndDate? : date)
+SendChatMessage(Message : string, TicketID? : uuid, OrderID? : uuid, PickupCode? : string)
 ```
 
 | | |
 | :---- | :---- |
 | **Service** | Chatbot service |
-| **Parameters** | `StoreID`: the store whose tickets are listed; when left out, every store the caller can see is included <br> `TicketID`: returns only this ticket, with every message in it <br> `Types`: limits the result to these types (`complaint`, `refund request`, `remake request`) <br> `Statuses`: limits the result to these statuses; when left out, tickets that are `open` or `escalated to a human` are returned <br> `StartDate`, `EndDate`: limits the result to tickets opened in this range |
+| **Parameters** | `Message`: the user's message, 1 to 1,000 characters <br> `TicketID`: the conversation to continue; when left out, a new conversation is started <br> `OrderID`: the order the conversation is about, if any. Can only be set when the conversation starts. <br> `PickupCode`: required for general users, who have no login token to prove the order is theirs |
+| **Permissions** | A signed-in user, for their own conversations. A general user, only for a conversation about an order whose `OrderID` and `PickupCode` they give, since a ticket with no user can only be found again through its order. Each caller can send at most 10 messages a minute; extra requests are rejected. |
+| **Behavior** | 1. If `TicketID` is given, searches for the ticket. It must belong to the caller (or, for a general user, have `orderId` equal to `OrderID` with a correct `PickupCode`) and must not be `resolved`. Otherwise, if `OrderID` is given, checks the order as in `GetOrderInfo()`. <br> 2. Inside `transaction.atomic()`, on the node of the ticket's store (the order's store, or the user's `homeStoreId` when there is no order), or on a peer holding its backup copy, as in `GetOrderInfo()`: <br> &nbsp;&nbsp;• creates the SupportTicket if this is a new conversation, with `userId` set to the caller (null for general users), `orderId` set from the order, `storeId` set to the order's store or the user's `homeStoreId`, `type` set to `complaint` when it is about an order and `other` otherwise, and `status` set to `open` <br> &nbsp;&nbsp;• adds `Message` as a ChatMessage from the user <br> &nbsp;&nbsp;• adds a SyncOutbox row <br> 3. Checks the message on the server for what the user is asking for. The language model's reply is only text and is never used to decide this. <br> &nbsp;&nbsp;• words such as "refund" or "return", in a conversation about an order: `suggestedAction` is `refund` <br> &nbsp;&nbsp;• words such as "redo", "remade", or "remake", in a conversation about an order: `suggestedAction` is `remake` <br> &nbsp;&nbsp;• words such as "human", "person", or "manager": sets the ticket to `escalated` and sends a Notification (with `storeId`, and `orderId` if any) to each manager and admin for the ticket's store <br> 4. Unless the ticket is `escalated`, sends the conversation's last 10 messages (only this ticket's messages, never the user's other history) to the DialoGPT model in the Celery worker, where it is loaded once at startup. If the reply takes more than 15 seconds, a fixed reply saying the chatbot could not answer and offering a human is used instead. For a `refund` or `remake` suggestion, the reply also asks the user to confirm. For an escalated ticket, the reply is a fixed message saying a staff member will respond. <br> 5. Adds the reply as a ChatMessage from `ai` and adds a SyncOutbox row <br> The app shows a confirm button for `suggestedAction`. Only when the user presses it does the app call `RequestRefund()` or `RequestRemake()` with this `TicketID`. Those functions check whether the order is eligible, so the chatbot never promises a refund. |
+| **Returns** | The ticket (id, type, status, orderId, storeId), the user's message and the reply (id, sender, message, createdAt), and `suggestedAction` (`refund`, `remake`, or null) |
+| **Errors** | Message missing or too long; ticket not found, resolved, or not the caller's; order not found; pickup code incorrect; general user without an order; `OrderID` given for an existing conversation; too many requests |
+
+###### GetChatConversation
+
+```js
+GetChatConversation(TicketID? : uuid, OrderID? : uuid, PickupCode? : string)
+```
+
+| | |
+| :---- | :---- |
+| **Service** | Chatbot service |
+| **Parameters** | `TicketID`: the conversation to open; when left out, the caller's conversations are listed <br> `OrderID`, `PickupCode`: required for general users, who can only open the conversations about one of their orders |
+| **Permissions** | A signed-in user, for their own conversations; a general user who gives an order's `OrderID` and `PickupCode`, for the conversations about that order. Staff use `GetSupportTickets()` instead. |
+| **Behavior** | 1. With `TicketID`, searches for the ticket as in `SendChatMessage()` and loads every ChatMessage in it, oldest first <br> 2. Without `TicketID`, searches the SupportTicket table at the caller's known stores (see the User Management Module) for tickets whose `userId` is the caller, or, for a general user, the tickets whose `orderId` is `OrderID`. Loads each ticket's most recent ChatMessage and sorts them newest first. <br> 3. For tickets with a Refund, adds the refund's status, so the page can show "Request submitted", "Awaiting review", or the result |
+| **Returns** | With `TicketID`: the ticket (id, type, status, orderId, storeId, createdAt, resolvedAt, refund status) and every message (sender, message, createdAt). Staff messages show the sender as "Store staff", never the staff member's name. <br> Without it: a list of tickets in the same format with only their latest message, and `unreachableStoreIds` |
+| **Errors** | Ticket or order not found; pickup code incorrect; general user without an order; caller not permitted |
+
+###### GetSupportTickets
+
+```js
+GetSupportTickets(StoreID? : uuid, TicketID? : uuid, Types? : string[], Statuses? : string[], StartDate? : date, EndDate? : date)
+```
+
+| | |
+| :---- | :---- |
+| **Service** | Chatbot service |
+| **Parameters** | `StoreID`: the store whose tickets are listed; when left out, every store the caller can see is included <br> `TicketID`: returns only this ticket, with every message in it <br> `Types`: limits the result to these types (`complaint`, `refund_request`, `remake_request`, `other`) <br> `Statuses`: limits the result to these statuses; when left out, tickets that are `open` or `escalated` are returned <br> `StartDate`, `EndDate`: limits the result to tickets opened in this range |
 | **Permissions** | A manager or admin for the ticket's store; a super_admin |
-| **Behavior** | 1. Searches the caller's scoped SupportTicket table, filtered by the parameters given <br> 2. Loads each ticket's order and rating, if any, and its most recent ChatMessage. When `TicketID` is given, loads every ChatMessage in the ticket. <br> 3. Sorts the tickets with `escalated to a human` first, then oldest first, so the tickets waiting longest are seen first |
+| **Behavior** | 1. Searches the caller's scoped SupportTicket table, filtered by the parameters given <br> 2. Loads each ticket's order and rating, if any, and its most recent ChatMessage. When `TicketID` is given, loads every ChatMessage in the ticket. <br> 3. Sorts the tickets with `escalated` first, then oldest first, so the tickets waiting longest are seen first |
 | **Returns** | A list of tickets (id, type, status, storeId, orderId, ratingId with its stars, the user's username, resolvedByUserId, createdAt) and each ticket's latest message, or every message (sender, message, createdAt) when `TicketID` is given. The user's email is never returned. |
 | **Errors** | Store or ticket not found; invalid type or status; invalid date range; caller not permitted |
 
 ###### ResolveSupportTicket
 
 ```js
-ResolveSupportTicket(TicketID : int, Notes? : string)
+ResolveSupportTicket(TicketID : uuid, Notes? : string)
 ```
 
 | | |
@@ -2648,7 +2758,7 @@ ResolveSupportTicket(TicketID : int, Notes? : string)
 | **Service** | Chatbot service |
 | **Parameters** | `TicketID`: the ticket to resolve <br> `Notes`: a message to the user explaining how the issue was handled, at most 1,000 characters |
 | **Permissions** | A manager or admin for the ticket's store; a super_admin |
-| **Behavior** | 1. Searches for the ticket in the caller's scoped SupportTicket table. It must not already be resolved. <br> 2. A `refund request` ticket whose Refund is still `requested` cannot be resolved here, so a refund is never closed without being approved or denied; `ReviewRefund()` is used instead. <br> 3. Inside `transaction.atomic()`, adds `Notes` (if given) as a ChatMessage from staff, sets the ticket to `resolved` with `resolvedByUserId` set to the caller, and adds a SyncOutbox row <br> 4. If the ticket has a user, sends them a Notification that their request was resolved |
+| **Behavior** | 1. Searches for the ticket in the caller's scoped SupportTicket table. It must not already be resolved. <br> 2. A `refund_request` ticket whose Refund is still `requested` cannot be resolved here, so a refund is never closed without being approved or denied; `ReviewRefund()` is used instead. <br> 3. Inside `transaction.atomic()`, adds `Notes` (if given) as a ChatMessage from staff, sets the ticket to `resolved` with `resolvedByUserId` set to the caller, and adds a SyncOutbox row <br> 4. If the ticket has a user, sends them a Notification that their request was resolved |
 | **Returns** | The updated ticket (same format as `GetSupportTickets()`) |
 | **Errors** | Ticket not found; ticket already resolved; refund still waiting for review; notes too long; caller not permitted |
 
@@ -2657,7 +2767,7 @@ ResolveSupportTicket(TicketID : int, Notes? : string)
 ###### RequestRefund
 
 ```js
-RequestRefund(OrderID : int, Reason : string, PickupCode? : string, TicketID? : int)
+RequestRefund(OrderID : uuid, Reason : string, PickupCode? : string, TicketID? : uuid)
 ```
 
 | | |
@@ -2665,14 +2775,14 @@ RequestRefund(OrderID : int, Reason : string, PickupCode? : string, TicketID? : 
 | **Service** | Refund service |
 | **Parameters** | `OrderID`: the order to refund <br> `Reason`: the user's explanation, collected by the chatbot; 1 to 500 characters <br> `PickupCode`: required for general users, who have no login token to prove the order is theirs <br> `TicketID`: the chatbot conversation's SupportTicket; when left out, a new ticket is created |
 | **Permissions** | The user who placed the order; a general user who gives the order's `PickupCode`. The Chatbot service calls this with the user's login token, never its own. |
-| **Behavior** | 1. Searches for the order in the caller's scoped Order table, as in `GetOrderInfo()` <br> 2. Checks that the order can be refunded: `startedAt` is null, the status is `scheduled` or `waiting_to_start`, and it is not a free remake (`totalPrice` is 0). If the drinks have started being made, returns `remake_offered` so the chatbot can explain that the order cannot be refunded and offer `RequestRemake()` instead. <br> 3. Loads the order's Payments. At least one must be successful; if the only payments are queued or pending, there is nothing to refund yet and the user is told to cancel the order instead. <br> 4. Checks that the order has no Refund that is already `requested` <br> 5. Inside `transaction.atomic()`: <br> &nbsp;&nbsp;• creates a Refund row with status `requested` for each successful Payment, for the payment's `amount` minus anything already refunded from it. Refunds are always for the full remaining amount, since none of the order's drinks have been made. <br> &nbsp;&nbsp;• uses the SupportTicket from `TicketID` (which must belong to the caller and be open) or creates one, and sets its `type` to `refund request`, its `orderId` and `storeId` to the order's, and its status to `escalated to a human` <br> &nbsp;&nbsp;• adds `Reason` to the ticket as a ChatMessage from the user <br> &nbsp;&nbsp;• adds a SyncOutbox row for the Refunds and the ticket <br> 6. Sends a Notification (with `storeId` and `orderId`) to each manager and admin for the order's store, saying a refund is waiting for review <br> 7. Sends the user an order update Notification saying the order is on hold until the store reviews the request |
+| **Behavior** | 1. Searches for the order in the caller's scoped Order table, as in `GetOrderInfo()` <br> 2. Checks that the order can be refunded: `startedAt` is null, the status is `scheduled` or `waiting_to_start`, and it is not a free remake (`totalPrice` is 0). If the drinks have started being made, returns `remake_offered` so the chatbot can explain that the order cannot be refunded and offer `RequestRemake()` instead. <br> 3. Loads the order's Payments. At least one must be successful; if the only payments are queued or pending, there is nothing to refund yet and the user is told to cancel the order instead. <br> 4. Checks that the order has no Refund that is already `requested` <br> 5. Inside `transaction.atomic()`: <br> &nbsp;&nbsp;• creates a Refund row with status `requested` for each successful Payment, for the payment's `amount` minus anything already refunded from it. Refunds are always for the full remaining amount, since none of the order's drinks have been made. <br> &nbsp;&nbsp;• uses the SupportTicket from `TicketID` (which must belong to the caller and be open) or creates one, and sets its `type` to `refund_request`, its `orderId` and `storeId` to the order's, and its status to `escalated` <br> &nbsp;&nbsp;• adds `Reason` to the ticket as a ChatMessage from the user <br> &nbsp;&nbsp;• adds a SyncOutbox row for the Refunds and the ticket <br> 6. Sends a Notification (with `storeId` and `orderId`) to each manager and admin for the order's store, saying a refund is waiting for review <br> 7. Sends the user an order update Notification saying the order is on hold until the store reviews the request |
 | **Returns** | The ticket id, the requested Refunds (id, paymentId, amount, status), and the total amount requested; or `remake_offered` with the order's status (step 2) |
 | **Errors** | Order not found; pickup code incorrect; order already started (returned as `remake_offered`); order is a free remake; order canceled, picked up, or thrown out; no successful payment; refund already requested; ticket not found, closed, or not the caller's; reason missing or too long; caller not permitted |
 
 ###### GetRefundRequests
 
 ```js
-GetRefundRequests(StoreID? : int, Status : string = "requested")
+GetRefundRequests(StoreID? : uuid, Status : string = "requested")
 ```
 
 | | |
@@ -2687,7 +2797,7 @@ GetRefundRequests(StoreID? : int, Status : string = "requested")
 ###### ReviewRefund
 
 ```js
-ReviewRefund(OrderID : int, Approve : bool, Notes? : string)
+ReviewRefund(OrderID : uuid, Approve : bool, Notes? : string)
 ```
 
 | | |
@@ -2704,7 +2814,7 @@ ReviewRefund(OrderID : int, Approve : bool, Notes? : string)
 ###### RequestRemake
 
 ```js
-RequestRemake(OrderID : int, OrderItemIDs? : int[], Reason : string, StartMethod : string = "start_button", ScheduledReadyTime? : datetime, PickupCode? : string, TicketID? : int)
+RequestRemake(OrderID : uuid, OrderItemIDs? : uuid[], Reason : string, StartMethod : string = "start_button", ScheduledReadyTime? : datetime, PickupCode? : string, TicketID? : uuid)
 ```
 
 | | |
@@ -2712,7 +2822,7 @@ RequestRemake(OrderID : int, OrderItemIDs? : int[], Reason : string, StartMethod
 | **Service** | Remake service |
 | **Parameters** | `OrderID`: the original order <br> `OrderItemIDs`: the items to remake; when left out, every item in the order is remade. Each item is remade with its original quantity. <br> `Reason`: what was wrong with the drink, collected by the chatbot; 1 to 500 characters <br> `StartMethod`, `ScheduledReadyTime`: when the remake should be made, as in `CreateOrder()`. Defaults to `start_button`, so the remake starts when the user arrives. <br> `PickupCode`: required for general users <br> `TicketID`: the chatbot conversation's SupportTicket; when left out, a new ticket is created |
 | **Permissions** | The user who placed the order; a general user who gives the order's `PickupCode`; staff for the original order's store. The Chatbot service calls this with the user's login token, never its own. |
-| **Behavior** | 1. Searches for the order in the caller's scoped Order table, as in `GetOrderInfo()` <br> 2. Checks that the order can be remade: its status is `picked_up`, it was picked up within the last 24 hours (a starting value to be tuned), it is not itself a remake, and it has not already been remade (no Order has it as `originalOrderId`). If the order has not started yet, returns `refund_offered` so the chatbot can offer `RequestRefund()` instead. A remake that is not allowed is passed to a human: the ticket is set to `escalated to a human` and the store's managers are notified. <br> 3. Checks that every id in `OrderItemIDs` belongs to the order <br> 4. Calls `CreateOrder(UserID, StoreID, Items, StartMethod, ScheduledReadyTime, OriginalOrderID = OrderID)` with the original order's user and store and the chosen items' (drinkId, quantity). The remake is always made at the same store. `CreateOrder()` checks the store is open and has stock, and sets `totalPrice` to 0. <br> 5. Uses the SupportTicket from `TicketID` (which must belong to the caller and be open) or creates one, sets its `type` to `remake request` and its `orderId` and `storeId` to the original order's, adds `Reason` as a ChatMessage from the user, and sets it to `resolved` <br> 6. Estimates when the remake will be ready. For `scheduled_time`, this is `ScheduledReadyTime`. Otherwise, it is the store's average make time (`readyAt` − `startedAt` over its last 50 counted orders) multiplied by the number of orders already `in_progress` at the store plus one, counted from when the remake starts. <br> 7. Writes an AuditLog entry (`remake created`, entity type Order) with the original and new order ids, so managers can see how often drinks are remade |
+| **Behavior** | 1. Searches for the order in the caller's scoped Order table, as in `GetOrderInfo()` <br> 2. Checks that the order can be remade: its status is `picked_up`, it was picked up within the last 24 hours (a starting value to be tuned), it is not itself a remake, and it has not already been remade (no Order has it as `originalOrderId`). If the order has not started yet, returns `refund_offered` so the chatbot can offer `RequestRefund()` instead. A remake that is not allowed is passed to a human: the ticket is set to `escalated` and the store's managers are notified. <br> 3. Checks that every id in `OrderItemIDs` belongs to the order <br> 4. Calls `CreateOrder(UserID, StoreID, Items, StartMethod, ScheduledReadyTime, OriginalOrderID = OrderID)` with the original order's user and store and the chosen items' (drinkId, quantity). The remake is always made at the same store. `CreateOrder()` checks the store is open and has stock, and sets `totalPrice` to 0. <br> 5. Uses the SupportTicket from `TicketID` (which must belong to the caller and be open) or creates one, sets its `type` to `remake_request` and its `orderId` and `storeId` to the original order's, adds `Reason` as a ChatMessage from the user, and sets it to `resolved` <br> 6. Estimates when the remake will be ready. For `scheduled_time`, this is `ScheduledReadyTime`. Otherwise, it is the store's average make time (`readyAt` − `startedAt` over its last 50 counted orders) multiplied by the number of orders already `in_progress` at the store plus one, counted from when the remake starts. <br> 7. Writes an AuditLog entry (`remake created`, entity type Order) with the original and new order ids, so managers can see how often drinks are remade |
 | **Returns** | The new remake Order (see `GetOrderInfo()`), including its `pickupCode` and QR code, the estimated ready time (or how long after starting it will be ready), and the ticket id; or `refund_offered` with the order's status (step 2) |
 | **Errors** | Order not found; pickup code incorrect; order not picked up yet (returned as `refund_offered` if not started); remake window passed; order is a remake; order already remade; item not in the order; any error from `CreateOrder()` (e.g., ingredient out of stock, store closed); ticket not found, closed, or not the caller's; reason missing or too long; caller not permitted |
 
@@ -2720,21 +2830,23 @@ RequestRemake(OrderID : int, OrderItemIDs? : int[], Reason : string, StartMethod
 
 The Machine Maintenance Module is split into the three components described in the High-Level Design: the Status service, the Schedule service, and the Notification service. As in the other modules, the caller's identity, role, and store scope come from their login token, not from values the app sends. "Repair staff for the store" means the store is one of the repair staff member's StaffAssignment stores. Only repair staff and the machine itself (reporting through its store system, which signs its requests with the store's key) can change a machine's status. Managers and admins can view machine status but not change it.
 
-Machines and their status logs are store-local data. Each machine is written only by its store's node, and every write adds a SyncOutbox row in the same transaction. MaintenanceSchedule rows are kept with their machine's store in the same way. Requests that cover several stores (e.g., a repair staff member's whole assignment) are sent to each store's node and the results are combined, as in the Data Analysis service.
+Machines and their status logs are store-local data. Each machine is written only by its store's node, and every write adds a SyncOutbox row in the same transaction. MaintenanceSchedule rows are kept with their machine's store in the same way. A visit is **open** while its `completedAt` and `canceledAt` are both null. A retired machine (`isActive` false, see `RetireMachine()`) is left out of every function in this module except `GetMaintenanceSchedule()` with `IncludeCompleted`, and its status can no longer change. Requests that cover several stores (e.g., a repair staff member's whole assignment) are sent to each store's node and the results are combined, as in the Data Analysis service.
 
 **Status rules.** Every status change, whether made by `SetMachineStatus()`, a CSV import, or an automatic shutdown, applies these rules:
 
 | Status | Can fill orders | Effect when recorded |
 | :---- | :---- | :---- |
-| `normal` | Yes, unless shut down | Clears `statusTimerStartedAt`. A machine that has been shut down stays shut down; only `repair-end` clears it. |
-| `repair-start` | No | Servicing has started and the machine is offline |
-| `repair-end` | Yes | Allowed only after `repair-start`. Sets `lastServicedAt`, clears `isShutDown` and `statusTimerStartedAt`, resets `serviceDueBy` to `lastServicedAt + maxServiceInterval`, and completes the machine's open MaintenanceSchedule visit (sets `completedAt`). |
-| `warning` | Yes, until `maxWarningDuration` runs out | Sets `statusTimerStartedAt` if the machine was not already in warning, and schedules the automatic shutdown (see `EnforceWarningShutdowns()`) |
-| `error` | Yes | Sets `serviceDueBy` to one week after the status was recorded, if that is earlier |
-| `out-of-order` | No | None |
-| `schedule-service` | Yes | Sets `serviceDueBy` to one month after the status was recorded, if that is earlier |
+| `normal` | Yes, unless shut down | Clears `statusTimerStartedAt`. A machine that has been shut down stays shut down; only `repair_end` clears it. |
+| `repair_start` | No | Servicing has started and the machine is offline. Clears `statusTimerStartedAt`. |
+| `repair_end` | Yes | Allowed only after `repair_start`. Sets `lastServicedAt`, clears `isShutDown` and `statusTimerStartedAt`, resets `serviceDueBy` to `lastServicedAt + maxServiceInterval`, and completes the machine's open MaintenanceSchedule visit (sets `completedAt`). |
+| `warning` | Yes, until its shutdown deadline | Sets `statusTimerStartedAt` if it is not already set, and schedules the automatic shutdown (see `EnforceStatusShutdowns()`) |
+| `error` | Yes, until its shutdown deadline | Sets `statusTimerStartedAt` if it is not already set, sets `serviceDueBy` to `statusRecordedAt + maxErrorDuration` if that is earlier, and schedules the automatic shutdown |
+| `out_of_order` | No | None. A running timer keeps running. |
+| `schedule_service` | Yes, until its shutdown deadline if the timer is running | Sets `serviceDueBy` to one month after the status was recorded, if that is earlier |
 
-`serviceDueBy` only moves later after a `repair-end`. Changing the status of a machine with an `error` back to `normal`, for example, does not remove its one-week deadline, so a status change cannot hide a missed repair. Whenever `serviceDueBy` changes and the machine has no open MaintenanceSchedule visit, a visit is created for `serviceDueBy`. It is assigned to the repair staff member for the store with the fewest open visits.
+**Shutdown deadline.** While `statusTimerStartedAt` is set, a machine has a shutdown deadline: `statusTimerStartedAt + maxWarningDuration`, or, while it is in `error`, `statusRecordedAt + maxErrorDuration` if that is earlier. When the deadline passes and the machine can still fill orders, `EnforceStatusShutdowns()` shuts it down. Only `normal`, `repair_start`, and `repair_end` clear the timer. Moving between `warning`, `error`, `out_of_order`, and `schedule_service` keeps it running, so a status change can never restart the warning time, and an error can never extend the machine past its warning deadline.
+
+`serviceDueBy` only moves later after a `repair_end`. Changing the status of a machine with an `error` back to `normal`, for example, does not remove its `maxErrorDuration` deadline, so a status change cannot hide a missed repair. Whenever `serviceDueBy` changes and the machine has no open MaintenanceSchedule visit, a visit is created for `serviceDueBy`. It is assigned to the repair staff member for the store with the fewest open visits.
 
 ![Machine Maintenance Module](misc/BackendUML/MachineMaintenanceModule.png)
 
@@ -2743,7 +2855,7 @@ Machines and their status logs are store-local data. Each machine is written onl
 ###### GetMachineStatuses
 
 ```js
-GetMachineStatuses(StoreID? : int, Statuses? : string[], DueWithinDays? : int)
+GetMachineStatuses(StoreID? : uuid, Statuses? : string[], DueWithinDays? : int)
 ```
 
 | | |
@@ -2751,29 +2863,29 @@ GetMachineStatuses(StoreID? : int, Statuses? : string[], DueWithinDays? : int)
 | **Service** | Status service |
 | **Parameters** | `StoreID`: the store whose machines are listed; when left out, every store the caller can see is included <br> `Statuses`: limits the result to machines with these statuses <br> `DueWithinDays`: limits the result to machines whose `serviceDueBy` is within this many days, including overdue machines |
 | **Permissions** | Repair staff for the store; a manager or admin for the store; a super_admin. Leaving out `StoreID` covers the caller's stores, or every store (super_admin). |
-| **Behavior** | 1. Searches the caller's scoped Machine table, filtered by `StoreID`, `Statuses`, and `DueWithinDays` if given <br> 2. For each machine, works out whether it can fill orders (see the status rules), whether it is overdue (`serviceDueBy` has passed), and, for machines in warning, how much warning time is left <br> 3. Loads each machine's open MaintenanceSchedule visit, if any <br> 4. Sorts the machines by priority: shut down or `out-of-order` first, then overdue, then by `serviceDueBy` |
-| **Returns** | A list of machines (id, storeId, store name and address, machineType, status, statusRecordedAt, `canFillOrders`, isShutDown, serviceDueBy, `isOverdue`, lastServicedAt, operationalSince, warning time left) and each machine's open visit (id, scheduledDate, assignedToUserId) |
+| **Behavior** | 1. Searches the caller's scoped Machine table, filtered by `StoreID`, `Statuses`, and `DueWithinDays` if given <br> 2. For each machine, works out whether it can fill orders (see the status rules), whether it is overdue (`serviceDueBy` has passed), and, for machines with a shutdown deadline, how much time is left before it <br> 3. Loads each machine's open MaintenanceSchedule visit, if any <br> 4. Sorts the machines by priority: shut down or `out_of_order` first, then overdue, then by `serviceDueBy` |
+| **Returns** | A list of machines (id, storeId, store name and address, machineType, status, statusRecordedAt, `canFillOrders`, isShutDown, serviceDueBy, `isOverdue`, lastServicedAt, operationalSince, time left before shutdown) and each machine's open visit (id, scheduledDate, assignedToUserId) |
 | **Errors** | Store not found; invalid status; caller not permitted |
 
 ###### SetMachineStatus
 
 ```js
-SetMachineStatus(MachineID : int, Status : string, Notes? : string)
+SetMachineStatus(MachineID : uuid, Status : string, Notes? : string)
 ```
 
 | | |
 | :---- | :---- |
 | **Service** | Status service |
-| **Parameters** | `MachineID`: the machine whose status changed <br> `Status`: one of the seven statuses <br> `Notes`: what was found or done, at most 1,000 characters; required for `repair-end` when sent by repair staff |
+| **Parameters** | `MachineID`: the machine whose status changed <br> `Status`: one of the seven statuses <br> `Notes`: what was found or done, at most 1,000 characters; required for `repair_end` when sent by repair staff |
 | **Permissions** | Repair staff for the machine's store; the machine itself, through its store system. Managers, admins, and super_admins cannot change a machine's status. |
-| **Behavior** | 1. Searches for the machine in the caller's scoped Machine table <br> 2. Checks that the status is valid and that `repair-end` follows `repair-start` <br> 3. Inside `transaction.atomic()`, with the machine row locked (`select_for_update()`) so the automatic shutdown cannot run at the same moment: <br> &nbsp;&nbsp;• sets `status` and `statusRecordedAt`, and applies the status rules <br> &nbsp;&nbsp;• adds a MachineStatusLog row with the previous and new status, `source` (`repair staff` or `machine`), and `changedByUserId` (null for the machine) <br> &nbsp;&nbsp;• for `repair-end`, saves `Notes` on the completed MaintenanceSchedule visit <br> &nbsp;&nbsp;• adds a SyncOutbox row for the machine, the log entry, and any visit that changed <br> 4. For `warning`, `error`, and `out-of-order`, sends a machine warning Notification (with `storeId` and `machineId`) to each manager for the store and each repair staff member for the store. A machine reporting the same status again does not send a new notification. |
+| **Behavior** | 1. Searches for the machine in the caller's scoped Machine table. It must be active. <br> 2. Checks that the status is valid and that `repair_end` follows `repair_start` <br> 3. Inside `transaction.atomic()`, with the machine row locked (`select_for_update()`) so the automatic shutdown cannot run at the same moment: <br> &nbsp;&nbsp;• sets `status`, sets `statusRecordedAt` if the status is different from the current one (so it always shows when the current status began), and applies the status rules <br> &nbsp;&nbsp;• adds a MachineStatusLog row with the previous and new status, `source` (`repair_staff` or `machine`), and `changedByUserId` (null for the machine) <br> &nbsp;&nbsp;• for `repair_end`, saves `Notes` on the completed MaintenanceSchedule visit <br> &nbsp;&nbsp;• adds a SyncOutbox row for the machine, the log entry, and any visit that changed <br> 4. For `warning`, `error`, and `out_of_order`, sends a machine warning Notification (with `storeId` and `machineId`) to each manager for the store and each repair staff member for the store. A machine reporting the same status again does not send a new notification. |
 | **Returns** | The updated machine (same format as `GetMachineStatuses()`) |
-| **Errors** | Machine not found; invalid status; `repair-end` without `repair-start`; notes missing for `repair-end`, or too long; caller not permitted |
+| **Errors** | Machine not found or retired; invalid status; `repair_end` without `repair_start`; notes missing for `repair_end`, or too long; caller not permitted |
 
-###### EnforceWarningShutdowns
+###### EnforceStatusShutdowns
 
 ```js
-EnforceWarningShutdowns(MachineID? : int)
+EnforceStatusShutdowns(MachineID? : uuid)
 ```
 
 | | |
@@ -2781,31 +2893,61 @@ EnforceWarningShutdowns(MachineID? : int)
 | **Service** | Status service |
 | **Parameters** | `MachineID`: the machine to check; when left out, every machine at the store is checked |
 | **Permissions** | Run only by the store node. Not exposed to the app. |
-| **Behavior** | 1. When a machine enters `warning`, a task (e.g., a Celery task with an `eta`) is scheduled for `statusTimerStartedAt + maxWarningDuration` with the machine's id, so the shutdown happens as soon as the time runs out. A sweep of every machine also runs once a minute, in case a task is lost or the node restarts. <br> 2. For each machine checked, inside `transaction.atomic()` with the machine row locked: if the machine is still in `warning`, is not shut down, and its warning time has run out, sets `isShutDown` to true and adds a MachineStatusLog row with `source` set to `automatic shutdown`. A machine that left `warning` before the time ran out is skipped. <br> 3. Adds a SyncOutbox row for each machine shut down <br> 4. Sends a machine warning Notification to each manager and repair staff member for the store, saying the machine has been shut down and needs service |
+| **Behavior** | 1. When a machine enters `warning` or `error`, a task (e.g., a Celery task with an `eta`) is scheduled for its shutdown deadline (see the status rules) with the machine's id, so the shutdown happens as soon as the time runs out. A sweep of every machine also runs once a minute, in case a task is lost or the node restarts. <br> 2. For each machine checked, inside `transaction.atomic()` with the machine row locked: if `statusTimerStartedAt` is set, the machine is not shut down, its status can fill orders, and its shutdown deadline has passed, sets `isShutDown` to true and adds a MachineStatusLog row with `source` set to `auto_shutdown`. A machine whose timer was cleared before the deadline is skipped. <br> 3. Adds a SyncOutbox row for each machine shut down <br> 4. Sends a machine warning Notification to each manager and repair staff member for the store, saying the machine has been shut down and needs service |
 | **Returns** | The ids of the machines that were shut down |
 | **Errors** | Machine not found. A machine that does not need shutting down is not an error. |
+
+###### AddMachine
+
+```js
+AddMachine(StoreID : uuid, MachineType : string, OperationalSince : date, MaxWarningDuration? : interval, MaxErrorDuration? : interval, MaxServiceInterval? : interval)
+```
+
+| | |
+| :---- | :---- |
+| **Service** | Status service |
+| **Parameters** | `StoreID`: the store the machine is installed at <br> `MachineType`: a known machine type code, as in `ImportMaintenanceCSV()` <br> `OperationalSince`: the day the machine started running; not in the future <br> `MaxWarningDuration`, `MaxErrorDuration`, `MaxServiceInterval`: this machine's limits; when left out, the table defaults are used (3 months, 7 days, and 6 months) |
+| **Permissions** | Repair staff for the store. A machine can also be created by `ImportMaintenanceCSV()`. Managers, admins, and super_admins cannot add machines, since adding a machine records its first status. |
+| **Behavior** | 1. Checks that the store exists and is active, that `MachineType` is known, that `OperationalSince` is not in the future, and that each duration given is more than 0 <br> 2. Checks that the store has no active machine with the same `MachineType` and `OperationalSince`, since `ImportMaintenanceCSV()` finds machines by those fields <br> 3. Inside `transaction.atomic()` on the store's node: <br> &nbsp;&nbsp;• creates the Machine row with `status` set to `normal`, `statusRecordedAt` set to now, `serviceDueBy` set to now plus `maxServiceInterval`, and the durations given <br> &nbsp;&nbsp;• adds a MachineStatusLog row with `previousStatus` null, `newStatus` `normal`, `source` `repair_staff`, and `changedByUserId` set to the caller <br> &nbsp;&nbsp;• creates the machine's first MaintenanceSchedule visit for `serviceDueBy`, as the status rules require <br> &nbsp;&nbsp;• adds a SyncOutbox row for the machine, the log entry, and the visit |
+| **Returns** | The new machine (same format as `GetMachineStatuses()`) and its first visit |
+| **Errors** | Store not found or inactive; unknown machine type; operational date in the future; duration is 0 or less; machine already exists; caller not permitted |
+
+###### RetireMachine
+
+```js
+RetireMachine(MachineID : uuid, Reason : string)
+```
+
+| | |
+| :---- | :---- |
+| **Service** | Status service |
+| **Parameters** | `MachineID`: the machine being removed from the store <br> `Reason`: why the machine is being retired (e.g., replaced, removed from the store), 10 to 500 characters |
+| **Permissions** | Repair staff for the machine's store; a super_admin |
+| **Behavior** | 1. Searches for the machine in the caller's scoped Machine table. It must be active. <br> 2. Inside `transaction.atomic()` with the machine row locked: <br> &nbsp;&nbsp;• sets `isActive` to false and `isShutDown` to true, so the machine can never fill orders again. Its status and history are kept, and the row is never deleted (see the Machine table notes). <br> &nbsp;&nbsp;• cancels the machine's open MaintenanceSchedule visits (sets `canceledAt` and adds `Reason` to their `notes`) <br> &nbsp;&nbsp;• adds a SyncOutbox row for the machine and the visits <br> 3. Writes an AuditLog entry (`machine retired`, entity type Machine) with the reason, the machine's status, and whether it was overdue, so retiring a machine cannot quietly hide a missed repair <br> 4. Sends a Notification (type `other`, with `storeId` and `machineId`) to each manager for the store <br> A retired machine is left out of `GetMachineStatuses()`, `SendMaintenanceAlerts()`, `EnforceStatusShutdowns()`, and route planning. `SetMachineStatus()` and `ImportMaintenanceCSV()` reject changes to it. |
+| **Returns** | The retired machine (same format as `GetMachineStatuses()`) and the ids of the canceled visits |
+| **Errors** | Machine not found or already retired; reason missing, too short, or too long; caller not permitted |
 
 ##### Schedule service
 
 ###### GetMaintenanceSchedule
 
 ```js
-GetMaintenanceSchedule(StoreID? : int, AssignedToUserID? : int, StartDate? : date, EndDate? : date, IncludeCompleted : bool = false)
+GetMaintenanceSchedule(StoreID? : uuid, AssignedToUserID? : uuid, StartDate? : date, EndDate? : date, IncludeCompleted : bool = false)
 ```
 
 | | |
 | :---- | :---- |
 | **Service** | Schedule service |
-| **Parameters** | `StoreID`: the store to list visits for; when left out, every store the caller can see is included <br> `AssignedToUserID`: limits the result to one repair staff member's visits <br> `StartDate`, `EndDate`: limits the result to visits scheduled in this range. Overdue visits are always included. <br> `IncludeCompleted`: also returns completed visits, for the machine's history |
+| **Parameters** | `StoreID`: the store to list visits for; when left out, every store the caller can see is included <br> `AssignedToUserID`: limits the result to one repair staff member's visits <br> `StartDate`, `EndDate`: limits the result to visits scheduled in this range. Overdue visits are always included. <br> `IncludeCompleted`: also returns completed and canceled visits, and visits for retired machines, for the machine's history |
 | **Permissions** | Repair staff for the store; a manager or admin for the store; a super_admin |
 | **Behavior** | 1. Searches the caller's scoped MaintenanceSchedule table, filtered by the parameters given <br> 2. Loads each visit's machine and store <br> 3. Sorts the visits by the same priority as `GetMachineStatuses()`, then by `scheduledDate`. This is the table of priority repairs on the repair schedule dashboard. |
-| **Returns** | A list of visits (id, scheduledDate, assignedToUserId and username, completedAt, notes), each with its machine (id, machineType, status, `canFillOrders`, serviceDueBy, `isOverdue`) and store (id, name, address) |
+| **Returns** | A list of visits (id, scheduledDate, assignedToUserId and username, completedAt, canceledAt, notes), each with its machine (id, machineType, status, `canFillOrders`, serviceDueBy, `isOverdue`) and store (id, name, address) |
 | **Errors** | Store not found; user not found or not repair staff; invalid date range; caller not permitted |
 
 ###### ScheduleMaintenance
 
 ```js
-ScheduleMaintenance(MachineID : int, ScheduledDate : date, AssignedToUserID? : int, VisitID? : int, Notes? : string)
+ScheduleMaintenance(MachineID : uuid, ScheduledDate : date, AssignedToUserID? : uuid, VisitID? : uuid, Notes? : string)
 ```
 
 | | |
@@ -2813,9 +2955,24 @@ ScheduleMaintenance(MachineID : int, ScheduledDate : date, AssignedToUserID? : i
 | **Service** | Schedule service |
 | **Parameters** | `MachineID`: the machine to service <br> `ScheduledDate`: the date of the visit <br> `AssignedToUserID`: the repair staff member doing the visit; defaults to the caller <br> `VisitID`: an open visit to reschedule or reassign; when left out, a new visit is created <br> `Notes`: notes for the visit, at most 1,000 characters |
 | **Permissions** | Repair staff for the machine's store; a super_admin |
-| **Behavior** | 1. Searches for the machine (and the visit, if `VisitID` is given) in the caller's scoped tables. The visit must belong to the machine and must not be completed. <br> 2. Checks that `ScheduledDate` is not in the past and is not after the machine's `serviceDueBy`, so a visit can never be scheduled past a deadline <br> 3. Checks that `AssignedToUserID` is repair staff for the machine's store <br> 4. Inside `transaction.atomic()`, creates or updates the MaintenanceSchedule row and adds a SyncOutbox row <br> 5. If the visit was assigned to someone else, sends them a Notification with the machine, store, and date |
+| **Behavior** | 1. Searches for the machine (and the visit, if `VisitID` is given) in the caller's scoped tables. The machine must be active. The visit must belong to the machine and must be open. <br> 2. Checks that `ScheduledDate` is not in the past and is not after the machine's `serviceDueBy`, so a visit can never be scheduled past a deadline <br> 3. Checks that `AssignedToUserID` is repair staff for the machine's store <br> 4. Inside `transaction.atomic()`, creates or updates the MaintenanceSchedule row and adds a SyncOutbox row <br> 5. If the visit was assigned to someone else, sends them a Notification with the machine, store, and date |
 | **Returns** | The visit (same format as `GetMaintenanceSchedule()`) |
-| **Errors** | Machine or visit not found; visit already completed; date in the past or after `serviceDueBy`; assigned user is not repair staff for the store; notes too long; caller not permitted |
+| **Errors** | Machine or visit not found; machine retired; visit already completed or canceled; date in the past or after `serviceDueBy`; assigned user is not repair staff for the store; notes too long; caller not permitted |
+
+###### CancelMaintenance
+
+```js
+CancelMaintenance(VisitID : uuid, Reason : string)
+```
+
+| | |
+| :---- | :---- |
+| **Service** | Schedule service |
+| **Parameters** | `VisitID`: the visit to cancel <br> `Reason`: why the visit is not needed, 10 to 500 characters |
+| **Permissions** | Repair staff for the machine's store; a super_admin |
+| **Behavior** | 1. Searches for the visit in the caller's scoped MaintenanceSchedule table. It must be open. <br> 2. If the machine has a `serviceDueBy` and this is its only open visit, the cancellation is rejected, since the status rules require an open visit for every deadline. The visit can be moved or reassigned with `ScheduleMaintenance()` instead. A visit for a retired machine is canceled by `RetireMachine()`. <br> 3. Inside `transaction.atomic()`, sets `canceledAt` to now, adds `Reason` to `notes`, and adds a SyncOutbox row <br> 4. If the visit was assigned to someone other than the caller, sends them a Notification that it was canceled |
+| **Returns** | The canceled visit (same format as `GetMaintenanceSchedule()`) |
+| **Errors** | Visit not found; visit already completed or canceled; visit is the machine's only open visit; reason missing, too short, or too long; caller not permitted |
 
 ###### ImportMaintenanceCSV
 
@@ -2828,14 +2985,14 @@ ImportMaintenanceCSV(File : file)
 | **Service** | Schedule service |
 | **Parameters** | `File`: a CSV file of machine maintenance records, at most 10,000 rows and 5 MB. The first line must be the header `store_address,machine_type,operational_date,status_date,status`. |
 | **Permissions** | Repair staff, for rows at their stores; a super_admin |
-| **Behavior** | 1. Creates a CSVImport row with `importType` set to maintenance records, `status` set to `validating`, and `uploadedByUserId` set to the caller <br> 2. **Validation pass** (nothing is written). Each row is checked with the same serializer the API uses, and every problem is recorded as (line number, field, message): <br> &nbsp;&nbsp;• `store_address` matches an active Store's `address` that is in the caller's scope <br> &nbsp;&nbsp;• `machine_type` is a known machine type code <br> &nbsp;&nbsp;• `operational_date` is a valid date (`YYYY-MM-DD`) and not in the future <br> &nbsp;&nbsp;• `status_date` is a valid date and time, not in the future, and not before `operational_date` <br> &nbsp;&nbsp;• `status` is one of the seven statuses <br> &nbsp;&nbsp;• for each machine, the rows in `status_date` order never have a `repair-end` without a `repair-start` before it <br> 3. If any row has an error, sets the import to `failed`, saves the errors on it, and stops. Nothing else is saved. <br> 4. **Write pass.** Each row's machine is found by (store, `machine_type`, `operational_date`). A machine that does not exist yet is created with `operationalSince` set from `operational_date`. Rows that are already in the machine's MachineStatusLog (same status and time) are skipped, so the same file can be uploaded twice safely. For each machine, inside `transaction.atomic()` and using `bulk_create`: <br> &nbsp;&nbsp;• adds a MachineStatusLog row for each row, with `source` set to `CSV import` and `csvImportId` set <br> &nbsp;&nbsp;• if the newest row is newer than the machine's `statusRecordedAt`, sets the machine's status from it and applies the status rules. Older rows only add history. <br> &nbsp;&nbsp;• adds a SyncOutbox row for the changes <br> Rows for the caller's own store node are written directly. Rows for other stores are sent to each store's node, which writes them in its own transaction; a store that is offline applies them when it reconnects. <br> 5. Sets the import to `succeeded` |
+| **Behavior** | 1. Creates a CSVImport row with `importType` set to `maintenance`, `status` set to `validating`, and `uploadedByUserId` set to the caller <br> 2. **Validation pass** (nothing is written). Each row is checked with the same serializer the API uses, and every problem is recorded as (line number, field, message): <br> &nbsp;&nbsp;• `store_address` matches an active Store's `address` that is in the caller's scope <br> &nbsp;&nbsp;• `machine_type` is a known machine type code <br> &nbsp;&nbsp;• `operational_date` is a valid date (`YYYY-MM-DD`) and not in the future <br> &nbsp;&nbsp;• `status_date` is a valid date and time, not in the future, and not before `operational_date` <br> &nbsp;&nbsp;• `status` is one of the seven status codes from the High-Level Design (`normal`, `repair-start`, `repair-end`, `warning`, `error`, `out-of-order`, `schedule-service`). Each code is saved with underscores in place of hyphens (e.g., `repair-start` is saved as `repair_start`), matching the Machine table. <br> &nbsp;&nbsp;• for each machine, the rows in `status_date` order never have a `repair_end` without a `repair_start` before it <br> &nbsp;&nbsp;• the row's machine, if it already exists, has not been retired <br> 3. If any row has an error, sets the import to `failed`, saves the errors on it, and stops. Nothing else is saved. <br> 4. **Write pass.** Each row's machine is found by (store, `machine_type`, `operational_date`). A machine that does not exist yet is created with `operationalSince` set from `operational_date`. Rows that are already in the machine's MachineStatusLog (same status and time) are skipped, so the same file can be uploaded twice safely. For each machine, inside `transaction.atomic()` and using `bulk_create`: <br> &nbsp;&nbsp;• adds a MachineStatusLog row for each row, with `source` set to `csv_import` and `csvImportId` set <br> &nbsp;&nbsp;• if the newest row is newer than the machine's `statusRecordedAt`, sets the machine's status from it and applies the status rules. Older rows only add history. <br> &nbsp;&nbsp;• adds a SyncOutbox row for the changes <br> Rows for the caller's own store node are written directly. Rows for other stores are sent to each store's node, which writes them in its own transaction; a store that is offline applies them when it reconnects. <br> 5. Sets the import to `succeeded` |
 | **Returns** | The CSVImport (id, status, createdAt) with the number of rows read, written, and skipped as duplicates, the number of machines created and updated, and, if it failed, the list of errors (line number, field, message) |
 | **Errors** | No file; not a CSV file; file too large or too many rows; header missing or wrong; validation errors (returned in the import's errors, not as a request error); caller not permitted |
 
 ###### PlanRepairRoute
 
 ```js
-PlanRepairRoute(Date : date, StartLatitude? : float, StartLongitude? : float, VisitIDs? : int[], Save : bool = false)
+PlanRepairRoute(Date : date, StartLatitude? : float, StartLongitude? : float, VisitIDs? : uuid[], Save : bool = false)
 ```
 
 | | |
@@ -2843,7 +3000,7 @@ PlanRepairRoute(Date : date, StartLatitude? : float, StartLongitude? : float, Vi
 | **Service** | Schedule service |
 | **Parameters** | `Date`: the workday to plan <br> `StartLatitude`, `StartLongitude`: where the repair staff member starts the day; when left out, the route starts at the first stop. This location is used only to plan the route and is not stored. <br> `VisitIDs`: the visits to plan; when left out, the caller's open visits that are overdue or scheduled on or before `Date` are used, plus visits due within the next 7 days if there is time left in the day <br> `Save`: when true, sets the `scheduledDate` of every visit in the route to `Date` |
 | **Permissions** | Repair staff, for their own visits |
-| **Behavior** | 1. Loads the visits and each visit's machine and store. Visits must be assigned to the caller and not completed. <br> 2. Groups the visits by store, so each store is one stop. A stop is **required** if any of its machines is shut down, `out-of-order`, overdue, or due on or before `Date`. Other stops are optional. <br> 3. Estimates the travel time between each pair of stops from the stores' `latitude` and `longitude`: the straight-line (haversine) distance × 1.3 for roads, at 45 mph. The time at each stop is 45 minutes per machine. These are starting values to be tuned, and can be replaced with a maps API later without changing this function. <br> 4. Orders the required stops by nearest neighbor from the start location, then improves the order with 2-opt (swapping pairs of stops while that shortens the total travel time) <br> 5. Adds optional stops one at a time, highest priority first, at the point in the route where they add the least travel time, while the day stays within 8 hours. Required stops are always kept, even if they go over 8 hours; the route then includes a warning. <br> 6. If `Save` is true, inside `transaction.atomic()` updates each visit's `scheduledDate` to `Date` and adds a SyncOutbox row. A visit is never moved past its machine's `serviceDueBy`. |
+| **Behavior** | 1. Loads the visits and each visit's machine and store. Visits must be assigned to the caller and not completed. <br> 2. Groups the visits by store, so each store is one stop. A stop is **required** if any of its machines is shut down, `out_of_order`, overdue, or due on or before `Date`. Other stops are optional. <br> 3. Estimates the travel time between each pair of stops from the stores' `latitude` and `longitude`: the straight-line (haversine) distance × 1.3 for roads, at 45 mph. The time at each stop is 45 minutes per machine. These are starting values to be tuned, and can be replaced with a maps API later without changing this function. <br> 4. Orders the required stops by nearest neighbor from the start location, then improves the order with 2-opt (swapping pairs of stops while that shortens the total travel time) <br> 5. Adds optional stops one at a time, highest priority first, at the point in the route where they add the least travel time, while the day stays within 8 hours. Required stops are always kept, even if they go over 8 hours; the route then includes a warning. <br> 6. If `Save` is true, inside `transaction.atomic()` updates each visit's `scheduledDate` to `Date` and adds a SyncOutbox row. A visit is never moved past its machine's `serviceDueBy`. |
 | **Returns** | The ordered stops, each with the store (id, name, address, latitude, longitude), its visits and machines, the estimated arrival time, the travel time from the previous stop, and whether it is required; the total travel and working time; the visits that did not fit; and a warning if the required stops take more than 8 hours |
 | **Errors** | Invalid date; start location invalid (only one of latitude or longitude given, or out of range); visit not found, completed, or not assigned to the caller; store has no location; no visits to plan; caller not permitted |
 
@@ -2860,13 +3017,13 @@ SendMaintenanceAlerts()
 | **Service** | Notification service |
 | **Parameters** | None |
 | **Permissions** | Run by each store node once an hour for its own machines. Not exposed to the app. |
-| **Behavior** | 1. Loads the store's machines that are in warning, overdue, or with `serviceDueBy` within the next 7 days <br> 2. Creates an alert for each of the following, for the machine's assigned visit owner (or every repair staff member for the store if it has no visit): <br> &nbsp;&nbsp;• **warning time running out:** the machine is in `warning` with less than a quarter of `maxWarningDuration` left <br> &nbsp;&nbsp;• **upcoming:** `serviceDueBy` is within the next 7 days, including `error` and `schedule-service` deadlines <br> &nbsp;&nbsp;• **overdue:** `serviceDueBy` has passed. Overdue alerts also go to the store's managers. <br> 3. Skips an alert if the same user already has an unread Notification of the same kind for the same machine from the last 24 hours, so repeating the job does not flood the dashboard <br> 4. Creates the Notifications (type machine warning, with `storeId` and `machineId`) |
+| **Behavior** | 1. Loads the store's machines that have a shutdown deadline (see the status rules), are overdue, or have `serviceDueBy` within the next 7 days <br> 2. Creates an alert for each of the following, for the machine's assigned visit owner (or every repair staff member for the store if it has no visit): <br> &nbsp;&nbsp;• **shutdown time running out:** the machine is not shut down and has less than a quarter of its time left before its shutdown deadline (a quarter of `maxErrorDuration` when the `error` deadline applies, otherwise of `maxWarningDuration`) <br> &nbsp;&nbsp;• **upcoming:** `serviceDueBy` is within the next 7 days, including `error` and `schedule_service` deadlines <br> &nbsp;&nbsp;• **overdue:** `serviceDueBy` has passed. Overdue alerts also go to the store's managers. <br> 3. Skips an alert if the same user already has an unread Notification of the same kind for the same machine from the last 24 hours, so repeating the job does not flood the dashboard <br> 4. Creates the Notifications (type machine warning, with `storeId` and `machineId`) |
 | **Returns** | The number of Notifications sent, by kind |
 | **Errors** | None. A machine whose store has no repair staff is logged as a warning so a super_admin can assign someone. |
 
 #### Supply Forecasting Module
 
-The Supply Forecasting Module is split into the two components described in the High-Level Design: the Import service and the Forecast service. It forecasts how much of each supply item every store will use each day for the upcoming month, so logistics managers can plan supply schedules. Supply items are Ingredient rows, which include physical supplies such as cups and lids as well as drink ingredients. As in the other modules, the caller's identity, role, and scope come from their login token. "Logistics manager for the store's region" means the store's `regionId` is the logistics manager's `regionId`.
+The Supply Forecasting Module is split into the two components described in the High-Level Design: the Import service and the Forecast service. It forecasts how much of each supply item every store will use each day for the upcoming month, so logistics managers can plan supply schedules. Supply items are the drink ingredients in the Ingredient table (sodas, syrups, creams, and add-ins). As in the other modules, the caller's identity, role, and scope come from their login token. "Logistics manager for the store's region" means the store's `regionId` is the logistics manager's `regionId`.
 
 Forecasts, supply schedules, and supply usage imports are regional data. They are stored on the region's supply hub node and shared with the stores in that region, so `CheckInventory()` and `CheckForecastedShortages()` can read a store's forecast from its own node, even while the hub is offline. Each forecast run adds new SupplyForecast rows instead of overwriting old ones. Every reader uses the most recent run for each store and ingredient.
 
@@ -2887,7 +3044,7 @@ ImportSupplyUsageCSV(File : file)
 | **Service** | Import service |
 | **Parameters** | `File`: a CSV file of supply usage history, at most 10,000 rows and 5 MB. The first line must be the header `store_address,supply_item,date,quantity_used`. |
 | **Permissions** | A logistics_manager, for rows at stores in their region; a super_admin |
-| **Behavior** | 1. Creates a CSVImport row with `importType` set to supply usage, `status` set to `validating`, and `uploadedByUserId` set to the caller <br> 2. **Validation pass** (nothing is written). Each row is checked with the same serializer the API uses, and every problem is recorded as (line number, field, message): <br> &nbsp;&nbsp;• `store_address` matches an active Store's `address` in the caller's region <br> &nbsp;&nbsp;• `supply_item` matches an active Ingredient's name (ignoring case) <br> &nbsp;&nbsp;• `date` is a valid date (`YYYY-MM-DD`) and not in the future <br> &nbsp;&nbsp;• `quantity_used` is a number that is 0 or more, in the ingredient's unit <br> &nbsp;&nbsp;• the same (store, supply item, date) does not appear twice in the file <br> 3. If any row has an error, sets the import to `failed`, saves the errors on it, and stops. Nothing else is saved. <br> 4. **Write pass.** Inside `transaction.atomic()`, saves the validated rows with the import using `bulk_create`, and adds a SyncOutbox row. How these rows are stored is left to the database design; this module only needs to read every imported (store, ingredient, date, quantity used) row by store and ingredient. If a later import contains the same (store, supply item, date), the newer import's value is used. <br> 5. Sets the import to `succeeded` <br> 6. Queues `RunSupplyForecast()` for each store and ingredient in the file, with `ImportID` set to this import |
+| **Behavior** | 1. Creates a CSVImport row with `importType` set to `supply_usage`, `status` set to `validating`, and `uploadedByUserId` set to the caller <br> 2. **Validation pass** (nothing is written). Each row is checked with the same serializer the API uses, and every problem is recorded as (line number, field, message): <br> &nbsp;&nbsp;• `store_address` matches an active Store's `address` in the caller's region <br> &nbsp;&nbsp;• `supply_item` matches an active Ingredient's name (ignoring case) <br> &nbsp;&nbsp;• `date` is a valid date (`YYYY-MM-DD`) and not in the future <br> &nbsp;&nbsp;• `quantity_used` is a number that is 0 or more, in the ingredient's unit <br> &nbsp;&nbsp;• the same (store, supply item, date) does not appear twice in the file <br> 3. If any row has an error, sets the import to `failed`, saves the errors on it, and stops. Nothing else is saved. <br> 4. **Write pass.** Inside `transaction.atomic()`, saves each validated row as a SupplyUsageRecord (storeId, ingredientId, date, quantityUsed) with `csvImportId` set to this import, using `bulk_create`, and adds a SyncOutbox row. If a later import contains the same (store, supply item, date), the existing record's `quantityUsed` and `csvImportId` are updated, so the newer import's value is used. <br> 5. Sets the import to `succeeded` <br> 6. Queues `RunSupplyForecast()` for each store and ingredient in the file, with `ImportID` set to this import |
 | **Returns** | The CSVImport (id, status, createdAt) with the number of rows read and written, the stores and supply items it covers, the date range it covers, and, if it failed, the list of errors (line number, field, message) |
 | **Errors** | No file; not a CSV file; file too large or too many rows; header missing or wrong; validation errors (returned in the import's errors, not as a request error); caller not permitted |
 
@@ -2896,7 +3053,7 @@ ImportSupplyUsageCSV(File : file)
 ###### RunSupplyForecast
 
 ```js
-RunSupplyForecast(StoreIDs? : int[], IngredientIDs? : int[], ImportID? : int)
+RunSupplyForecast(StoreIDs? : uuid[], IngredientIDs? : uuid[], ImportID? : uuid)
 ```
 
 | | |
@@ -2904,14 +3061,14 @@ RunSupplyForecast(StoreIDs? : int[], IngredientIDs? : int[], ImportID? : int)
 | **Service** | Forecast service |
 | **Parameters** | `StoreIDs`: the stores to forecast; when left out, every store in the region is forecast <br> `IngredientIDs`: the supply items to forecast; when left out, every item the store has an Inventory row for is forecast <br> `ImportID`: the import that triggered this run, saved on the forecast rows |
 | **Permissions** | Run by the supply hub node every night for its region, and after each import. A logistics_manager for the stores' region, or a super_admin, can also start it from the supply dashboard. |
-| **Behavior** | 1. For each store and ingredient, builds a daily usage history: <br> &nbsp;&nbsp;• the imported rows from `ImportSupplyUsageCSV()` <br> &nbsp;&nbsp;• the store's InventoryUsage rows with reason `order` or `waste`, added up for each day. These are requested from the store's node, or from a peer holding its backup copy if that node is offline. <br> For a day that appears in both, the InventoryUsage total is used, since it is recorded by the store itself. <br> 2. Skips any series with less than 60 days of history, and reports it as not enough history. Yearly seasonality is only turned on for series with at least a year of history. These are starting values to be tuned. <br> 3. Fits the model to each series and predicts each of the next 30 days, with an 80% uncertainty interval. Since usage cannot be negative, any prediction, `lowerBound`, or `upperBound` below 0 is set to 0. Clipping all three the same way keeps `lowerBound <= predictedQuantity <= upperBound`. <br> 4. Checks each model's accuracy by also fitting it without the last 30 days of history and comparing its predictions with what was actually used (mean absolute percentage error). Models that do much worse than simply repeating last month's usage are logged, so the settings can be tuned. <br> 5. Inside `transaction.atomic()`, saves a SupplyForecast row for each store, ingredient, and day (`predictedQuantity`, `lowerBound`, `upperBound`, `modelType`, `csvImportId`, `createdAt`) using `bulk_create`, and adds a SyncOutbox row so the forecast reaches the stores in the region |
+| **Behavior** | 1. For each store and ingredient, builds a daily usage history: <br> &nbsp;&nbsp;• the store's SupplyUsageRecord rows for the ingredient, imported by `ImportSupplyUsageCSV()` <br> &nbsp;&nbsp;• the store's InventoryUsage rows with reason `order` or `waste`, added up for each day. These are requested from the store's node, or from a peer holding its backup copy if that node is offline. <br> For a day that appears in both, the InventoryUsage total is used, since it is recorded by the store itself. <br> 2. Skips any series with less than 60 days of history, and reports it as not enough history. Yearly seasonality is only turned on for series with at least a year of history. These are starting values to be tuned. <br> 3. Fits the model to each series and predicts each of the next 30 days, with an 80% uncertainty interval. Since usage cannot be negative, any prediction, `lowerBound`, or `upperBound` below 0 is set to 0. Clipping all three the same way keeps `lowerBound <= predictedQuantity <= upperBound`. <br> 4. Checks each model's accuracy by also fitting it without the last 30 days of history and comparing its predictions with what was actually used (mean absolute percentage error). Models that do much worse than simply repeating last month's usage are logged, so the settings can be tuned. <br> 5. Inside `transaction.atomic()`, saves a SupplyForecast row for each store, ingredient, and day (`predictedQuantity`, `lowerBound`, `upperBound`, `modelType`, `csvImportId`, `createdAt`) using `bulk_create`, and adds a SyncOutbox row so the forecast reaches the stores in the region |
 | **Returns** | The number of series forecast, the series skipped for not having enough history (storeId, ingredientId, days of history), and each model's accuracy |
 | **Errors** | Store, ingredient, or import not found; caller not permitted. A series that cannot be forecast is reported in the result instead of failing the whole run. |
 
 ###### GetSupplyForecast
 
 ```js
-GetSupplyForecast(StoreID? : int, IngredientIDs? : int[], StartDate? : date, EndDate? : date, GroupBy : string = "day")
+GetSupplyForecast(StoreID? : uuid, IngredientIDs? : uuid[], StartDate? : date, EndDate? : date, GroupBy : string = "day")
 ```
 
 | | |
@@ -2926,7 +3083,7 @@ GetSupplyForecast(StoreID? : int, IngredientIDs? : int[], StartDate? : date, End
 ###### SaveSupplySchedule
 
 ```js
-SaveSupplySchedule(StoreID : int, IngredientID : int, SupplyHubID : int, Quantity : float, Frequency : string, StartDate? : date, ScheduleID? : int)
+SaveSupplySchedule(StoreID : uuid, IngredientID : uuid, SupplyHubID : uuid, Quantity : float, Frequency : string, StartDate? : date, ScheduleID? : uuid)
 ```
 
 | | |
@@ -2941,7 +3098,7 @@ SaveSupplySchedule(StoreID : int, IngredientID : int, SupplyHubID : int, Quantit
 ###### GetSupplySchedules
 
 ```js
-GetSupplySchedules(StoreID? : int, SupplyHubID? : int, IngredientIDs? : int[])
+GetSupplySchedules(StoreID? : uuid, SupplyHubID? : uuid, IngredientIDs? : uuid[])
 ```
 
 | | |
@@ -2956,7 +3113,7 @@ GetSupplySchedules(StoreID? : int, SupplyHubID? : int, IngredientIDs? : int[])
 ###### DeleteSupplySchedule
 
 ```js
-DeleteSupplySchedule(ScheduleID : int)
+DeleteSupplySchedule(ScheduleID : uuid)
 ```
 
 | | |
@@ -2987,7 +3144,7 @@ Every store runs on its own node and handles its own orders. Adding a store also
 ### How we handle it
 
 * Each store only handles its own customers, so a rush at one store doesn't affect any of our other stores.
-* Placing an order only does the quick steps like: check the cart, start the Stripe payment, and save the order in one database transaction `(transaction.atomic())`. Everything else, like notification, and total revnue is handed to the Celery worker to do in the background.
+* Placing an order only does the quick steps like: check the cart and save the order in one database transaction `(transaction.atomic())`. The Stripe payment is started right after, as its own request. Everything else, like notification, and total revenue is handed to the Celery worker to do in the background.
 * The menu, ingredients, and user preferences are cached in Redis on each node, since they're read much more often than they change. When that data changes, its cache entry is cleared.
 
 ### Database
@@ -2996,7 +3153,7 @@ Every store runs on its own node and handles its own orders. Adding a store also
     * Order: (`storeId`, `status`) and (`storeId`, `createdAt`)
     * `InventoryUsage`:(`inventoryId`, `createdAt`), for forecasting and inventory totals
     * `Machine`: (`storeId`, `status`) and `serviceDueBy`, for the repair dashboard
-    * `SyncOutbox`: `sentAt`, so the worker can quickly find changes that haven't been sent yet
+    * `SyncOutbox`: `sequence` (already unique, so it has an index), so the worker can quickly find the changes after a peer's `lastAckedSequence` in `SyncPeerState`
     * `User.emailHash`: unique index, for looking up users at login
 
 * Use `select_related` and `prefetch_related` so loading an order with all its drinks only takes about a couple queries instead of one per drink
@@ -3072,9 +3229,9 @@ Security is built on Django's login and permission system. Because there's no ce
 
 #### Trust between stores
 
-* When a store is registered, it creates its own key pair.
-    * The private key stays on that store's machine in a file only CodePop can read.
-    * The public key is saved in `Store.publicKey` and copied to every store.
+* When a store or supply hub is registered, it creates its own key pair.
+    * The private key stays on that node's machine in a file only CodePop can read.
+    * The public key is saved in `Node.publicKey` and copied to every store.
 * Every batch a store sends is signed with its private key. The store that gets it checks that:
     * The signature matches the sender's public key.
     * The sender's key hasn't been revoked.
