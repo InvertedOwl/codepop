@@ -284,7 +284,7 @@ This section is the consolidated feature backlog. Tasks are tagged with the prio
 - **(M)** Integrate the payment provider and handle payment success and failure.
 - **(M)** Confirm payment before the store begins preparing the order.
 - **(M)** Support cancellation and refunds when the order is eligible and preparation has not begun.
-- **(M)** Generate an order code after successful payment.
+- **(M)** Generate an order code when the order is created, and show it to the customer after successful payment.
 - **(C)** Allow customers to save a payment method for future use if supported by the payment provider.
 
 ### Geolocation / Start Order Creation
@@ -462,7 +462,7 @@ The normal customer ordering flow is as follows:
 3. The application validates the request and verifies the user's permissions and selected store.
 4. The selected store's local order-processing system creates the order, prices it on the server, and holds it unpaid.
 5. The payment integration charges the order's total and confirms the payment with the store. Only after payment confirmation is the order authorized for fulfillment.
-6. The store checks local operational constraints, including ingredient availability, machine status, and pickup capacity, before preparing the order.
+6. The store checks local operational constraints, including ingredient availability, machine status, and pickup capacity, before preparing the order (see `UpdateOrder()`).
 7. The store records preparation and pickup status and provides the appropriate order-ready information and pickup code.
 8. Relevant store changes are synchronized with regional peers when connectivity permits.
 
@@ -545,7 +545,7 @@ This section describes the intended journeys through CodePop, including entry po
 
 | Step | Customer action | System response and next destination |
 | :---- | :---- | :---- |
-| 1. Choose a drink | Create a drink manually, select a menu/seasonal drink, generate a suggestion, or open a saved drink from Account. | Open Drink Design with a new draft or the selected recipe. Saved drinks and personalized generation require an account; guests can use general suggestions. |
+| 1. Choose a drink | Create a drink manually, select a menu drink, generate a suggestion, or open a saved drink from Account. | Open Drink Design with a new draft or the selected recipe. Saved drinks and personalized generation require an account; guests can use general suggestions. |
 | 2. Customize | Choose size, soda, ice, syrups, and add-ins; review ingredients and the estimated price. Regenerate a suggestion if desired. | Update the draft and visualization. Require a size and at least one soda before Add to Cart. |
 | 3. Review the cart | Add the drink, adjust quantities, edit/remove items, or return to create another drink. | Show the updated subtotal. Editing opens the selected cart item in Drink Design; Save Changes replaces it, while Cancel preserves the original. Disable Checkout for an empty cart. |
 | 4. Choose a store | Open Checkout and select a pickup store, optionally using location-based suggestions. | Allow manual store selection when location is denied or unavailable. Revalidate prices and ingredient availability for the selected store; explain changes before payment. |
@@ -733,9 +733,10 @@ flowchart TD
     File --> Valid{"CSV valid?"}
     Valid -->|"No: save nothing; show row/field errors"| File
     Valid -->|"Yes"| Import["Commit usage import"]
-    Import -->|"Accepted"| Forecast["Generate and review seasonal usage forecast"]
+    Import -->|"Accepted"| Pending["Forecast runs in the background on the supply hub"]
     Import -->|"Failed: show error and retry"| File
-    Forecast -->|"Generation failed: retry"| Forecast
+    Pending -->|"Saved"| Forecast["Review the saved seasonal usage forecast"]
+    Pending -->|"Not ready or failed: show the last saved forecast; rerun if needed"| Forecast
     Forecast -->|"Create/update supply schedule"| Proposal["Draft delivery or recurring supply schedule"]
     Inventory --> Proposal
     Proposal --> Preview["Preview manual route / Auto Route proposal"]
@@ -749,7 +750,7 @@ flowchart TD
     Track --> Dash
 ```
 
-Apply the 1,000-mile limit where required for eligible deliveries. Forecasting uses the specified seasonal time-series model, and a preview does not commit a route or schedule.
+Apply the 1,000-mile limit where required for eligible deliveries. Forecasting uses the specified seasonal time-series model and runs in the background after each import and every night (see `RunSupplyForecast()`); the dashboard only reads saved forecasts. A preview does not commit a route or schedule.
 
 ## User interfaces
 
@@ -814,7 +815,7 @@ Reusable components are `PageShell`, `AccountHeader`, `NavigationBar`, `DrinkCar
 #### Home Page
 
 * **Elements:** Logo/account header, popular-drink carousel, drink image, name, ingredient summary, price, Generate Drink button, and the main navigation.
-* **Entry/data:** Load the available popular drinks. Show a general welcome for guests and the account name for signed-in users.
+* **Entry/data:** Load the popular drinks with `GetDrinkTrends()` for the last 30 days at the store the customer last ordered from, or the nearest store from `GetNearbyStores()` when location is allowed, then load their details with `GetMenu(DrinkIDs)`. If no store is known yet, show the menu from `GetMenu()`, sorted in the app by average rating. Show a general welcome for guests and the account name for signed-in users.
 * **Actions:** Details opens Drink Design with the selected recipe. Generate Drink requests a suggestion and opens Drink Design for review. Neither action adds a purchase automatically.
 * **Active orders:** Show an Active Order card for an outstanding order so customers can reopen its status and pickup instructions after closing Confirmation.
 * **States:** Show loading placeholders while drinks load. On a load or generation failure, show a retry action. If no popular drinks are available, keep manual drink creation accessible.
@@ -960,7 +961,7 @@ The backend decides whether preparation may start. A client timer, displayed est
 * **Manual routing:** Collect source, destination, items, quantities, and date. Show delivery distance, available stock, and any validation errors before commitment.
 * **Auto Route:** Generate a reviewable proposal. Display its source, destination, supplies, quantities, and timing; require an explicit save action to commit it.
 * **Constraints:** Prevent unsupported transfers, insufficient quantities, unauthorized destinations, and hub deliveries beyond the specified 1,000-mile limit. Revalidate a proposal before saving if inventory has changed.
-* **Forecast flow:** Import usage CSV -> validate -> show errors or successful import -> generate forecast -> review forecast -> create/update a supply schedule.
+* **Forecast flow:** Import usage CSV -> validate -> show errors or successful import -> the forecast runs in the background -> review the saved forecast once it is ready (show the last saved forecast and allow a rerun until then) -> create/update a supply schedule.
 * **CSV failures:** Identify row, field, and reason; invalid imports save no records.
 * **States:** Keep failed imports, forecasts, and routes retryable. Show shipment status as planned, in transit, delivered, or canceled according to the backend.
 
@@ -2385,9 +2386,9 @@ UpdateOrder(OrderID : uuid, Status? : string, AddItems? : OrderItem[], RemoveIte
 | **Service** | Order service |
 | **Parameters** | `OrderID`; every other parameter is optional, and only the fields that are given are changed <br> `Status`: the new status (see the status table above) <br> `AddItems`: a list of (drinkId, quantity) pairs to add <br> `RemoveItems`: a list of drink ids to remove <br> `StartMethod`, `ScheduledReadyTime`: change how or when the order starts <br> `CoolerID`: the pickup cooler the order was placed in; required when `Status` is `ready` |
 | **Permissions** | The user who placed the order may change items, `StartMethod`, and `ScheduledReadyTime`, start the order (`in_progress` with `start_button`), and cancel it. The store system and staff for the order's store may make any allowed status change and set `CoolerID`. A super_admin may cancel any order. |
-| **Behavior** | 1. Searches for the order in the caller's scoped Order table <br> 2. Rejects changes to items, `StartMethod`, and `ScheduledReadyTime` once `startedAt` is set. Items also cannot change once a payment has succeeded; the user cancels and orders again instead. <br> 3. Adds or removes OrderItem rows and recalculates `taxAmount` and `totalPrice`. The order must still have at least one item afterward. <br> 4. If `Status` is given, checks that the change is allowed by the status table, then: <br> &nbsp;&nbsp;• `in_progress`: checks that the order is paid in full (see the Payment service; free remakes always are) and that the order has no Refund waiting for review (see `RequestRefund()`), sets `startedAt`, and adds InventoryUsage rows (reason `order`) for each ingredient used <br> &nbsp;&nbsp;• `ready`: sets `readyAt` and `coolerId`, marks the PickupCooler as in use, and sends the user a pickup Notification with the QR code <br> &nbsp;&nbsp;• `picked_up` / `thrown_out`: sets `pickedUpAt` (for `picked_up`) and frees the PickupCooler <br> &nbsp;&nbsp;• `canceled`: calls `RefundPayment()` for every successful payment, so the order is refunded automatically. If the order already has Refund rows that are `requested` or `approved` (see `RequestRefund()` and `ReviewRefund()`), the Payment service completes those rows instead of creating new ones, so a payment is never refunded twice. Inventory is not touched because the drinks were never made. <br> 5. Adds a SyncOutbox row for the change, inside the same transaction as steps 3 and 4 <br> 6. Sends the user an order update Notification for any status change, and writes an AuditLog entry when staff cancel an order |
+| **Behavior** | 1. Searches for the order in the caller's scoped Order table <br> 2. Rejects changes to items, `StartMethod`, and `ScheduledReadyTime` once `startedAt` is set. Items also cannot change once a payment has succeeded; the user cancels and orders again instead. <br> 3. Adds or removes OrderItem rows and recalculates `taxAmount` and `totalPrice`. The order must still have at least one item afterward. <br> 4. If `Status` is given, checks that the change is allowed by the status table, then: <br> &nbsp;&nbsp;• `in_progress`: checks that the order is paid in full (see the Payment service; free remakes always are) and that the order has no Refund waiting for review (see `RequestRefund()`). Then checks the store's local constraints: the store has stock of every ingredient (`CheckInventory()`), at least one of its active machines can fill orders (see the status rules in the Machine Maintenance Module), and it has more `empty` active PickupCoolers than orders already `in_progress`, so the order has a cooler when it is ready. The cooler count runs inside the same `transaction.atomic()` as step 5, with the store's active PickupCooler rows locked (`select_for_update()`), so two orders cannot both start against the last free cooler. Then sets `startedAt`, and adds InventoryUsage rows (reason `order`) for each ingredient used <br> &nbsp;&nbsp;• `ready`: sets `readyAt` and `coolerId`, marks the PickupCooler as in use, and sends the user a pickup Notification with the QR code <br> &nbsp;&nbsp;• `picked_up` / `thrown_out`: sets `pickedUpAt` (for `picked_up`) and frees the PickupCooler <br> &nbsp;&nbsp;• `canceled`: calls `RefundPayment()` for every successful payment, so the order is refunded automatically. If the order already has Refund rows that are `requested` or `approved` (see `RequestRefund()` and `ReviewRefund()`), the Payment service completes those rows instead of creating new ones, so a payment is never refunded twice. Inventory is not touched because the drinks were never made. <br> 5. Adds a SyncOutbox row for the change, inside the same transaction as steps 3 and 4 <br> 6. Sends the user an order update Notification for any status change, and writes an AuditLog entry when staff cancel an order |
 | **Returns** | The updated Order (see `GetOrderInfo()`), or an error |
-| **Errors** | Order not found; status change not allowed; order already started; order already paid (for item changes); order not paid in full (for `in_progress`); refund waiting for review (for `in_progress`); order would have no items; drink not found or inactive; cooler not found or in use; caller not permitted |
+| **Errors** | Order not found; status change not allowed; order already started; order already paid (for item changes); order not paid in full (for `in_progress`); refund waiting for review (for `in_progress`); ingredient out of stock, no machine can fill orders, or no free pickup cooler (for `in_progress`); order would have no items; drink not found or inactive; cooler not found or in use; caller not permitted |
 
 ###### GetStoreOrders
 
@@ -2562,7 +2563,7 @@ AdvanceScheduledOrders()
 | **Service** | Order completion service |
 | **Parameters** | None |
 | **Permissions** | Run by each store node once a minute for its own orders. Not exposed to the app. |
-| **Behavior** | 1. Loads the store's orders with `startMethod` set to `scheduled_time` that are `scheduled` or `waiting_to_start` <br> 2. Works out each order's **start time**: `scheduledReadyTime` minus the estimated make time <br> 3. Moves each `scheduled` order whose start time is within the next 15 minutes to `waiting_to_start` <br> 4. Moves each `waiting_to_start` order whose start time has arrived to `in_progress`, if it is paid in full and has no refund waiting for review <br> 5. If an order cannot start because it is not paid in full, sends the user one Notification asking them to pay, and tries again on the next run. If it is still not paid 30 minutes after `scheduledReadyTime`, the order is canceled. |
+| **Behavior** | 1. Loads the store's orders with `startMethod` set to `scheduled_time` that are `scheduled` or `waiting_to_start` <br> 2. Works out each order's **start time**: `scheduledReadyTime` minus the estimated make time <br> 3. Moves each `scheduled` order whose start time is within the next 15 minutes to `waiting_to_start` <br> 4. Moves each `waiting_to_start` order whose start time has arrived to `in_progress` with `UpdateOrder()`, if it is paid in full, has no refund waiting for review, and passes the store's stock, machine, and cooler checks <br> 5. An order that fails the stock, machine, or cooler check is tried again on the next run, and the store's managers get one Notification about it. If an order cannot start because it is not paid in full, sends the user one Notification asking them to pay, and tries again on the next run. If it is still not paid 30 minutes after `scheduledReadyTime`, the order is canceled. |
 | **Returns** | The ids of the orders moved to `waiting_to_start`, moved to `in_progress`, and canceled |
 | **Errors** | None. An order that cannot be moved is skipped and tried again on the next run. |
 
@@ -2733,13 +2734,13 @@ UpdateInventory(StoreID? : uuid, IngredientID : uuid, ChangeAmount : float, Reas
 ###### CheckForecastedShortages
 
 ```js
-CheckForecastedShortages(StoreID : uuid, DaysAhead : int = 7)
+CheckForecastedShortages(StoreID : uuid, DaysAhead : int = 2)
 ```
 
 | | |
 | :---- | :---- |
 | **Service** | Inventory service |
-| **Parameters** | `StoreID`; `DaysAhead`: how far ahead to warn about shortages (defaults to 7 days) |
+| **Parameters** | `StoreID`; `DaysAhead`: how far ahead to warn about shortages. Defaults to 2 days, since the Requirements Document says to notify the manager when less than two days of estimated stock is left. A manager can pass a larger value from the dashboard to look further ahead. |
 | **Permissions** | Run once a day by the store node for each of its stores. A manager or admin for the store, or a super_admin, can also run it from the manager dashboard. |
 | **Behavior** | 1. Calls `CheckInventory()` for the store to get each ingredient's `quantity` and `predictedRunOutDate` <br> 2. Selects the ingredients whose `predictedRunOutDate` is within `DaysAhead` days and that have no Shipment for the store that is `planned` or `in_transit` and arrives before that date <br> 3. Sends one low stock Notification to the store's managers and admins listing those ingredients and their predicted run-out dates. An ingredient that was already reported in the last 24 hours is not reported again. |
 | **Returns** | The list of ingredients expected to run low (ingredientId, name, quantity, predictedRunOutDate) |
@@ -2894,7 +2895,7 @@ GetDrinkTrends(StoreID? : uuid, StartDate : date, EndDate : date, SortBy : strin
 | :---- | :---- |
 | **Service** | Data Analysis service |
 | **Parameters** | `StoreID`: the store to report on; when left out, every store the caller can see is included <br> `StartDate`, `EndDate`: the dates to report on, at most one year apart <br> `SortBy`: `orders`, `rating`, or `revenue` <br> `Limit`: the number of drinks to return (default 10, at most 100) |
-| **Permissions** | Other AI Recommendation Module functions; a manager or admin for the store; a logistics_manager for the store's region; a super_admin. Leaving out `StoreID` works as in `GetPopularIngredients()`. Logistics managers cannot see revenue (see the role table), so for them `SortBy` cannot be `revenue` and the revenue column is left out of the result. |
+| **Permissions** | Other AI Recommendation Module functions; a manager or admin for the store; a logistics_manager for the store's region; a super_admin. Leaving out `StoreID` works as in `GetPopularIngredients()`. Logistics managers cannot see revenue (see the role table), so for them `SortBy` cannot be `revenue` and the revenue column is left out of the result. Anyone else, including general users, can call it for the Home page's popular drinks: `StoreID` is required, `SortBy` must be `orders` or `rating`, and the result only lists active menu drinks with their drinkId, name, and rank (no quantities, revenue, or summary rows). Public calls are cached for an hour per store. |
 | **Behavior** | 1. Adds up the `quantity` and `quantity × unitPrice` of the OrderItems in the counted orders in the date range, for each drink. Free remake orders are left out, so a drink is not counted twice. <br> 2. Loads each drink's average rating and number of ratings from Rating rows created in the date range. When `SortBy` is `rating`, drinks with fewer than 5 ratings are left out, so one 5-star rating cannot top the list. <br> 3. Menu drinks are listed one by one. Custom drinks are usually ordered only once each, so they are combined into two summary rows, "Custom drinks" and "AI-generated drinks". These rows show how often customers build their own drinks instead of ordering from the menu. <br> 4. Ranks the drinks by `SortBy` |
 | **Returns** | A list of drinks (drinkId, name, rank, quantity ordered, revenue, average rating, number of ratings) and the two summary rows for custom and AI-generated drinks |
 | **Errors** | Store not found; invalid date range; invalid sort (including `revenue` for a logistics_manager); caller not permitted |
