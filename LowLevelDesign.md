@@ -506,15 +506,234 @@ These sections should use consistent terminology and should not independently in
 
 <!-- TODO: diagram -->
 
-### Main user flow
+## User flow
 
-<!-- TODO: diagram -->
+This section describes the intended journeys through CodePop, including entry points, user actions, system responses, and recovery paths. Screen details and interaction contracts are specified in [User interfaces](#user-interfaces).
+### Entry, sign-up, and sign-in
+
+* **Guest:** Open Home and begin creating an order without signing in. Guest access covers the current order; favorites, preferences, and account history are not saved.
+* **New account:** Home -> account header -> Sign In -> Sign Up -> enter account details and accept the agreement -> submit -> complete email verification -> Sign In. Show the introductory tutorial for a new user and allow it to be reopened later.
+* **Returning user:** Open Sign In directly or when entering a protected page -> submit credentials -> return to the intended destination, or Home if none was recorded. Retain the cart through authentication.
+* **Invalid input or failed authentication:** Remain on the form, identify the problem, and allow correction or retry. Do not treat an unverified account as verified.
+* **Staff:** After authentication, show only authorized dashboard entries. Check role and store/region scope on the server when opening a dashboard or submitting an action.
+
+### Customer ordering and pickup
+
+**Entry:** A guest or signed-in customer opens Home. **Successful outcome:** The accepted order is prepared at the selected store and the customer collects it using the pickup code.
+
+| Step | Customer action | System response and next destination |
+| :---- | :---- | :---- |
+| 1. Choose a drink | Create a drink manually, select a menu/seasonal drink, generate a suggestion, or open a saved drink from Account. | Open Drink Design with a new draft or the selected recipe. Saved drinks and personalized generation require an account; guests can use general suggestions. |
+| 2. Customize | Choose size, soda, ice, syrups, and add-ins; review ingredients and the estimated price. Regenerate a suggestion if desired. | Update the draft and visualization. Require a size and at least one soda before Add to Cart. |
+| 3. Review the cart | Add the drink, adjust quantities, edit/remove items, or return to create another drink. | Show the updated subtotal. Editing opens the selected cart item in Drink Design; Save Changes replaces it, while Cancel preserves the original. Disable Checkout for an empty cart. |
+| 4. Choose a store | Open Checkout and select a pickup store, optionally using location-based suggestions. | Allow manual store selection when location is denied or unavailable. Revalidate prices and ingredient availability for the selected store; explain changes before payment. |
+| 5. Choose preparation timing | Select manual start, a scheduled pickup time, or consent to geolocation-based preparation. | Show an estimate and validate store hours and preparation capacity. Offer valid future times when immediate preparation is unavailable. |
+| 6. Pay | Review subtotal, tax, final total, store, and pickup choices; submit through the supported payment controls. | Disable repeat submission and track the checkout attempt. Open Confirmation only after payment is confirmed and the order is accepted. |
+| 7. Review confirmation | Read the order reference, store/address, pickup estimate, and access to pickup information. Select View Order or Close. | View Order opens Active Order / Order Details. Close returns Home with an Active Order card. Clear only cart items included in the accepted order and retain guest access to that order. |
+| 8. Start and track preparation | Press Start Order when permitted, or wait for the scheduled/geolocation trigger. Reopen the order from Home or a notification. | The backend checks payment and start eligibility, then reports waiting/scheduled, in-progress, and ready states. Reopening the screen does not resubmit payment or restart preparation. |
+| 9. Collect the order | Open pickup instructions and enter the order code at the selected store's cooler. | Confirm pickup through the store/backend and show the picked-up state. Show reminders and the applicable discard warning while the order remains uncollected. |
+| 10. Follow up | Open completed Order Details to rate an eligible purchased drink or request support. | Validate rating eligibility before saving; support opens the order-related conversation. Signed-in customers can revisit their order history from Account. |
+
+Preparation timing branches after successful payment:
+
+* **Manual:** Wait for Start Order. Disable it when the store is closed or cannot finish preparation before closing; explain why and show available scheduling options.
+* **Scheduled:** The backend starts preparation in time for the selected pickup time, subject to store availability.
+* **Geolocation:** Start only when the backend's consent, proximity, timing, and availability conditions are met. If location becomes unavailable, explain the issue and keep manual/scheduled alternatives accessible.
+
+### Cancellation, support, and recovery
+
+| Situation | User flow and result |
+| :---- | :---- |
+| Leave before payment | Edit/remove cart items or leave Checkout. No purchase is created by navigation alone. |
+| Payment fails | Stay in Checkout with cart and selections intact. Correct the problem and retry without creating duplicate purchases. |
+| Payment is pending or the connection is lost | Show awaiting confirmation; recover the existing checkout attempt before permitting another purchase attempt. Do not clear the cart or start preparation while payment is unconfirmed. |
+| Cancel a paid order | Active Order -> Cancel Order -> confirm intent -> server checks that preparation has not started -> cancel and initiate the automatic refund immediately. Display the returned refund status; if preparation has already begun, refresh the order and explain why cancellation is unavailable. |
+| Request a complaint refund | Order Details -> support -> provide issue details -> confirm the request -> submit for human review. Show requested, approved/denied, and completed states as returned; a chatbot response is not a completed refund. Refund eligibility requires that preparation has not started. |
+| Request a remake | Order Details -> support -> explain the problem -> confirm a remake at the original store -> submit an eligible request. After backend acceptance, show the linked remake order and estimate without charging again. |
+| Manage favorites/preferences | Sign in -> Account -> select the relevant editor -> change values -> Save or Cancel. Save updates the account only after acceptance; failed saves retain edits for retry. |
+| Session expires | Request sign-in for the protected action, then restore the intended destination. Keep private data hidden while signed out and retain the customer's cart. |
+
+### Staff workflows
+
+Each workflow begins with sign-in and an authorized dashboard entry. Keep the current store, region, or assigned locations visible throughout the journey. Direct links use the same access checks as dashboard navigation.
+
+| Role and entry point | Main flow | Completion and recovery |
+| :---- | :---- | :---- |
+| Manager -> Manager Dashboard | Review the assigned store's revenue, inventory, orders, coolers, and machine status -> select an alert/order -> inspect details -> submit a supply request or review an eligible complaint refund. | Refresh the affected record after acceptance. Show refund processing status separately from review approval; keep failed actions retryable. Machine status changes remain a repair-staff action. |
+| Admin -> Admin Dashboard | Search permitted accounts -> select an account -> review details -> edit, freeze/unfreeze, remove, or create a manager account as authorized. | Confirm destructive actions with the affected account/store identified, then refresh the record. Retain editable input after failed saves. |
+| Super admin -> Super Admin Dashboard | Search stores -> select a store -> open its administrative view -> perform an authorized action -> return to the store list. Use separate entries for store/hub registration and store-key revocation. | Preserve list filters on return and clear old store data before switching context. Confirm revocation against the named store; show unavailable stores explicitly. |
+| Repair staff -> Repair Schedule Dashboard | Review assigned machines/deadlines -> optionally import and validate a CSV -> select a machine -> inspect history -> update status or schedule service -> review an optimized itinerary before applying it. | Invalid imports report row/field errors and save no records. Successful changes refresh details and priorities. Warning countdowns and shutdowns reflect backend rules; failed updates are not completed repairs. |
+| Logistics manager -> Supply Dashboard | Select an authorized hub/store -> inspect stock and requests -> import usage CSV -> review the seasonal forecast -> create/update a supply schedule -> preview manual routing or Auto Route -> explicitly save the proposal. | Validate permissions, stock, transfer type, and the applicable 1,000-mile delivery limit before saving. Invalid imports save no records. Revalidate stale proposals and show the accepted shipment/schedule status. |
+
+### Role flow diagrams
+
+These diagrams expand the workflows above for the six signed-in roles in the requirements access table. The customer ordering and pickup steps above apply to both guest and account customers. Staff actions always recheck authorization and scope on the server; an expired session returns to Sign In, and access denial hides protected data.
+
+#### Account user (`account_user`)
+
+```mermaid
+flowchart TD
+    Entry["Open account or protected destination"] --> Login["Sign In / Sign Up and verify email"]
+    Login --> Auth{"Authentication accepted?"}
+    Auth -->|"No: show error and retry"| Login
+    Auth -->|"Yes: restore destination and cart"| Home["Home / Account"]
+    Home -->|"Favorites or preferences"| Edit["Review and edit saved values"]
+    Edit -->|"Save"| Save{"Server accepts update?"}
+    Save -->|"No: retain edits and show error"| Edit
+    Save -->|"Yes"| Home
+    Edit -->|"Cancel"| Home
+    Home -->|"Create / menu / personalized suggestion / saved recipe"| Design["Review drink in Drink Design"]
+    Design --> Order["Shared cart, checkout, confirmation, and pickup flow"]
+    Home -->|"Active Order / order history"| Details["Authorized Order Details"]
+    Order --> Details
+    Details -->|"Eligible purchased drink"| Rate["Submit rating; show accepted result or retry"]
+    Details -->|"Before preparation"| Cancel["Request cancellation; show cancellation/refund result"]
+    Details -->|"Support"| Support["Submit eligible refund or free remake request"]
+    Home -->|"Sign Out"| Exit["End session; return Home; hide private screens"]
+```
+
+#### Manager (`manager`)
+
+```mermaid
+flowchart TD
+    Login["Sign In"] --> Scope{"Manager role and assigned-store access?"}
+    Scope -->|"No"| Denied["Access denied; hide store data"]
+    Scope -->|"Yes"| Dash["Manager Dashboard: assigned store"]
+    Dash -->|"Inspect operations"| View["Revenue, inventory, orders, coolers, machine status"]
+    View --> Dash
+    Dash -->|"Low-stock alert"| Request["Enter supply items, quantities, and destination store"]
+    Request --> Submit{"Supply request accepted?"}
+    Submit -->|"No: retain input; explain failure"| Request
+    Submit -->|"Yes: refresh request status"| Dash
+    Dash -->|"Complaint refund request"| Review["Inspect order and issue; approve or deny"]
+    Review --> Decision{"Server accepts review and confirms eligibility?"}
+    Decision -->|"No: refresh eligibility / retry failed review"| Review
+    Decision -->|"Accepted denial"| Result["Show review result and refresh order"]
+    Decision -->|"Accepted approval"| Refund["Track payment service refund status"]
+    Refund -->|"Updated status"| Result
+    Result --> Dash
+```
+
+Machine conditions are view-only in this workflow; repair staff perform machine-status updates. Refund approval is shown separately from completed refund processing.
+
+#### Admin (`admin`)
+
+```mermaid
+flowchart TD
+    Login["Sign In"] --> Scope{"Admin role and assigned-store access?"}
+    Scope -->|"No"| Denied["Access denied; hide protected data"]
+    Scope -->|"Yes"| Dash["Admin Dashboard: assigned store"]
+    Dash -->|"Store operations"| Operations["Review store metrics; use permitted manager workflows"]
+    Operations --> Dash
+    Dash -->|"Manage accounts"| Search["Search permitted accounts and select a record"]
+    Search --> Action["Inspect / edit / freeze / unfreeze / remove"]
+    Dash -->|"Create manager account"| Create["Enter new manager account details"]
+    Action -->|"Submit change"| Confirm{"Destructive action?"}
+    Create -->|"Submit"| Validate["Validate input, role, and account/store scope"]
+    Confirm -->|"No"| Validate
+    Confirm -->|"Yes"| Prompt["Identify account/store and request confirmation"]
+    Prompt -->|"Confirm"| Validate
+    Prompt -->|"Cancel"| Search
+    Validate --> Result{"Change accepted?"}
+    Result -->|"Yes: refresh record/list"| Dash
+    Result -->|"Validation or request failure"| Retry["Retain editable input and allow correction/retry"]
+    Retry --> Validate
+    Result -->|"Permission denied"| Denied
+```
+
+Admin access is restricted to the assigned store, as specified by the requirements access table.
+
+#### Super admin (`super_admin`)
+
+```mermaid
+flowchart TD
+    Login["Sign In"] --> Scope{"Super-admin access?"}
+    Scope -->|"No"| Denied["Access denied; hide protected data"]
+    Scope -->|"Yes"| Dash["Super Admin Dashboard"]
+    Dash --> Search["Search stores across regions"]
+    Search --> Select["Select store; clear previous store data"]
+    Select --> Available{"Selected store available?"}
+    Available -->|"No"| Unavailable["Show unavailable state and retry/back actions"]
+    Unavailable --> Search
+    Available -->|"Yes"| Admin["Selected-store administrative view"]
+    Admin -->|"Manage store or permitted accounts"| Work["Use admin/manager workflows in selected-store context"]
+    Work --> Admin
+    Admin -->|"Back: preserve search and filters"| Search
+    Dash -->|"Register store/hub"| Register["Enter registration details"]
+    Dash -->|"Revoke store key"| Revoke["Select store/key; confirm named target"]
+    Register --> Submit["Submit authorized change"]
+    Revoke -->|"Confirm"| Submit
+    Revoke -->|"Cancel"| Dash
+    Submit --> Result{"Change accepted?"}
+    Result -->|"Yes: refresh affected record"| Dash
+    Result -->|"No"| Retry["Show failure; retain input for correction/retry"]
+    Retry --> Submit
+```
+
+#### Repair staff (`repair_staff`)
+
+```mermaid
+flowchart TD
+    Login["Sign In"] --> Scope{"Repair role and assigned-location access?"}
+    Scope -->|"No"| Denied["Access denied; hide machine data"]
+    Scope -->|"Yes"| Dash["Repair Schedule Dashboard: assigned stores"]
+    Dash -->|"Import schedule"| File["Select maintenance CSV"]
+    File --> Valid{"CSV valid?"}
+    Valid -->|"No: save nothing; show row/field errors"| File
+    Valid -->|"Yes"| Import["Commit import; refresh affected schedule"]
+    Import -->|"Accepted"| Dash
+    Import -->|"Failed: show error and retry"| File
+    Dash -->|"Inspect priority / deadline"| Machine["Machine details, history, and warning countdown"]
+    Machine --> Edit["Update permitted status or schedule service"]
+    Edit --> Save{"Server accepts update?"}
+    Save -->|"No: retain edits and explain failure"| Edit
+    Save -->|"Yes: refresh details and priorities"| Dash
+    Dash -->|"Optimize route"| Route["Generate itinerary across assigned repair stops"]
+    Route --> Review["Review travel order and service constraints"]
+    Route -->|"Generation failed: retry"| Route
+    Review -->|"Cancel"| Dash
+    Review -->|"Apply"| Apply{"Schedule accepted?"}
+    Apply -->|"No: explain failure; revise proposal"| Review
+    Apply -->|"Yes: refresh schedule"| Dash
+```
+
+Warning countdowns, service deadlines, and shutdown states come from the backend/machine rules. Reviewing or applying an itinerary does not itself mark repairs complete.
+
+#### Logistics manager (`logistics_manager`)
+
+```mermaid
+flowchart TD
+    Login["Sign In"] --> Scope{"Logistics role and region/hub access?"}
+    Scope -->|"No"| Denied["Access denied; hide supply data"]
+    Scope -->|"Yes"| Dash["Supply Dashboard: assigned region and managed hubs"]
+    Dash -->|"Inspect stock / requests"| Inventory["Select authorized source and destination"]
+    Dash -->|"Analyze usage"| File["Select supply-usage CSV"]
+    File --> Valid{"CSV valid?"}
+    Valid -->|"No: save nothing; show row/field errors"| File
+    Valid -->|"Yes"| Import["Commit usage import"]
+    Import -->|"Accepted"| Forecast["Generate and review seasonal usage forecast"]
+    Import -->|"Failed: show error and retry"| File
+    Forecast -->|"Generation failed: retry"| Forecast
+    Forecast -->|"Create/update supply schedule"| Proposal["Draft delivery or recurring supply schedule"]
+    Inventory --> Proposal
+    Proposal --> Preview["Preview manual route / Auto Route proposal"]
+    Preview -->|"Generation failed: retain draft and retry"| Proposal
+    Preview -->|"Cancel"| Dash
+    Preview -->|"Explicit Save"| Validate{"Scope, stock, transfer type, and distance valid?"}
+    Validate -->|"No: show errors; revise stale proposal"| Proposal
+    Validate -->|"Yes"| Save{"Shipment/schedule accepted?"}
+    Save -->|"No: retain proposal; recover status or retry"| Proposal
+    Save -->|"Yes"| Track["Refresh inventory and track shipment/schedule status"]
+    Track --> Dash
+```
+
+Apply the 1,000-mile limit where required for eligible deliveries. Forecasting uses the specified seasonal time-series model, and a preview does not commit a route or schedule.
 
 ## User interfaces
 
 This section expands the screens and mockups in Section 7 of [RealHighLevelDesign.md](RealHighLevelDesign.md) into page behavior, navigation, UI state, and interaction contracts. It also covers the ordering, maintenance, and supply workflows required elsewhere in that document and in [RequirementsDoc.md](RequirementsDoc.md).
 
-The component and function names below describe the intended design; they do not imply that those interfaces already exist in the code. Unresolved differences between the source documents are recorded under Design assumptions and open decisions.
+The component and function names below describe the intended design; they do not imply that those interfaces already exist in the code.
 
 ### Accessibility
 
@@ -558,7 +777,7 @@ Reusable components are `PageShell`, `AccountHeader`, `NavigationBar`, `DrinkCar
 | Cart navigation | Cart Page; display the current item count. |
 | AI Chat navigation | AI Chat / Complaints Page. |
 | Manager dashboard entry | Manager Dashboard for the assigned store. |
-| Admin dashboard entry | Admin Dashboard for the assigned store, using the scope assumption below. |
+| Admin dashboard entry | Admin Dashboard for the assigned store. |
 | Repair schedule entry | Repair Schedule Dashboard for assigned stores. |
 | Supply dashboard entry | Supply Dashboard for the assigned region and managed hubs. |
 | Super-admin dashboard entry | Super Admin Dashboard; selecting a store opens that store's administrative view. |
@@ -686,7 +905,7 @@ The backend decides whether preparation may start. A client timer, displayed est
 
 #### Admin Dashboard
 
-* **Access/context:** Use assigned-store scope for this draft, as specified by the new UI section and the requirements access table. The conflicting high-level security table is recorded below.
+* **Access/context:** Restrict data to the assigned store, as specified by the requirements access table.
 * **Elements:** Manager-dashboard information plus account search and permitted account-management controls.
 * **Flow:** Search accounts -> select an account -> inspect permitted details -> edit, freeze/unfreeze, remove, or create a manager account as authorized.
 * **Confirmation:** Destructive actions identify the affected account and store before confirmation.
@@ -723,26 +942,6 @@ The backend decides whether preparation may start. A client timer, displayed est
 * **CSV failures:** Identify row, field, and reason; invalid imports save no records.
 * **States:** Keep failed imports, forecasts, and routes retryable. Show shipment status as planned, in transit, delivered, or canceled according to the backend.
 
-#### Customer flow diagram
-
-```mermaid
-flowchart TD
-    Home["Home"] -->|"Details / Generate / Create"| Design["Drink Design"]
-    Design -->|"Add to Cart / Save Changes"| Cart["Cart"]
-    Cart -->|"Edit item"| Design
-    Cart -->|"Checkout"| Checkout["Select store, pickup method, and payment"]
-    Checkout --> Payment{"Payment and order result"}
-    Payment -->|"Failed: retain selections"| Checkout
-    Payment -->|"Pending"| Pending["Payment pending"]
-    Pending -->|"Status resolved"| Payment
-    Payment -->|"Confirmed and accepted"| Confirmation["Confirmation"]
-    Confirmation -->|"View order"| Order["Active Order"]
-    Confirmation -->|"Close"| Home
-    Home -->|"Active Order card"| Order
-    Order -->|"Ready"| Pickup["Pickup code and instructions"]
-    Pickup -->|"Pickup confirmed"| Complete["Completed order / rating / support"]
-```
-
 ### UI state and action contracts
 
 The following contracts describe the information exchanged by UI actions. They are proposed frontend/service boundaries, not existing method names or a replacement for backend interface design.
@@ -771,18 +970,6 @@ The following contracts describe the information exchanged by UI actions. They a
 | Access denied | Show a clear access message and a safe navigation option; do not render protected details. |
 | Permission denied | Keep manual store selection and non-location ordering options accessible when location is unavailable. |
 | Success | Show the accepted result and refresh the affected record; do not announce success merely because the user clicked a button. |
-
-### Design assumptions and open decisions
-
-* **Admin scope:** Section 7 of the high-level design and the requirements access table specify an assigned-store admin; the high-level security table specifies nationwide access. This UI draft uses assigned-store access pending reconciliation.
-* **Supply scope:** The UI wording says all hubs and store inventories, while access rules restrict logistics managers to a region and managed hubs. This draft uses authorized regional views. Revenue and account data are excluded from the logistics UI under the high-level security rules.
-* **Transfer types:** The supply UI describes store-to-store transfers as well as hub deliveries, but the high-level Shipment model currently describes hub-to-store deliveries. Additional source/destination contracts are needed before enabling other transfer types.
-* **Maintenance statuses:** CSV records use normal, repair-start, repair-end, warning, error, out-of-order, and schedule-service; the Machine model uses operational, warning, shut down, and under repair. Define the mapping and permitted transitions before implementing status editors. Service thresholds must come from configured backend rules.
-* **Button contrast:** Use black text/icons on the pink accent to satisfy the stated high-contrast goal. This intentionally clarifies the contradictory button-color wording and differs from white labels in the mockups.
-* **Payment labels:** The text names Google Pay and the mockup shows Apple Pay. The UI offers card payment and whichever wallet options are supported and available.
-* **Manager navigation:** Include a manager dashboard entry even though the new high-level navigation list omits it.
-* **Missing layouts:** AI Chat requires a page layout, and Supply requires a wireframe. The behaviors above define their required controls while their detailed layouts remain to be drawn.
-* **Names and placement:** Account Page replaces Account User Home Page, and Checkout Page replaces Payment Page. Active Order / Order Details supplies the post-confirmation flow; Rating is a section of order details. Super Admin, Repair Schedule, and Supply are explicit dashboard destinations.
 
 ## Database tables
 
