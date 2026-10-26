@@ -341,7 +341,7 @@ The following technologies are proposed for the initial implementation of CodePo
       * Responds in under two seconds
   * Components:
     * Chatbot Service: Uses a local language model to respond to the user's prompts in a conversational manner
-    * Refund Service: Confirms the order's drinks have not started being made, notifies the manager of the store that the user made a purchase at that the user has requested a refund, then waits for them to approve it
+    * Refund Service: Confirms the order's drinks have not started being made, notifies the manager of the store where the order was placed that the user has requested a refund, then waits for them to approve or deny it
     * Remake Service: Creates a free remake order linked to the original order
 * **Machine Maintenance Module:**
   * Responsibilities
