@@ -3226,7 +3226,7 @@ Security is built on Django's login and permission system. Because there's no ce
 * Every store has a copy of every account (including the password hash), so any store can check a login on its own, even if other stores are offline.
 * Users can log in with their email or username. Since emails are stored encrypted, we look them up using `User.emailHash`, a keyed hash of the email.
 * After logging in, the user gets a login token (JWT) signed with the private key of the store that issued it. Any store can check it with that store's public key, so a token from one store works at every store. If a store's key is revoked, every token it issued stops working too.
-    * Tokens expire quickly (lets say after 15 minutes) and are renewed with a longer lasting refresh token.
+    * TEach token has an expiry time, and an expired token is rejected, so the user has to sign in again.
     * Every request checks if the account is frozen or deleted, so its tokens stop working right away. Signing out adds the token to `revokedToken`.
 * Passwords must pass Django's password checks (is it long enough, too common, not just all numbers, not too close to the actual username). Managers, admins, logistics managers, and super admins need longer passwords with special characters.
 * The login page limits how many tries someone gets, to slow down password guessing.
@@ -3244,7 +3244,7 @@ Security is built on Django's login and permission system. Because there's no ce
 | Role | Scope | Can do | Cannot do |
 |---|---|---|---|
 | general_user | None (no account) | Browse the menu, order and pay as a guest | Save preferences, earn points |
-| account_user | Own account, at any store | Orders, favorites, preferences, points, ratings | See anyone else's data |
+| account_user | Own account, at any store | Orders, favorites, preferences, ratings (points once loyalty is added) | See anyone else's data |
 | manager | One store | Revenue, inventory and machine status for their own store, supply requests for it | See other stores, create accounts |
 | logistics_manager | One region | Manage supply requests and deliveries between hubs and stores | See user accounts or revenue |
 | repair_staff | Assigned stores | Update machine status, see the maintenance schedule | See revenue or user data |
@@ -3269,7 +3269,7 @@ Security is built on Django's login and permission system. Because there's no ce
 * In transit: all traffic uses HTTPS, between the app and a store between stores.
 * Passwords: hashed with Django. Each hash is salted and slow to crack, so a stolen hash is hard to use.
 * Email and other personal info: encrypted in the database, so the app can still read it when needed.
-* Location: only used to check how close the user is to the store. It's never saved to the database or written to logs.
+* Location: only used to work out distances (nearby stores, when to start an order, repair routes). It's never saved to the database or written to logs.
 
 ### Compliance
 
@@ -3282,18 +3282,18 @@ Security is built on Django's login and permission system. Because there's no ce
 | :---- | :---- | :---- |
 | Passwords | Every store | Hashed |
 | Email | Every store | Encrypted, `emailHash` for lookup |
-| Preferences, favorites, ratings | Every store | HTTPS, only the owner can see them |
+| Preferences, favorites, ratings | Every store | Only the owner can change them. Average ratings show on the menu, and managers see ratings attached to support tickets |
 | Payment info | Stripe only | We only keep Stripe's payment ID and status |
 | Location | Not stored | Only used for the distance check, never saved or synced |
 | Revenue and expenses | The store, plus two backup stores | Only that store's manager and admin, and super admins |
 | Inventory and supply data | The store and its supply hub | Role and scope checks |
-| Maintenance logs | The store, plus two backup stores | Only assigned repair staff, entries can't be edited |
+| Maintenance logs | The store, plus two backup stores | Assigned repair staff, plus that store's manager and admin. Entries can't be edited |
 | Store private keys | That one store only | Protected file, never synced |
 
 ### Privacy
 
 * Users opt in to every feature that uses their personal data: location, drink preferences, and email.
-* Location is only used while an order is waiting to start, and it's never saved or shared with other stores.
+* Location is only used when it's needed (finding nearby stores, starting an order, or planning a repair route), and it's never saved or shared with other stores..
 * Stores only share what other stores need to serve the user(account, preferences, favorites, points). Payment info and location are never shared.
  * Deleting an account wipes the user's name, email, preferences, and favorites at every store. Their past orders and payments stay for store records but aren't tied to them anymore.
 
@@ -3312,7 +3312,7 @@ These are the risks from the High-Level Design, with how we'll build each fix
 | **Legal Issues:** A customer could try to hold the company responsible, for example, if an AI made a drink that has something they are allergic to. | Guests see a warning when they order an AI made drink. Account users agree to terms when they sign up. |
 | **Hacked Store:** Someone takes over one store's machine or steals its signing key. Because every store holds a copy of every account, they would also get every user's email and password hash. | Hashes are salted and slow to guess, so a stolen hash is hard to use. A stolen key only lets the attacker act as that one store, and a super_admin can revoke it. Every request between stores is logged. **Tradeoff:** We copy accounts to every store so that any store can log a user in without asking another. That makes one hacked store cost more. We accept this because keeping each account at one store locks users out when that store is down. |
 | **Fake Timestamps:** The newest change wins, so someone with a stolen store key could mark a change with a future time and it would beat real data. | Every change is signed. A store ignores changes with a time too far ahead of its own clock, and ignores anything signed by a revoked key. |
-| **Conflicting Data:** Two stores can change the same thing before they sync, and one change gets lost. Points are the worst case, because a user could spend the same points at two stores. | Points are saved as a list of earn and spend entries instead of one number. Stores only add entries, and the lists are combined when they sync, so nothing gets overwritten. |
+| **Conflicting Data:** Two stores can change the same thing before they sync, and one change gets lost. Points are the worst case, because a user could spend the same points at two stores. | Loyalty points aren't built yet. When they are, points will be saved as a list of earn and spend entries instead of one number. Stores only add entries, and the lists are combined when they sync, so nothing gets overwritten. |
 | **Slow Updates:** A change only reaches other stores at the next sync. If an admin freezes a hacked account, other stores keep accepting it until then. | Freezing an account and revoking a store key are sent right away instead of waiting for the next sync. |
 | **Role or Scope Bypass:** A manager sees another store's revenue, or a repair worker sees user data. | The server checks the role and the scope on every request using the user's token, not anything the app sends. We test every role against what they should be able to do. |
 | **Fake Supply Requests or Machine Records:** Someone creates a fake supply request, or changes a machine's status to hide an overdue repair. An error must be fixed within a week and schedule service within a month, so a changed status can hide a missed deadline | Only logistics_manager and manager can make supply requests, and only for their own scope. Only repair_staff and the machine can change a machine's status. Every change is logged with who made it and when. |
