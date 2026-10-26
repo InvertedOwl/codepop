@@ -412,12 +412,12 @@ CodePop uses a distributed client-server architecture with modular application s
 
 The system is organized into four principal areas:
 
-1. **Client Applications:** Responsive React interfaces for customers and authorized personnel. These interfaces provide ordering, account management, store dashboards, logistics tools, and maintenance workflows according to each user's permissions.
+1. **Client Applications:** Responsive React Native (Expo) interfaces for customers and authorized personnel. These interfaces provide ordering, account management, store dashboards, logistics tools, and maintenance workflows according to each user's permissions.
 2. **Application Services:** Django/Python services responsible for application APIs, authentication, authorization, order coordination, AI functionality, and communication with external providers. Services must distinguish operations that require network access from those that can be performed locally.
 3. **Store Systems:** Independent systems deployed at individual locations. Each store maintains its own PostgreSQL database and handles local inventory, order fulfillment, machine status, pickup management, and store-specific reporting. Local operations should not require continuous connectivity to other stores.
 4. **Regional Systems:** Peer-to-peer communication and supply hub functionality used to exchange inventory and supply status, coordinate regional logistics, and reconcile information following network interruptions.
 
-The system will use React for the client interface, Django for backend services, PostgreSQL for persistent relational data, and Python-based machine-learning components where appropriate. External integrations will include payment processing, mapping/geolocation, and notification services as required by the approved requirements.
+The system will use React Native (Expo) for the client interface, which builds the iOS and Android apps and the website from the same code, Django for backend services, PostgreSQL for persistent relational data, and Python-based machine-learning components where appropriate. External integrations will include payment processing, mapping/geolocation, and notification services as required by the approved requirements.
 
 ### 2. Component Responsibilities
 
@@ -457,7 +457,7 @@ External providers are accessed through controlled integration interfaces. Payme
 
 The normal customer ordering flow is as follows:
 
-1. The customer uses the React interface to create a drink, review the cart, select a store, and choose an available pickup option.
+1. The customer uses the app to create a drink, review the cart, select a store, and choose an available pickup option.
 2. The client submits the request to the application API.
 3. The application validates the request and verifies the user's permissions and selected store.
 4. The selected store's local order-processing system creates the order, prices it on the server, and holds it unpaid.
@@ -1665,6 +1665,7 @@ One row per peer this node sends changes to.
   - `machine`: `maxErrorDuration` and `isActive`. `warningStartedAt` is `statusTimerStartedAt` (see above).
   - `maintenanceSchedule`: `canceledAt`
   - `notification`: `alertKind`. The HLD's `timestamp` is `createdAt`, and `userId` can be null for a guest's order notifications.
+- **Distances:** the HLD uses MapBox to estimate the travel time to a store. The LLD uses the straight-line (haversine) distance instead, in `GetNearbyStores()`, `ReportUserLocation()`, and `PlanRepairRoute()`, so these work even when MapBox can't be reached. MapBox is still used in the app to get the user's location.
 - **Shipment sync tier:** the HLD's Data Access Layer lists shipments as Regional data and says relay nodes only pass on global changes. The LLD adds a Shipment tier (see Sync tiers): a shipment is held in both the receiving store's region and the hub's region, and the relay nodes also pass shipment changes between those two regions.
 
 #### User Management Module
@@ -2047,7 +2048,7 @@ SetUserFrozen(UserID : uuid, Frozen : bool)
 | **Service** | Authentication service |
 | **Parameters** | `UserID`: the account to freeze or unfreeze; `Frozen`: true to freeze, false to unfreeze |
 | **Permissions** | An admin for the user's store; a super_admin. Any other admin request goes through an Appeal (see `SubmitAppeal()`). |
-| **Behavior** | 1. Sets `isFrozen` on the user <br> 2. When freezing, revokes the user's login tokens so they are signed out <br> 3. Writes an AuditLog entry |
+| **Behavior** | 1. Searches for the user <br> 2. Inside `transaction.atomic()`, sets `isFrozen` on the user and adds a SyncOutbox row. When freezing, also revokes the user's login tokens (`tokensValidAfter` set to now) so they are signed out. <br> 3. Sends the change to every node right away instead of waiting for the next sync. Every request checks `isFrozen`, so a frozen account stops working at every store as soon as the change arrives. <br> 4. Writes an AuditLog entry |
 | **Returns** | True if the operation succeeded, or an error |
 | **Errors** | User not found; caller not permitted |
 
@@ -3184,9 +3185,9 @@ Every store runs on its own node and handles its own orders. Adding a store also
 
 ### Store-to-store sync
 
-* Everytime synced data changes, a row is added to `SyncOutbox` in the same transaction. Every second or two, the Celery worker
+* Every time synced data changes, a row is added to `SyncOutbox` in the same transaction. Every second or two, the Celery worker
 sends the new rows in a batch to the other stores in the region. This keeps the sync under 5 seconds.
-* only the changes are sent, never the whole tabels.
+* Only the changes are sent, never the whole tables.
 * Changes going to other regions are passed along by a few relay nodes (the regional supply hubs), so a store never has to talk to every store in the country. This can take longer than 5 seconds, which is alright for stuff like profile edits.
 * Stores never have to lock each other's data. Every row has an ID no other store can create, and every change has a version number.
 * Each store's own data is also backed up to at least two other stores in its region. This happens in the background so it won't slow down orders.
@@ -3194,13 +3195,14 @@ sends the new rows in a batch to the other stores in the region. This keeps the 
 ### Offline stores
 
 * If a store loses internet, it keeps taking orders on its own node and keeps saving changes to `SyncOutbox`.
-* Card payments made while offline aren't taken but in line, and the drink won't start until the payment goes through.
+* Card payments made while offline aren't charged right away. They wait in a queue, and the drink won't start until the payment goes through.
 * When the store reconnects to the internet, the worker sends the saved up changes in batches, oldest first, so it doesn't flood the other stores.
 
 ### Heavy jobs
 
-* CSV imports, forecasting, and route planning run in the Celery worker, not while the user waits on a page, so a big upload never slows down the ordering.
-* Forecasts run on a schedule (maybe overnight) and are saved to `SupplyForecast`. Dashboards just read the saved results.
+* CSV imports and route planning run while the user waits, since they need to see the result (the import's errors or the planned route). Their limits keep them fast: a CSV file has at most 10,000 rows and is saved with `bulk_create`, and a route has at most 50 stops. Maintenance rows for other stores are sent to those stores' nodes, so the import doesn't wait on them.
+* Forecasting runs in the Celery worker, never while the user waits. Forecasts run every night on the supply hub and after each supply usage import, and are saved to `SupplyForecast`. Dashboards just read the saved results.
+* Supply usage imports and forecasting run on the supply hub, not a store, so they never slow down ordering.
 
 ### AI chatbot
 
@@ -3226,7 +3228,7 @@ Security is built on Django's login and permission system. Because there's no ce
 * After logging in, the user gets a login token (JWT) signed with the private key of the store that issued it. Any store can check it with that store's public key, so a token from one store works at every store. If a store's key is revoked, every token it issued stops working too.
     * Tokens expire quickly (lets say after 15 minutes) and are renewed with a longer lasting refresh token.
     * Every request checks if the account is frozen or deleted, so its tokens stop working right away. Signing out adds the token to `revokedToken`.
-* Passwords must pass Django's password checks (is it long enough, too common, not just all numbers, not too close to the acutal username). Managers, admins, logistics managers, and super admins need longer passwords with special characters.
+* Passwords must pass Django's password checks (is it long enough, too common, not just all numbers, not too close to the actual username). Managers, admins, logistics managers, and super admins need longer passwords with special characters.
 * The login page limits how many tries someone gets, to slow down password guessing.
 
 #### Roles and scope
@@ -3319,8 +3321,9 @@ These are the risks from the High-Level Design, with how we'll build each fix
 
 ### Front-End
 
-* Framework: React native (Supposedly supports apps on both IOS and Android, provides web functionality)
+* Framework: React Native with Expo. It builds the iOS and Android apps, and the website through Expo's web target (`react-native-web`).
 * Languages: JavaScript, HTML, CSS (web dev languages)
+* Loading screen images: a few images made ahead of time with Gemini and bundled with the app. They are static files, so the app never calls Gemini.
 
 ### Middle-End
 
@@ -3332,6 +3335,8 @@ These are the risks from the High-Level Design, with how we'll build each fix
 * Framework: Django (creation of website, sending email) 
 * Database: PostgreSQL 
 * Languages:Python (used in Django), SQL(interfaces with databases)
+* Background worker: Celery, with Redis as its message broker. It runs the sync outbox, forecasting, push notifications, and other scheduled jobs.
+* Cache: Redis, through Django's caching framework, for the menu, ingredients, and user preferences
 
 ### APIs & External Services
 
@@ -3340,47 +3345,44 @@ These are the risks from the High-Level Design, with how we'll build each fix
 1. Set up stripe account and API keys
 2. Integrate Stripe’s Mobile SDK for the frontend (checkout screen)
 3. Create payment intents on backend
-4. Handle payment confirmation on the frontend
-5(4b). Pass the client_secret to frontend
-6(4c). the Stripe SDK to confirm the payment by calling confirmPayment
-7(4d). Set Up Webhooks for Payment Status Tracking (notifies backend if payment was successful, failed, etc.)
+4. Handle payment confirmation on the frontend:
+    1. Pass the client_secret to the frontend
+    2. Use the Stripe SDK to confirm the payment by calling confirmPayment
+5. Set up webhooks for payment status tracking (notifies the backend if a payment succeeded, failed, etc.)
 
 * Geolocation: MapBox
 
-1. Create mapBox account and obtain access token
-2. Integrate MapBox SDK into frontend
-3. Use the Geolocation API or Mapbox’s GeolocateControl to get the user’s current coordinates.
-4. Set up proximity alerts
+1. Create a MapBox account and obtain an access token
+2. Integrate the MapBox SDK into the frontend
+3. Use the device's location or MapBox's GeolocateControl to get the user's current coordinates
+4. Send the coordinates to the backend. Distances (nearby stores, the 500-yard order start, and repair routes) are worked out on the server with the straight-line (haversine) distance, so they don't depend on MapBox being reachable. MapBox's travel times can replace these estimates later without changing the functions.
 
+* Random drink generation and recommendations: scikit-learn
 
-* Random drink generation: Pandas 
+1. Build a tag vector for each drink and ingredient from its flavor tags with scikit-learn's `CountVectorizer`
+2. Compare tag vectors with cosine similarity
+3. Build the recommendation and drink generation functions (see the AI Recommendation Module)
+4. Integrate them into the backend
 
-1. Use a pandas DataFrame to prep data
-2. Convert features into numerical values
-3. Define a similarity metric for the drinks (probably cosine_similarity)
-4. Build recommendation function
-5. Integrate model into backend
+* Supply forecasting: Prophet and statsmodels
 
-(I, Peter Thornley, have never used Pandas or a DataFrame.)
-(I did some cursory research, and this should work, but I'm no authority.)
-
-
+1. Load each store's daily usage history into a pandas DataFrame
+2. Fit Prophet to each series, and SARIMA from `statsmodels` for any series Prophet cannot fit
+3. Run the forecasts in the Celery worker (see the Supply Forecasting Module)
 
 * Complaints chatbot: DialoGPT (Hugging Face)
-1. Set up an environment and load DialoGPT model
+
+1. Set up an environment and load the DialoGPT model with Hugging Face's `transformers` library
 2. Create a function to generate responses
-3. Set up an API endpoint (so that the app’s frontend can call it)
-4. Integrate into frontend
+3. Set up an API endpoint (so that the app's frontend can call it)
+4. Integrate it into the frontend
 
+* Notifications: Firebase Cloud Messaging and Django email
 
-
-* Loading screens: Gemini AI Images
-
-1. Preload a few images we like
-2. Embed the preloaded images into the app
-(While I have verified that all of these will work as written, they are mostly borrowed from the old LLD doc.)
-(Our plans for the services, languages, apis and such have not changed, and as such I found the old version to mostly be accurate.)
-(This scares me. -Peter.)
+1. Create a Firebase project and add its credentials to each node
+2. Register each device's push token (see `RegisterPushDevice()`)
+3. Send push notifications from the Celery worker
+4. Send emails, such as sign-up confirmation, with Django's email module over SMTP
 
 ## Deployment plan
 The old design deployed one central Django server and one database to the cloud. CodePop no longer has a central server, so every store and supply hub runs its own node (Django, PostgreSQL, Redis, and Celery), and stores in a region sync with each other directly. Because of that, we don't deploy "the app" once. We deploy the same node software to every store and hub, and roll changes out region by region. The steps below are based on the old plan, changed to fit that.
