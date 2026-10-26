@@ -755,7 +755,7 @@ Apply the 1,000-mile limit where required for eligible deliveries. Forecasting u
 
 This section expands the screens and mockups in Section 7 of [RealHighLevelDesign.md](RealHighLevelDesign.md) into page behavior, navigation, UI state, and interaction contracts. It also covers the ordering, maintenance, and supply workflows required elsewhere in that document and in [RequirementsDoc.md](RequirementsDoc.md).
 
-The component and function names below describe the intended design; they do not imply that those interfaces already exist in the code. Unresolved differences between the source documents are recorded under Design assumptions and open decisions.
+The component and function names below describe the intended design; they do not imply that those interfaces already exist in the code.
 
 ### Accessibility
 
@@ -799,7 +799,7 @@ Reusable components are `PageShell`, `AccountHeader`, `NavigationBar`, `DrinkCar
 | Cart navigation | Cart Page; display the current item count. |
 | AI Chat navigation | AI Chat / Complaints Page. |
 | Manager dashboard entry | Manager Dashboard for the assigned store. |
-| Admin dashboard entry | Admin Dashboard for the assigned store, using the scope assumption below. |
+| Admin dashboard entry | Admin Dashboard for the assigned store. |
 | Repair schedule entry | Repair Schedule Dashboard for assigned stores. |
 | Supply dashboard entry | Supply Dashboard for the assigned region and managed hubs. |
 | Super-admin dashboard entry | Super Admin Dashboard; selecting a store opens that store's administrative view. |
@@ -927,7 +927,7 @@ The backend decides whether preparation may start. A client timer, displayed est
 
 #### Admin Dashboard
 
-* **Access/context:** Use assigned-store scope for this draft, as specified by the new UI section and the requirements access table. The conflicting high-level security table is recorded below.
+* **Access/context:** Restrict data to the assigned store, as specified by the requirements access table.
 * **Elements:** Manager-dashboard information plus account search and permitted account-management controls.
 * **Flow:** Search accounts -> select an account -> inspect permitted details -> edit, freeze/unfreeze, remove, or create a manager account as authorized.
 * **Confirmation:** Destructive actions identify the affected account and store before confirmation.
@@ -964,26 +964,6 @@ The backend decides whether preparation may start. A client timer, displayed est
 * **CSV failures:** Identify row, field, and reason; invalid imports save no records.
 * **States:** Keep failed imports, forecasts, and routes retryable. Show shipment status as planned, in transit, delivered, or canceled according to the backend.
 
-#### Customer flow diagram
-
-```mermaid
-flowchart TD
-    Home["Home"] -->|"Details / Generate / Create"| Design["Drink Design"]
-    Design -->|"Add to Cart / Save Changes"| Cart["Cart"]
-    Cart -->|"Edit item"| Design
-    Cart -->|"Checkout"| Checkout["Select store, pickup method, and payment"]
-    Checkout --> Payment{"Payment and order result"}
-    Payment -->|"Failed: retain selections"| Checkout
-    Payment -->|"Pending"| Pending["Payment pending"]
-    Pending -->|"Status resolved"| Payment
-    Payment -->|"Confirmed and accepted"| Confirmation["Confirmation"]
-    Confirmation -->|"View order"| Order["Active Order"]
-    Confirmation -->|"Close"| Home
-    Home -->|"Active Order card"| Order
-    Order -->|"Ready"| Pickup["Pickup code and instructions"]
-    Pickup -->|"Pickup confirmed"| Complete["Completed order / rating / support"]
-```
-
 ### UI state and action contracts
 
 The following contracts describe the information exchanged by UI actions. They are proposed frontend/service boundaries, not existing method names or a replacement for backend interface design.
@@ -1012,18 +992,6 @@ The following contracts describe the information exchanged by UI actions. They a
 | Access denied | Show a clear access message and a safe navigation option; do not render protected details. |
 | Permission denied | Keep manual store selection and non-location ordering options accessible when location is unavailable. |
 | Success | Show the accepted result and refresh the affected record; do not announce success merely because the user clicked a button. |
-
-### Design assumptions and open decisions
-
-* **Admin scope:** Section 7 of the high-level design and the requirements access table specify an assigned-store admin; the high-level security table specifies nationwide access. This UI draft uses assigned-store access pending reconciliation.
-* **Supply scope:** The UI wording says all hubs and store inventories, while access rules restrict logistics managers to a region and managed hubs. This draft uses authorized regional views. Revenue and account data are excluded from the logistics UI under the high-level security rules.
-* **Transfer types:** The supply UI describes store-to-store transfers as well as hub deliveries, but the high-level Shipment model currently describes hub-to-store deliveries. Additional source/destination contracts are needed before enabling other transfer types.
-* **Maintenance statuses:** CSV records use normal, repair-start, repair-end, warning, error, out-of-order, and schedule-service; the Machine model uses operational, warning, shut down, and under repair. Define the mapping and permitted transitions before implementing status editors. Service thresholds must come from configured backend rules.
-* **Button contrast:** Use black text/icons on the pink accent to satisfy the stated high-contrast goal. This intentionally clarifies the contradictory button-color wording and differs from white labels in the mockups.
-* **Payment labels:** The text names Google Pay and the mockup shows Apple Pay. The UI offers card payment and whichever wallet options are supported and available.
-* **Manager navigation:** Include a manager dashboard entry even though the new high-level navigation list omits it.
-* **Missing layouts:** AI Chat requires a page layout, and Supply requires a wireframe. The behaviors above define their required controls while their detailed layouts remain to be drawn.
-* **Names and placement:** Account Page replaces Account User Home Page, and Checkout Page replaces Payment Page. Active Order / Order Details supplies the post-confirmation flow; Rating is a section of order details. Super Admin, Repair Schedule, and Supply are explicit dashboard destinations.
 
 ## Database tables
 
