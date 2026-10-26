@@ -498,13 +498,35 @@ This architecture defines component responsibilities and communication boundarie
 
 These sections should use consistent terminology and should not independently introduce conflicting assumptions about data ownership, network dependencies, or component responsibilities.
 
-## Subsystems and UML class diagrams
-
-<!-- TODO: Add or update diagrams and describe each subsystem. -->
-
 ### App objects
 
-<!-- TODO: diagram -->
+#### User Management
+
+![User Management](misc/AppObjectsUML/UserManagement.png)
+
+#### Order Management
+
+![Order Management](misc/AppObjectsUML/OrderManagement.png)
+
+#### Soda Catalog
+
+![Soda Catalog](misc/AppObjectsUML/SodaCatalog.png)
+
+#### AI Recommendation
+
+![AI Recommendation](misc/AppObjectsUML/AIRecommendation.png)
+
+#### AI Chatbot
+
+![AI Chatbot](misc/AppObjectsUML/AIChatbot.png)
+
+#### Machine Maintenance
+
+![Machine Maintenance](misc/AppObjectsUML/MachineMaintenance.png)
+
+#### Supply Forecasting
+
+![Supply Forecasting](misc/AppObjectsUML/SupplyForecasting.png)
 
 ### Main user flow
 
