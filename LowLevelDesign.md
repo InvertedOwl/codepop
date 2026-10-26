@@ -3414,7 +3414,7 @@ Security is built on Django's login and permission system. Because there's no ce
 * Every store has a copy of every account (including the password hash), so any store can check a login on its own, even if other stores are offline.
 * Users can log in with their email or username. Since emails are stored encrypted, we look them up using `User.emailHash`, a keyed hash of the email.
 * After logging in, the user gets a login token (JWT) signed with the private key of the store that issued it. Any store can check it with that store's public key, so a token from one store works at every store. If a store's key is revoked, every token it issued stops working too.
-    * TEach token has an expiry time, and an expired token is rejected, so the user has to sign in again.
+    * Each token has an expiry time, and an expired token is rejected, so the user has to sign in again.
     * Every request checks if the account is frozen or deleted, so its tokens stop working right away. Signing out adds the token to `revokedToken`.
 * Passwords must pass Django's password checks (is it long enough, too common, not just all numbers, not too close to the actual username). Managers, admins, logistics managers, and super admins need longer passwords with special characters.
 * The login page limits how many tries someone gets, to slow down password guessing.
@@ -3481,7 +3481,7 @@ Security is built on Django's login and permission system. Because there's no ce
 ### Privacy
 
 * Users opt in to every feature that uses their personal data: location, drink preferences, and email.
-* Location is only used when it's needed (finding nearby stores, starting an order, or planning a repair route), and it's never saved or shared with other stores..
+* Location is only used when it's needed (finding nearby stores, starting an order, or planning a repair route), and it's never saved or shared with other stores.
 * Stores only share what other stores need to serve the user(account, preferences, favorites, points). Payment info and location are never shared.
  * Deleting an account wipes the user's name, email, preferences, and favorites at every store. Their past orders and payments stay for store records but aren't tied to them anymore.
 
