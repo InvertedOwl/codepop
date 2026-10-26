@@ -1,70 +1,97 @@
 # **Code Pop High-Level Design Document**
 
-**Introduction**
+**1\. Introduction**
 
 * Purpose  
 * Scope  
 * Audience  
-  **System Overview**  
+
+**2\. System Overview**
+
 * Problem Statement  
 * Proposed Solution  
 * Hardware Platform  
-  * Mobile  
-  * Laptop and Desktop
+  * Mobile
+  * Laptop / Desktop
+  * Store Nodes & Automated Kiosks
+  * Regional Supply Hub Infrastructure
 
-  **Architecture Design**
+**3\. Architecture Design**
 
-* Architecture Overview: Explanation of the overall architecture (monolithic, microservices, etc.)  
-* Component Diagram: Diagram showing major system components and their relationships  
-* Technology Stack: Technologies and frameworks used (e.g., languages, databases, servers)  
-  * React Native  
-  * Django  
-  * PostgreSQL  
-  * AI
+* Architecture Overview  
+* Component Diagram  
+* Technology Stack  
+  * Frontend: React  
+  * Backend: Django  
+  * Database: PostgreSQL  
+  * Artificial Intelligence (AI), including Supply Usage Forecasting  
 
-  **Modules and Components (Internal Interfaces)**
+**4\. Modules and Components (Internal Interfaces)**
 
-* Module Overview: Description of key modules or components, their responsibilities, and interactions  
-* Component Interaction: Details on how system components will communicate (e.g., APIs, web services)  
+* User Management Module  
+* Soda Catalog Module  
+* Order Management Module  
+* AI Recommendation Module  
+* AI Chatbot Module  
+* Machine Maintenance Module  
+* Supply Forecasting Module  
 
-  **Data Design**  
-* Data Model: High-level structure of data, including key entities and relationships  
-* Database Design: Type of database used (relational, NoSQL, etc.), major tables, and relationships  
-* Data Access Layer: Overview of how data is accessed, stored, and retrieved (e.g., ORM, SQL)  
-  **Integration Points (External Interfaces)**  
-* External Systems: Description of external systems or services the app will integrate with  
-* APIs: List of public/external APIs, endpoints, methods, and data contracts  
-  * Payment System: Stripe  
-  * Geolocator: MapBox  
-  * AI Chatbot: DialoGPT  
-  * Notifications: Firebase Cloud Messaging (FCM)
+**5\. Data Design**
 
-  **User Interface (UI) Design Overview**
+* Data Model: Key entities and relationships  
+* Database Design: PostgreSQL, relationships, and indexes  
+* Data Access Layer: Data distribution, synchronization, offline operation, CSV imports, encryption, and access control  
 
-* UI/UX Principles: High-level UI/UX principles (e.g., responsiveness, accessibility)  
-* Mockups: High-level mockups or wireframes of key screens  
-* Navigation Flow: Overview of how users will navigate the app  
-  **Input and Output (I/O)**  
+**6\. Integration Points (External Interfaces)**
+
+* Payment System: Stripe  
+* Geolocation: Mapbox  
+* AI Chatbot: DialoGPT  
+* Notifications  
+  * Push: Firebase Cloud Messaging (FCM)  
+  * Email: Django  
+
+**7\. User Interface (UI) Design Overview**
+
+* UI/UX Principles  
+* Design Language  
+* Navigation Flow and Contents  
+* Mockups  
+
+**8\. Input and Output (I/O)**
+
 * Input  
 * Output  
-  **Security and Privacy**  
-* Authentication and Authorization: Description of user roles and permission management  
-* Data Encryption: Explanation of how data will be encrypted (at rest and in transit)  
-* Compliance: Relevant data protection laws (GDPR, HIPAA)  
+
+**9\. Security and Privacy**
+
+* Authentication and Authorization  
+* Data Encryption  
+* Compliance  
+* Sensitive Data  
 * Privacy  
-  **Testing Strategy**  
+
+**10\. Testing Strategy**
+
 * Unit Testing  
-* Manual Testing  
-  **Risks and Mitigations**  
-* Identified Risks: List of known risks (e.g., technology choice, dependencies)  
-* Mitigation Plans: Strategies for addressing these risks  
-  * User Geolocation  
-  * User Input (AI)  
-  * Payment Information  
-  * Allergies  
-  * User (Account) Information  
-  * Location Revenue Information  
-  * Legal Issues
+* Manual & Integration Testing  
+
+**11\. Risks and Mitigations**
+
+* User Geolocation  
+* User Input (AI)  
+* Payment Information  
+* Allergies  
+* User Information  
+* Store Revenue Information  
+* Legal Issues  
+* Hacked Store  
+* Fake Timestamps  
+* Conflicting Data  
+* Slow Updates  
+* Role or Scope Bypass  
+* Fake Supply Requests or Machine Records  
+* Interactions Diagram  
 
 ---
 
@@ -72,14 +99,14 @@
 
 * **Purpose**: This document provides an architectural reference for developers building the CodePop platform, ensuring that independent development teams maintain strict alignment across frontend, store-level, and regional logistics systems. It establishes technical standards for decentralized store nodes, regional supply hub routing, machine maintenance tracking, and multi-tenant access control.  
 
-* **Scope**: The scope encompasses the full software lifecycle of the nationwide CodePop platform. It covers peer-to-peer (P2P) store node synchronization, 7 regional supply hub interfaces, AI-driven supply usage pattern analysis from CSV files, repair route scheduling, automated machine fail-safe constraints, and role-based data isolation.  
+* **Scope**: The scope encompasses the full software lifecycle of the nationwide CodePop platform. It covers peer-to-peer (P2P) store node synchronization, 7 regional supply hub interfaces, seasonal supply usage forecasting from CSV files, repair route scheduling, automated machine fail-safe constraints, and role-based data isolation.  
 
 * **Audience**: This document is intended for software developers, system architects, regional supply chain managers (logistics\_manager), field technicians (repair\_staff), and project stakeholders across all 7 operational regions.
 
 ## **2\. System Overview**
 
 * **Problem Statement**: In the world of dirty soda shops, there are too many options and many long lines, resulting in a confusing and overwhelming customer experience. Furthermore, as retail operations expand nationally, traditional centralized server architectures introduce single points of failure, severe network latency, and rigid administrative bottlenecks. Managing multi-store supply chains across vast geographic distances leads to ingredient shortages, uncoordinated machine maintenance, and inefficient travel scheduling for field technicians without specialized oversight tools.  
-* **Proposed Solution**: CodePop will provide a simple, AI-powered ordering experience to help eliminate the confusion and pressure typically associated with dirty soda shops. To support nationwide expansion without central server dependence, CodePop implements a **decentralized, peer-to-peer (P2P) multi-store network**. The system incorporates **7 regional supply hubs** managed by logistics\_manager accounts utilizing AI pattern analysis from CSV logs, automated machine maintenance tracking and travel route optimization managed by repair\_staff, automated fail-safe machine shutdowns, and intelligent store suggestions for customers based on location, preferred pickup times, or store preferences.  
+* **Proposed Solution**: CodePop will provide a simple, AI-powered ordering experience to help eliminate the confusion and pressure typically associated with dirty soda shops. To support nationwide expansion without central server dependence, CodePop implements a **decentralized, peer-to-peer (P2P) multi-store network**. The system incorporates **7 regional supply hubs** managed by logistics\_manager accounts using seasonal time-series forecasts of supply usage built from CSV logs, automated machine maintenance tracking and travel route optimization managed by repair\_staff, automated fail-safe machine shutdowns, and intelligent store suggestions for customers based on location, preferred pickup times, or store preferences.  
 * **Hardware Platform**: CodePop is designed to be accessible to a wide variety of users. Our goal is to create software that is easy/quick to use. This section outlines the hardware platforms CodePop could be built on, including priorities and possibilities:  
   * **Mobile**:  
     * **App**: CodePop’s priority hardware will be a mobile application. Phones are generally very easy to use and carry around. Since users will need to travel to a CodePop location to pick up their drinks, having a device they can easily bring with them is essential. Touchscreens make it easy for users to navigate the app quickly. A mobile app is more prioritized than a website because we believe it best fits the client’s needs.  
@@ -90,7 +117,7 @@
   * **Laptop / Desktop**:  
     * **Website**: While phones are the primary use-case for the customer-facing CodePop app/website, a laptop/desktop customer UI will not be a high priority initially. A desktop-friendly customer UI may be added after mobile functionality is complete, provided it doesn't divert resources from more critical features. Laptop/desktop customer access will be limited to the website only, not an app, to avoid over-scoping.  
     * **Touchscreen Laptops**: Although touchscreen laptops exist, their dimensions differ significantly from mobile devices, and they will not be prioritized in the initial development phase. Their prioritization will remain consistent with every other laptop device.  
-    * **Administrative Workstations**: Laptop and desktop web interfaces serve as primary workstations for administrative roles. Specifically, logistics\_manager users rely on desktop displays to upload supply CSV files, run AI usage pattern models, and manage regional supply hub distribution across 1,000-mile boundaries. Similarly, repair\_staff users utilize workstation dashboards to import maintenance CSV logs and run route optimization algorithms for field service planning.  
+    * **Administrative Workstations**: Laptop and desktop web interfaces serve as primary workstations for administrative roles. Specifically, logistics\_manager users rely on desktop displays to upload supply usage CSV files, view seasonal forecasts of each store's supply usage, and manage regional supply hub distribution across 1,000-mile boundaries. Similarly, repair\_staff users utilize workstation dashboards to import maintenance CSV logs and run route optimization algorithms for field service planning.  
   * **Store Nodes & Automated Kiosks**:  
     * **On-Site Touchscreen Kiosks & Automated Fountain Hardware**: Each physical store location houses localized store-node hardware and automated beverage preparation kiosks. These machines feature integrated touchscreens for customer order check-in/pickup code entry, automated ingredient dispensing, and automated safety timers that execute immediate machine shutdowns if a "warning" status is not serviced within permitted thresholds.  
   * **Regional Supply Hub Infrastructure**:  
@@ -135,7 +162,7 @@ Handles user accounts, authentication, preferences, and authorization.
 Handles creation and management of customer orders and communicates with the appropriate store system for fulfillment.
 
 **AI Services**
-Provides the project's AI functionality, including personalized drink recommendations, drink generation, and other AI-assisted functionality identified in the requirements.
+Provides the project's AI functionality, including personalized drink recommendations, drink generation, the customer support chatbot, and the seasonal supply usage forecasting model used by logistics managers and store inventory tracking.
 
 **Payment Processing**
 Handles communication with the payment-processing system and provides payment status to the order system.
@@ -222,10 +249,11 @@ The following technologies are proposed for the initial implementation of CodePo
   Potential AI functionality includes:
   - Personalized drink recommendations
   - Drink generation/recommendation
-  - Inventory analysis
-  - Supply analysis
+  - Supply usage forecasting
 
-  The exact machine-learning models used for each feature will be determined as the corresponding functionality is developed.
+  **Supply Usage Forecasting:** Syrup and add-in consumption is seasonal, so supply usage is forecast with a seasonal time-series model such as Prophet or SARIMA (e.g., the `prophet` or `statsmodels` Python libraries). The model is fit to each store's usage history for each supply item and predicts daily usage for the upcoming month. A large language model is not used for forecasting. The same model serves both the logistics manager's regional forecast and the store-level low-inventory prediction.
+
+  The exact machine-learning models used for the remaining features will be determined as the corresponding functionality is developed.
 
   The architecture intentionally treats AI as a separate component rather than embedding machine-learning logic directly into the ordering or inventory components. This allows AI functionality to be modified or replaced without requiring major changes to the rest of the application.
 
@@ -260,6 +288,7 @@ The following technologies are proposed for the initial implementation of CodePo
     * Inventory Management
       * Handles storing and retrieving the quantities of each product in a store's inventory, as well as the date and time that the information of each product was updated
       * Sends a notification to the manager/admin dashboard if the quantity/stock of a product drops below its respective threshold level
+      * Uses the supply usage forecast (see Supply Forecasting Module) to warn the manager before a product is expected to run low
       * Handles updating the quantity of each product when used in an order or when the manager/admin marks it as restocked
         * If an order is canceled before starts being made, the module will not decrease the stock of the ordered products
   * Components  
@@ -274,6 +303,8 @@ The following technologies are proposed for the initial implementation of CodePo
     * Payment processing
       * Handles storing and retrieving payment for orders
       * Handles refund processing
+        * If the user cancels an order before its drinks have started being made, the payment is refunded immediately and automatically
+        * Once a drink has started being made, the order can no longer be canceled or refunded; a wrong drink can instead be remade through the AI Chatbot Module
       * Uses Stripe to manage and verify payments
     * Order completion scheduling
       * Handles scheduling of orders at times in the future while the store is open should the user prefer to pick up the drink at a much later time than when the drink is ordered, even if nearby
@@ -282,7 +313,7 @@ The following technologies are proposed for the initial implementation of CodePo
         * Also provides a list of CodePop stores in order of location (or, if the user does not grant location permissions, provides a list of all stores), along with pickup time, and handles sending each order to the selected store
   * Components
     * Order service: Manages order placement and status tracking
-    * Payment service: handles payment transactions, including refunds
+    * Payment service: handles payment transactions, including refunds for orders canceled before their drinks are made
     * Order completion service: Manages scheduling of orders and geolocation tracking
 * **AI Recommendation Module:** Provides personalized and randomized soda recommendations using AI.  
   * Responsibilities
@@ -299,15 +330,19 @@ The following technologies are proposed for the initial implementation of CodePo
 * **AI Chatbot Module:**
   * Responsibilities
     * Initiate refund process
-      * Asks the user if they want a refund or a drink remade if the user's message includes the word "refund" or "return"
+      * Asks the user if they want a refund if the user's message includes words such as "refund" or "return"
+      * Checks whether the order is eligible: refunds are only available for orders whose drinks have not started being made. If the drinks have been made, the chatbot explains that the order cannot be refunded and offers a remake instead
       * Walks user through what is required for a refund to be issued
       * Does not process refunds itself, as this must be approved by a human (the manager)
     * Initiates remake of a drink
+      * Asks the user if they want their order remade if the user's message includes words such as "redo", "remade", or "remake"
+      * If the user agrees to have it remade at the same location, sends a free remake order to that store and gives the user an estimated ready time
     * Respond to the user's inquiries
       * Responds in under two seconds
   * Components:
     * Chatbot Service: Uses a local language model to respond to the user's prompts in a conversational manner
-    * Refund Service: Notifies the manager of the store that the user made a purchase at that the user has requested a refund, then waits for them to approve it
+    * Refund Service: Confirms the order's drinks have not started being made, notifies the manager of the store that the user made a purchase at that the user has requested a refund, then waits for them to approve it
+    * Remake Service: Creates a free remake order linked to the original order
 * **Machine Maintenance Module:**
   * Responsibilities
     * Repair schedules
@@ -315,12 +350,35 @@ The following technologies are proposed for the initial implementation of CodePo
       * Allows repair schedules to be imported from CSV files
     * Machine status
       * Handles the storage and retrieval of current machine statuses and the last repair/service date
+      * Supports the seven machine statuses and enforces their rules:
+        * `normal`: Operating with no known issues
+        * `repair-start`: Servicing has started and the machine is offline
+        * `repair-end`: Repair work is complete and the machine returns to service
+        * `warning`: The machine keeps operating up to the maximum permitted warning time, then is automatically shut down until serviced
+        * `error`: The machine must be repaired within one week of the status being recorded
+        * `out-of-order`: The machine cannot fill orders until it is repaired
+        * `schedule-service`: The machine must be serviced within one month of the status being recorded
+      * Ensures every machine is serviced at least once within the maximum permitted service interval, regardless of status
     * Scheduled repairs/service notifications
-      * Notifies the repair staff on the repair staff dashboard of upcoming and overdue scheduled repairs/service
+      * Notifies the repair staff on the repair staff dashboard of upcoming and overdue scheduled repairs/service, including `error` and `schedule-service` deadlines and machines nearing the end of their warning time
   * Components
     * Schedule Service: Handles repair schedules
     * Status Service: Handles machine statuses
     * Notification service: Handles alerts and notifications on the repair staff dashboard
+* **Supply Forecasting Module:** Forecasts supply usage so logistics managers can plan supply schedules.
+  * Responsibilities
+    * Supply usage import
+      * Allows logistics managers to import a CSV file of supply usage history (store, supply item, date, quantity used)
+    * Usage forecasting
+      * Fits a seasonal time-series model (such as Prophet or SARIMA) to each store's usage history for each supply item
+      * Predicts daily usage of each supply item at each store for the upcoming month
+      * Does not use a large language model for forecasting
+    * Supply scheduling
+      * Shows the forecast on the logistics manager dashboard so the logistics manager can create or update supply schedules for the stores they manage
+      * Provides the same forecasts to the Soda Catalog Module's inventory service for store-level low-inventory prediction
+  * Components
+    * Import service: Validates and stores supply usage CSV files
+    * Forecast service: Fits the forecasting model and stores the predictions
 
 
 ## **5\. Data Design**
@@ -329,7 +387,7 @@ The following technologies are proposed for the initial implementation of CodePo
 
 * **General Conventions**
   * All primary keys are UUIDs rather than auto-incrementing integers, so store nodes never generate conflicting IDs while syncing or operating offline (see Data Access Layer).
-  * Every synced entity also stores **updatedAt**, **originStoreId**, and **version** (a hybrid logical clock timestamp) for synchronization and conflict resolution. These fields are not repeated in each entity below.
+  * Every synced entity also stores **updatedAt**, **originNodeId** (the Node, either a store or a supply hub, that made the change), and **version** (a hybrid logical clock timestamp) for synchronization and conflict resolution. These fields are not repeated in each entity below.
   * These tables adhere to First Normal Form (1NF), meaning that each thing is stored as an atomic value rather than as a comma-separated list.
   * In this list of key entities, sections may be labeled as *(S)* or *(C)*, which follow the same conventions as the MoSCoW Analysis in the Requirements Document. They indicate functionality that may be added to the program in the future. The unlabeled tables or fields indicate that they should be implemented now.
   * **Key Entities**
@@ -342,7 +400,7 @@ The following technologies are proposed for the initial implementation of CodePo
       * **emailHash:** A keyed hash (HMAC-SHA256) of the email address with a unique index, used to look up a user by email at login since the email itself is encrypted.
       * **password:** The user's password, stored securely
         * Hashed: **Yes** (PBKDF2/Argon2), since a database breach would result in every user having their accounts vulnerable
-      * **role:** Defines the role of the user (general account user, staff, manager, logistics_manager, repair_staff, admin, super_admin)
+      * **role:** Defines the role of the user (account_user, manager, logistics_manager, repair_staff, admin, super_admin). General users (general_user) order without an account, so they have no User entry.
       * **preferredStoreId:** *(C)* (Foreign Key, nullable) The user's preferred store, used as the default location for their orders.
       * **regionId:** (Foreign Key, nullable) The region a logistics manager is responsible for. Null for other roles.
       * **homeStoreId:** (Foreign Key) The store node that approves actions that must never happen twice for this account, such as spending loyalty points.
@@ -351,7 +409,7 @@ The following technologies are proposed for the initial implementation of CodePo
       * **isFrozen:** Whether the user account is frozen by an admin
       * **dateJoined:** A timestamp of the day the user made their account
       * **lastLogin:** A timestamp of when this user last logged into their account
-    * **StaffAssignment:** A join table linking staff members (staff, managers, admins, and repair staff) to the stores they are responsible for. This is used to enforce store-level data isolation. The pair (userId, storeId) is unique.
+    * **StaffAssignment:** A join table linking staff members (managers, admins, and repair staff) to the stores they are responsible for. This is used to enforce store-level data isolation. The pair (userId, storeId) is unique.
       * **id:** (Primary Key) A unique identifier for each assignment.
       * **userId:** (Foreign Key) Links the assignment to the staff member.
       * **storeId:** (Foreign Key) Links the assignment to the store.
@@ -362,7 +420,6 @@ The following technologies are proposed for the initial implementation of CodePo
       * **id:** (Primary Key) A unique identifier for each store location
       * **name:** The display name of the store
       * **regionId:** (Foreign Key) Links the store to its region.
-      * **publicKey:** The public key for cryptographically signing messages from this store to other stores. Since this is a public key, it does not need to be encrypted.
       * **address:** This store's physical address
       * **latitude / longitude:** The store's coordinates, used for nearby store suggestions and delivery distance calculations.
       * **openingHours:** The store's hours for each day of the week, used to decide whether orders can be started now or only scheduled.
@@ -370,9 +427,15 @@ The following technologies are proposed for the initial implementation of CodePo
     * **SupplyHub:** Represents a regional supply hub that stocks and delivers supplies to stores. A hub must be within 1,000 miles of every store it supplies.
       * **id:** (Primary Key) A unique identifier for each supply hub.
       * **name:** The display name of the supply hub.
-      * **regionId:** (Foreign Key) Links the hub to its region.
+      * **regionId:** (Foreign Key, unique) Links the hub to its region. Each region has exactly one hub.
       * **address:** The hub's physical address.
       * **latitude / longitude:** The hub's coordinates, used to enforce the 1,000-mile delivery limit.
+    * **Node:** Represents one database node, which is either a store or a supply hub. Every synced row records the node that made the change in its *originNodeId*.
+      * **id:** (Primary Key) A unique identifier for each node.
+      * **storeId:** (Foreign Key, nullable) The store this node runs at. Null for supply hub nodes.
+      * **supplyHubId:** (Foreign Key, nullable) The supply hub this node runs at. Null for store nodes. Exactly one of storeId and supplyHubId is set.
+      * **publicKey:** The public key used to check the signature on each batch of changes and each login token (JWT) this node signs. Since this is a public key, it does not need to be encrypted.
+      * **keyRevokedAt:** A timestamp of when a super_admin revoked this node's key because the node was lost or hacked. Null if the key is valid.
   * **Drinks and Preferences**
     * **Ingredient:** Represents an ingredient that goes into a drink, such as a soda flavor, syrup, cream, or add-in. Ingredients are shared by all stores; each store's stock of an ingredient is tracked in Inventory.
       * **id**: (Primary Key) A unique identifier for each drink ingredient
@@ -452,12 +515,10 @@ The following technologies are proposed for the initial implementation of CodePo
       * **processorPaymentId:** The ID of the payment in the third-party payment processor (e.g., Stripe). Null for payments made with loyalty points.
       * **paymentStatus:** Indicates whether the payment was queued (made while the store was offline), pending, successful, or failed.
       * **createdAt:** A timestamp for when this order was paid for. If the payment failed for some reason, then the time this order's payment failed.
-    * **Refund:** Represents a full or partial refund of a payment. A payment can have multiple refunds. Refunds require a human to approve them, except automatic refunds when an order is canceled before it is made.
+    * **Refund:** Represents a full or partial refund of a payment. A payment can have multiple refunds. Refunds can only be created for orders whose drinks have not started being made (the order's **startedAt** is null); once a drink has been made, the order cannot be refunded and a remake is offered instead.
       * **id:** (Primary Key) A unique identifier for each refund.
       * **paymentId:** (Foreign Key) Links the refund to the payment being refunded.
       * **amount:** The amount refunded (used for revenue calculations).
-      * **reason:** Why the refund was issued (e.g., canceled order, complaint).
-      * **approvedByUserId:** (Foreign Key, nullable) The manager or admin who approved the refund. Null for automatic cancellation refunds.
       * **status:** The status of the refund (requested, approved, denied, completed).
       * **createdAt:** A timestamp of when the refund was requested.
     * **Revenue:** A derived summary table used for manager dashboards and for keeping historical records. Revenue is calculated from successful payments, minus refunds and store expenses.
@@ -509,7 +570,7 @@ The following technologies are proposed for the initial implementation of CodePo
       * **quantity:** The current amount of the item in stock, derived from InventoryUsage entries
       * **thresholdLevel:** The minimum quantity before a restock notification is triggered.
       * **lastUpdated:** The date and time when the inventory was last updated.
-    * **InventoryUsage:** A log of every change to an inventory item. This history is used by the AI to estimate usage rates and predict when stock will run low, and it allows inventory changes from multiple nodes to merge correctly.
+    * **InventoryUsage:** A log of every change to an inventory item. This history is used by the supply forecasting model to estimate usage rates and predict when stock will run low, and it allows inventory changes from multiple nodes to merge correctly.
       * **id:** (Primary Key) A unique identifier for each usage entry.
       * **inventoryId:** (Foreign Key) Links the entry to the inventory item.
       * **orderId:** (Foreign Key, nullable) The order that used the stock, if any.
@@ -528,7 +589,17 @@ The following technologies are proposed for the initial implementation of CodePo
       * **shipmentId:** (Foreign Key) Links the item to its shipment.
       * **ingredientId:** (Foreign Key) Links the item to the ingredient being shipped.
       * **quantity:** The amount being shipped.
-    * **SupplySchedule:** Represents a recurring supply plan for a store, created or updated by logistics managers based on usage patterns.
+    * **SupplyForecast:** Represents the forecast usage of one ingredient at one store on one day, produced by the seasonal time-series model. The triple (storeId, ingredientId, date) is unique for each forecast run.
+      * **id:** (Primary Key) A unique identifier for each forecast entry.
+      * **storeId:** (Foreign Key) The store the forecast is for.
+      * **ingredientId:** (Foreign Key) The ingredient being forecast.
+      * **csvImportId:** (Foreign Key, nullable) The supply usage import the forecast was built from, if any.
+      * **date:** The day being forecast.
+      * **predictedQuantity:** The predicted amount used that day.
+      * **lowerBound / upperBound:** The forecast's uncertainty interval.
+      * **modelType:** The model that produced the forecast (e.g., Prophet or SARIMA).
+      * **createdAt:** A timestamp of when the forecast was generated.
+    * **SupplySchedule:** Represents a recurring supply plan for a store, created or updated by logistics managers based on the supply usage forecast.
       * **id:** (Primary Key) A unique identifier for each supply schedule.
       * **supplyHubId:** (Foreign Key) The hub supplying the store.
       * **storeId:** (Foreign Key) The store being supplied.
@@ -541,11 +612,15 @@ The following technologies are proposed for the initial implementation of CodePo
       * **id:** (Primary Key) A unique identifier for each machine.
       * **storeId:** (Foreign Key) Links the machine to its store.
       * **machineType:** The type of machine.
-      * **status:** The machine's current status (operational, warning, shut down, or under repair).
+      * **status:** The machine's current status (normal, repair-start, repair-end, warning, error, out-of-order, or schedule-service).
       * **statusRecordedAt:** A timestamp of when the current status was recorded.
+      * **isShutDown:** Whether the machine has been automatically shut down (e.g., after its warning time ran out) and cannot fill orders.
+      * **serviceDueBy:** The deadline for the next repair or service, set from the status (one week after an `error`, one month after a `schedule-service`) or from the maximum service interval, whichever comes first.
+      * **lastServicedAt:** A timestamp of when the machine was last serviced, used to enforce the maximum service interval.
       * **operationalSince:** The date the machine began being operational.
       * **warningStartedAt:** When the machine entered warning status. Null if it is not in warning.
-      * **maxWarningDuration:** The maximum time the machine may run in warning status before it is automatically shut down.
+      * **maxWarningDuration:** The maximum time the machine may run in warning status before it is automatically shut down. The exact value is still pending customer confirmation.
+      * **maxServiceInterval:** The maximum time allowed between service visits, regardless of status. The exact value is still pending customer confirmation.
     * **MaintenanceSchedule:** Represents a scheduled repair or maintenance visit for a machine. These can be imported from CSV files.
       * **id:** (Primary Key) A unique identifier for each maintenance entry.
       * **machineId:** (Foreign Key) Links the entry to the machine being serviced.
@@ -553,6 +628,15 @@ The following technologies are proposed for the initial implementation of CodePo
       * **scheduledDate:** The date the visit is scheduled for.
       * **completedAt:** A timestamp of when the work was completed. Null if not yet done.
       * **notes:** Notes about the work performed.
+    * **MachineStatusLog:** A history of every status change for a machine. Rows are only ever added, never edited, so a changed status cannot hide a missed `error` or `schedule-service` deadline.
+      * **id:** (Primary Key) A unique identifier for each log entry.
+      * **machineId:** (Foreign Key) Links the entry to the machine.
+      * **previousStatus:** The machine's status before the change.
+      * **newStatus:** The machine's status after the change.
+      * **changedByUserId:** (Foreign Key, nullable) The repair staff member who changed the status. Null when the machine reported the status itself.
+      * **source:** Where the change came from (machine, repair staff, CSV import, or automatic shutdown).
+      * **csvImportId:** (Foreign Key, nullable) The maintenance CSV import the change came from, if any.
+      * **createdAt:** A timestamp of when the status changed.
   * **Support and Notifications**
     * **SupportTicket:** Represents a customer complaint or support request, whether opened through the AI help bot or from a low rating. Managers can view tickets for their store.
       * **id:** (Primary Key) A unique identifier for each ticket.
@@ -570,6 +654,18 @@ The following technologies are proposed for the initial implementation of CodePo
       * **sender:** Who sent the message (user, AI, or staff).
       * **message:** The content of the message.
       * **createdAt:** A timestamp of when the message was sent.
+    * **Appeal:** Represents a request from an admin to a super admin for an action outside the admin's authority, such as an action on a logistics manager's account.
+      * **id:** (Primary Key) A unique identifier for each appeal.
+      * **submittedByUserId:** (Foreign Key) The admin who submitted the appeal.
+      * **storeId:** (Foreign Key) The admin's store.
+      * **targetUserId:** (Foreign Key, nullable) The account the appeal is about, if any.
+      * **requestedAction:** The action the admin wants taken (e.g., freeze account, change role).
+      * **reason:** The admin's explanation for the request.
+      * **status:** The status of the appeal (open, approved, denied).
+      * **reviewedByUserId:** (Foreign Key, nullable) The super admin who reviewed the appeal.
+      * **reviewNotes:** The super admin's response.
+      * **createdAt:** A timestamp of when the appeal was submitted.
+      * **resolvedAt:** A timestamp of when the appeal was approved or denied.
     * **Notification:** Represents notifications sent to users, informing them of order status updates, inventory issues, machine warnings, or other important messages.  
       * **id:** (Primary Key) A unique identifier for each notification.  
       * **userId:** (Foreign Key) Links the notification to the specific user.  
@@ -586,22 +682,46 @@ The following technologies are proposed for the initial implementation of CodePo
     * **CSVImport:** Represents an uploaded CSV file of machine maintenance records or supply usage data.
       * **id:** (Primary Key) A unique identifier for each import.
       * **uploadedByUserId:** (Foreign Key) The repair staff member or logistics manager who uploaded the file.
-      * **importType:** The kind of data in the file (maintenance records or supply usage).
+      * **importType:** The kind of data in the file (maintenance records or supply usage). Supply usage files contain the store, supply item, date, and quantity used.
       * **status:** The result of the import (validating, succeeded, or failed).
       * **errors:** The line-by-line validation errors (line number, field, and message), if any.
       * **createdAt:** A timestamp of when the file was uploaded.
-    * **SyncOutbox:** Stores changes waiting to be sent to other store nodes. A row is written in the same transaction as the change it describes (see Data Access Layer).
+    * **AuditLog:** A record of sensitive actions, such as account changes, permission changes, refund approvals, supply requests, and store key revocations. Rows are only ever added, never edited. Machine status changes are logged in MachineStatusLog instead.
+      * **id:** (Primary Key) A unique identifier for each log entry.
+      * **userId:** (Foreign Key, nullable) The user who performed the action. Null for actions taken automatically by the system.
+      * **storeId:** (Foreign Key, nullable) The store node where the action happened.
+      * **action:** The kind of action (e.g., account frozen, role changed, refund approved, supply request created, store key revoked).
+      * **entityType:** The type of entity the action affected (e.g., User, Refund, Shipment).
+      * **entityId:** The ID of the entity the action affected.
+      * **details:** The values before and after the change, if any.
+      * **createdAt:** A timestamp of when the action happened.
+    * **SyncOutbox:** Stores changes waiting to be sent to other nodes. A row is written in the same transaction as the change it describes (see Data Access Layer). This entity is not synced.
       * **id:** (Primary Key) A unique identifier for each outbox entry.
+      * **sequence:** The order in which entries were added to this node's outbox. Each peer's progress is tracked by this number.
       * **entityType:** The type of entity that changed (e.g., Order, Preference).
       * **entityId:** The ID of the entity that changed.
       * **operation:** The kind of change (create, update, or delete).
       * **payload:** The changed data.
       * **version:** The hybrid logical clock timestamp of the change.
-      * **sentAt:** A timestamp of when the change was sent to peers. Null if not yet sent.
+      * **originNodeId:** (Foreign Key) The node that made the change. This is the local node, or another node when a relay node passes the change on to another region.
+      * **createdAt:** A timestamp of when the entry was added.
+    * **SyncTombstone:** Records rows that were deleted, so a late change to a deleted row does not bring it back. This entity is not synced.
+      * **id:** (Primary Key) A unique identifier for each tombstone.
+      * **entityType:** The type of entity that was deleted.
+      * **entityId:** The ID of the entity that was deleted. The pair (entityType, entityId) is unique.
+      * **version:** The hybrid logical clock timestamp of the delete.
+      * **deletedAt:** A timestamp of when the row was deleted on this node.
+    * **SyncPeerState:** Tracks how far each peer has gotten in this node's outbox. Each change goes to several peers, so one sent timestamp per change is not enough. This entity is not synced.
+      * **id:** (Primary Key) A unique identifier for each entry.
+      * **peerNodeId:** (Foreign Key, unique) The peer node.
+      * **lastAckedSequence:** The highest outbox sequence the peer has confirmed receiving.
+      * **lastContactAt:** A timestamp of when the peer was last reached. Null if it has never been reached.
 * **Relationships**  
   * **Accounts and Locations**
     * **Region to Store:** One-to-Many (A region contains many stores; each store is in one region.)
-    * **Region to SupplyHub:** One-to-Many (A region has one or more supply hubs.)
+    * **Region to SupplyHub:** One-to-One (Each region has exactly one supply hub.)
+    * **Store to Node:** One-to-One (Each store runs one database node.)
+    * **SupplyHub to Node:** One-to-One (Each supply hub runs one database node.)
     * **Region to User:** One-to-Many (A logistics manager is responsible for one region.)
     * **User to Store:** Many-to-Many through StaffAssignment (A staff member can be assigned to multiple stores, and a store can have multiple staff members.)
     * **Store to User:** One-to-Many (A store can be the preferred store or home store of many users.)
@@ -639,20 +759,29 @@ The following technologies are proposed for the initial implementation of CodePo
     * **SupplyHub to Shipment:** One-to-Many (A hub sends many shipments.)
     * **Store to Shipment:** One-to-Many (A store receives many shipments.)
     * **Shipment to ShipmentItem:** One-to-Many (A shipment contains multiple ingredients.)
+    * **Store to SupplyForecast:** One-to-Many (A store has a forecast for each ingredient and day.)
+    * **Ingredient to SupplyForecast:** One-to-Many (An ingredient is forecast at many stores.)
+    * **CSVImport to SupplyForecast:** One-to-Many (One supply usage import can produce many forecast entries.)
     * **Store to SupplySchedule:** One-to-Many (A store can have supply schedules for many ingredients.)
   * **Machines and Maintenance**
     * **Store to Machine:** One-to-Many (A store has multiple machines.)
     * **Machine to MaintenanceSchedule:** One-to-Many (A machine has many maintenance visits over time.)
     * **User to MaintenanceSchedule:** One-to-Many (A repair staff member is assigned many maintenance visits.)
+    * **Machine to MachineStatusLog:** One-to-Many (A machine has many status changes over time.)
+    * **User to MachineStatusLog:** One-to-Many (A repair staff member can make many status changes.)
   * **Support and Notifications**
     * **User to SupportTicket:** One-to-Many (A user can open many support tickets.)
     * **Store to SupportTicket:** One-to-Many (A store can have many complaints.)
     * **SupportTicket to ChatMessage:** One-to-Many (A ticket contains a conversation of many messages.)
     * **Rating to SupportTicket:** One-to-Zero-Or-One (A low rating may open a support ticket.)
+    * **User to Appeal:** One-to-Many (An admin can submit many appeals, and a super admin can review many appeals.)
     * **User to Notification:** One-to-Many (A user can receive multiple notifications.) 
     * **Notification to QRCode:** One-to-Zero-Or-One (The QR code is sent to the user as a notification, but not all notifications have a QR code associated with them.)
   * **System**
     * **User to CSVImport:** One-to-Many (A repair staff member or logistics manager can upload many CSV files.)
+    * **User to AuditLog:** One-to-Many (A user can perform many logged actions.)
+    * **Node to SyncOutbox:** One-to-Many (A node made many of the changes waiting in an outbox.)
+    * **Node to SyncPeerState:** One-to-Zero-Or-One (Each peer has at most one progress entry on a given node.)
 
 ### **Database Design:**
 
@@ -666,16 +795,17 @@ The following technologies are proposed for the initial implementation of CodePo
 
 * In Django, the data access layer is primarily handled through the ORM, which abstracts SQL queries into Python code.
 * **Data Distribution:** To meet the decentralization, peer-to-peer synchronization, offline autonomy, and no-central-lock requirements, there is no central CodePop database. Every store runs its own PostgreSQL node, and data is split into three tiers based on who owns and writes it.
-  * **Global Data:** User, Preference, Drink, DrinkIngredient, FavoriteDrink, Rating, Ingredient, and loyalty data. This data is small and read everywhere, so every store node holds a full copy of it. A user can therefore be recognized at any store nationwide, even while that store is offline.
-  * **Store-Local Data:** Inventory, Order, OrderItem, Machine, PickupCooler, QRCode, and inventory usage records. This data is written frequently and mostly used by one store. The store's own node is the authoritative copy, and it is also copied to at least two peer stores in its region for backup.
-  * **Regional Data:** Supply hub inventory, shipments, and supply schedules. This data is stored on supply hub nodes and shared with the stores in that hub's region.
+  * **Global Data:** User, Preference, Drink, DrinkIngredient, FavoriteDrink, Rating, Ingredient, Appeal, and loyalty data. This data is small and read everywhere, so every store node holds a full copy of it. A user can therefore be recognized at any store nationwide, even while that store is offline.
+  * **Store-Local Data:** Inventory, Order, OrderItem, Machine, MachineStatusLog, PickupCooler, QRCode, AuditLog, and inventory usage records. This data is written frequently and mostly used by one store. The store's own node is the authoritative copy, and it is also copied to at least two peer stores in its region for backup.
+  * **Regional Data:** Supply hub inventory, shipments, supply forecasts, and supply schedules. This data is stored on supply hub nodes and shared with the stores in that hub's region.
   * Because each node holds both global and local tables in one database, Django uses a single local database per node. A sync app applies incoming changes from peers.
   * External services such as Stripe and the AI services are third-party integrations, not a central CodePop database, and do not conflict with this requirement.
 * **Synchronization:**
-  * **Outbox Table:** Every write to synced data also inserts a row into a *SyncOutbox* table within the same transaction. A background worker (e.g., Celery) sends outbox rows to other nodes.
+  * **Outbox Table:** Every write to synced data also inserts a row into a *SyncOutbox* table within the same transaction. A background worker (e.g., Celery) sends outbox rows to other nodes, and a *SyncPeerState* table records how far each peer has gotten. An outbox row is deleted once every peer it is meant for has confirmed receiving it.
   * **Gossip Propagation:** Within a region, stores send updates directly to every peer store, meeting the 5-second regional sync target. Between regions, a few designated relay nodes in each region (e.g., the regional supply hubs) pass global changes on to other regions. Cross-region propagation may take longer, which is acceptable for global data such as profile edits.
   * **Identifiers:** All synced tables use UUID primary keys instead of auto-incrementing IDs, so nodes never generate conflicting IDs.
-  * **Versioning:** Each change carries a hybrid logical clock timestamp (a clock that stays consistent even when nodes' system clocks disagree) and its *originStoreId*, so any node can apply changes in a consistent order even if they arrive late or more than once.
+  * **Versioning:** Each change carries a hybrid logical clock timestamp (a clock that stays consistent even when nodes' system clocks disagree) and its *originNodeId*, so any node can apply changes in a consistent order even if they arrive late or more than once. If two changes have the same timestamp, the one with the larger *originNodeId* wins.
+  * **Deletes:** When a row is deleted, each node keeps a record of it (a tombstone) in a *SyncTombstone* table. A late change to that row with an older timestamp is ignored, so a deleted row is never brought back by an update that arrives after the delete.
   * **Conflict Resolution:** No conflict rule requires a lock.
     * Preferences and favorites are stored as add/remove sets (set CRDTs) that merge cleanly, so changes made at two stores at the same time are both kept.
     * Single-value fields (e.g., email, preferred store, drink name) use last-write-wins based on the hybrid logical clock timestamp.
@@ -712,9 +842,9 @@ The following technologies are proposed for the initial implementation of CodePo
 * **Access Control:**  
   * Implement Django's built-in permissions and groups to enforce role-based access control.
   * Use Django's middleware and decorators (@login\_required, @permission\_required) to secure views.
-  * **Decentralized Authentication:** Password hashes are part of the replicated global data, so any store node can verify a login. Login tokens (JWTs) are signed with keys that every node trusts, and new keys are created and shared between nodes on a schedule, so a token issued by one store is accepted at any other.
+  * **Decentralized Authentication:** Password hashes are part of the replicated global data, so any store node can verify a login. Login tokens (JWTs) are signed with the private key of the node that issues them, and the token names that node. Every node already holds each node's public key, so a token issued by one store is accepted at any other, and revoking a node's key also invalidates every token it issued.
   * **Store-Level Data Isolation:** Django permissions control which actions a role can take but not which rows it can see, so each user is also linked to the stores or region they cover (e.g., a *StaffAssignment(userId, storeId)* table and a *regionId* for logistics managers).
-    * A scoped model manager (e.g., *Order.objects.for\_user(request.user)*) filters data by the user's allowed stores. Managers, admins, and staff see only their store; logistics managers see the stores in their region; repair staff see the stores they are assigned to; super admins see all stores.
+    * A scoped model manager (e.g., *Order.objects.for\_user(request.user)*) filters data by the user's allowed stores. Managers and admins see only their store; logistics managers see the stores in their region; repair staff see the stores they are assigned to; super admins see all stores.
     * This filter is enforced once in a shared DRF base viewset (*get\_queryset()*) and an object-level permission class, so individual views cannot skip it.
     * Optionally, PostgreSQL Row-Level Security can be enabled on the most sensitive tables (e.g., payments and users) as a second layer of protection.
     * Tests verify that requesting another store's data returns a 403 or 404 error.
@@ -815,7 +945,7 @@ Inputs:
   
   - Customer phone number 
   
-  - Group to recieve notification (can be a 1-1 identifier, or all who have opted into "notify me about promotions," etc.) 
+  - Group to receive notification (can be a 1-1 identifier, or all who have opted into "notify me about promotions," etc.) 
   
   - Message contents
 
@@ -834,7 +964,7 @@ Purpose:
   
   - Uses SMTP or ESMTP email protocols, enabling emails for all sorts of devices. 
   
-  - Chosen for ease of setup and use. Should be sufficient for notifiication purposes. 
+  - Chosen for ease of setup and use. Should be sufficient for notification purposes. 
   
   - Sends normal emails, could be used for features like automatic alerts for managers or repair staff.
   
@@ -855,8 +985,8 @@ Purpose:
 
 * **UI/UX Principles**: High-level UI/UX principles (e.g., responsiveness, accessibility).  
 - Each page shall have an equal style and design language to improve readability
-- The intention is to have the new pages be highly resposive
-- For the redesign, the goal is to not devaite too far from the original design because of consideration of user frustration.
+- The intention is to have the new pages be highly responsive
+- For the redesign, the goal is to not deviate too far from the original design because of consideration of user frustration.
   - Ideally we don't move things for no reason
 - Each page should be accessible to screen readers
 - Each page should be high contrast for people with poor eyesight
@@ -881,8 +1011,8 @@ Purpose:
       - Cart button -> Cart page
       - AI Chat button -> AI Chat page
       - Admin dashboard button (Only admins) -> Admin dashboard page
-      - Repair Schedule button (Only repair staff) -> Repair scheudle page
-      - Supply staff button (Only supply staff) -> Supply page
+      - Repair Schedule button (Only repair staff) -> Repair schedule page
+      - Supply dashboard button (Only logistics managers) -> Supply dashboard page
       - Super admin dashboard button (Only super admins) -> Super admin dashboard page
     - Home Page:
       - Logo
@@ -901,11 +1031,11 @@ Purpose:
     - Account page:
       - Saved drinks
       - Update favorites button
-        - Choose favorites for drinks and ingedients
+        - Choose favorites for drinks and ingredients
       - Settings (geolocation/push notifications/etc)
     - Cart Page:
       - List of current drinks
-        - Shows all ingedients 
+        - Shows all ingredients 
         - Shows cost
         - Shows picture
       - Sub total text
@@ -922,8 +1052,8 @@ Purpose:
       - Close button
     - Drink design page
       - Mostly unchanged other than styling
-      - addins, searchibg, removing
-      - Add to card button -> cart page
+      - Add-ins: searching, adding, removing
+      - Add to cart button -> cart page
     - Admin Dashboard
       - Revenue, inventory, etc report for own store same as manager
       - Admin stuff for specific store, create store accounts etc
@@ -939,11 +1069,12 @@ Purpose:
       - Shows all supply hubs and all store inventories in a pleasing way
       - Auto route button
       - Manual routing of supplies (pick one store or supply to send to another store)
+      - Import supply usage CSV button
+      - Forecast view showing each store's predicted usage of each supply item for the upcoming month
+      - Create/update supply schedule from the forecast
   
 
 * **Mockups**: Wireframes of each page (some are full mockups) **Any gray boxes mean its not styled yet**
-**Navigation**
-
 **Navigation**
 
 <img src="misc/image.png" alt="Navigation bar" width="300">
@@ -998,7 +1129,6 @@ Purpose:
     * Preferences  
     * Payment Method  
     * Customer Complaints  
-    *
   * Geolocation (MapBox)  
     * How close the user is to a store location  
     * If user does not consent to geolocation, an “I’m ready” button or a set time will be input by the user instead  
@@ -1010,12 +1140,14 @@ Purpose:
     * User ratings used to train the AI as to what flavors/drinks are more popular
   * Navigational Input  
     * User will use buttons, drop-down menus, etc. to navigate through the app/website
+  * Supply Usage CSV
+    * Logistics managers import a CSV file of supply usage history (store, supply item, date, quantity used).
   * Supply Requests
     * Store managers can send supply requests to nearby supply hub as supplies get low.
     * Supply levels can be changed manually or have status requested by logistics managers to keep stock levels accurate.
   * Machine Status
-    * Machine status is reduced over time, (prompting regular maintenance from repair staff).
-    * Machine status can be manually changed if unforeseen failures occur.
+    * Machines report one of seven statuses: normal, repair-start, repair-end, warning, error, out-of-order, and schedule-service.
+    * Machine status can be manually changed by repair staff if unforeseen failures occur.
     * Repair staff, admins, managers can request machine status at any time to judge if the machines are being properly upkept.
     
   
@@ -1028,10 +1160,12 @@ Purpose:
   * Stripe  
     * Send user confirmation that a purchase has been made.
   * AI(DialoGPT)
-    * Responds to user feedback and offers to start refund/remake appeal.
+    * Responds to user feedback and offers to start a refund (only for orders whose drinks have not started being made) or a remake.
     * Creates a drink suggestion for the user
   * UI Output  
     * User navigation input will bring them to different screens/sections of the app that will be shown visually to the user.
+  * Supply Forecast
+    * Forecast daily usage of each supply item at each store for the upcoming month, shown on the logistics manager dashboard and used for low-inventory warnings.
   * Store Information  
     * API may be used to show the manager graphs of the store’s revenue, stock, etc.
     * Reports are sent automatically when machine status is low or stock of an ingredient is low to the manager.
@@ -1049,14 +1183,14 @@ Purpose:
 | manager | One store | Revenue, inventory and machine status for their own store, supply requests for it | See other stores, create accounts |
 | logistics_manager | One region | Manage supply requests and deliveries between hubs and stores | See user accounts or revenue |
 | repair_staff | Assigned stores | Update machine status, see the maintenance schedule | See revenue or user data |
-| admin | Whole country | Manage user accounts, create manager accounts | Change the store list or store keys |
-| super_admin | Whole country | Everything above, plus register stores and hubs and revoke store keys | n/a |
+| admin | One store | Update, remove, or unlock user accounts for their store, create manager accounts, appeal to a super_admin | See other stores, change the store list or store and hub keys |
+| super_admin | Whole country | Everything above, plus register stores and hubs and revoke store and hub keys | n/a |
 
   * Each role is a Django group, and the store or region is checked on every request. The app and the server talk through token authentication, and password strength checks are added on top of that. 
 
   * Stores share their data with each other, so every store already has a copy of each account, including the password hash. When an account_user opens the app at any store, that store checks the login on its own and does not need to contact any other store. This means that login still works when other stores are offline.
   
-  * Without a central server, stores talk to each other directly (peer to peer), so each one has to decide whether a message really came from another store. Each store has its own key pair. It signs every batch of changes it sends with its private key. The receiver checks the signature with the senders public key. A super_admin adds a store's public key when the store is registered, and the key is copied to the other stores. If a store is lost or hacked, a super_admin revokes its key.
+  * Without a central server, stores talk to each other directly (peer to peer), so each one has to decide whether a message really came from another store. Each node (every store and supply hub) has its own key pair. It signs every batch of changes and every login token it sends with its private key. The receiver checks the signature with the sender's public key. A super_admin adds a node's public key when the store or hub is registered, and the key is copied to every other node. If a node is lost or hacked, a super_admin revokes its key.
     * Each store keeps track of what has changed since its last sync and sends those changes to the other stores every so often. If two stores changed the same thing, the newer change wins.
 
 * **Data Encryption**: Explanation of how data will be encrypted (at rest and in transit).  
@@ -1079,8 +1213,8 @@ Purpose:
  
 * **Privacy**  
   * Users opt in to every feature that uses personal data: location, drink preferences and email.
-  * Because stores copy accounts to eaach other, a user's data lives in many different places. We limit this by only sharing the fields other stores need, and never payment or location data.
-  * Deleting an account is a change like any other. It reaches every store the next time they sync, and each store removes its copy.
+  * Because stores copy accounts to each other, a user's data lives in many different places. We limit this by only sharing the fields other stores need, and never payment or location data.
+  * Deleting an account is a change like any other. It reaches every store the next time they sync, and each store removes the account's personal data from its copy. The account itself is kept without any personal data, so the user's past orders and payments at other stores stay valid.
 
   
 ## **10\. Testing Strategy**
@@ -1089,11 +1223,18 @@ Purpose:
   * Automated unit tests will be developed alongside core modules to validate functionality prior to code merges.  
   * **P2P Network & Synchronization**: Validate direct store-to-store P2P state synchronization within regional clusters and offline local transaction caching during network outages.  
   * **CSV Ingestion Modules**: Test validation logic for repair\_staff maintenance logs (verifying fields: store address, machine type code, operational date, status date, and machine status codes: normal, repair-start, repair-end, warning, error, out-of-order, schedule-service) and logistics\_manager supply records.  
-  * **Safety Constraints & Route Optimization**: Verify that automated machine shutdown routines trigger immediately when a warning status operational timer expires. Test the route optimization algorithm to ensure travel time minimization for scheduled repair stops.  
+  * **Safety Constraints & Route Optimization**: Verify that automated machine shutdown routines trigger immediately when a warning status operational timer expires, that `error` and `schedule-service` statuses set one-week and one-month service deadlines, and that every machine is flagged before it exceeds the maximum service interval. Test the route optimization algorithm to ensure travel time minimization for scheduled repair stops.  
+  * **Supply Forecasting**: Verify that the seasonal forecasting model produces a daily forecast for each store and supply item for the upcoming month from an imported supply usage CSV, and that it captures seasonal patterns in test data.
+  * **Refunds**: Verify that canceling an order before its drinks are made refunds it immediately, and that orders whose drinks have been made cannot be canceled or refunded.
   * **Distance & Geographic Validation**: Test supply hub delivery constraints to enforce the 1,000-mile max delivery limit from supply hubs.  
-  * **Role-Based Access Control (RBAC)**: Validate strict store-level boundaries ensuring admin, manager, and staff roles cannot query data outside their assigned store, while super\_admin retains nationwide access.  
+  * **Role-Based Access Control (RBAC)**: Validate strict store-level boundaries ensuring admin and manager roles cannot query data outside their assigned store, while super\_admin retains nationwide access.  
 * **Manual & Integration Testing**:  
-  * **Regional Cluster Deployment**: Test multi-store network behavior using the 20-store test cluster in Region C (Logan, UT) and neighboring regional store clusters (minimum 5 stores per region within 200 miles across Regions A–G).  
+  * **Test Data**: All testing uses the seeded dataset defined in the Test Data section of the Requirements Document:
+    * 7 supply hubs (Regions A–G), each with a recorded location, a logistics_manager account, and a starting stock of supplies
+    * 20 stores in Region C, and at least 5 stores within 200 miles in each region neighboring Region C, each with a recorded location, a manager account, and starting inventory
+    * A repair_staff account assigned to Region C's stores, with machines covering all seven machine statuses
+    * At least one account_user and one general_user
+  * **Regional Cluster Deployment**: Test multi-store network behavior using the 20-store test cluster in Region C (Logan, UT) and the neighboring regional store clusters (minimum 5 stores per neighboring region within 200 miles of Region C).  
   * **CSV Edge-Case & Error Reporting**: Manually verify line-by-line error reporting for malformed CSV uploads (e.g., invalid machine status codes or improper date formats) without database state corruption.  
   * **Supply Hub Failover**: Simulate supply requests across the 7 regional hubs (Chicago, New Jersey, Logan, Dallas, Atlanta, Phoenix, Boise) to confirm cross-region delivery within 1,000 miles.
 
@@ -1173,7 +1314,7 @@ Below is a breakdown of interactions in the CodePop app.
     HTTP["HTTP Request / REST APIs"]
     ORM["Django's ORM (Local Store DB)"]
     P2P["Peer-to-Peer (P2P) Protocol"]
-    LogisticsAI["CSV Ingestion & Logistics AI Engine"]
+    LogisticsAI["CSV Ingestion & Seasonal Forecasting Model"]
     RouteAI["CSV Ingestion & Route Optimizer AI"]
   end
   
@@ -1222,7 +1363,7 @@ Below is a breakdown of interactions in the CodePop app.
   P2P <-->|Inter-Store Network| Stores
   
   LogisticsMgr -->|Upload Supply CSV| LogisticsAI
-  LogisticsAI -->|AI Pattern Analysis| Hubs
+  LogisticsAI -->|Supply Usage Forecast| Hubs
   Hubs -->|Hub Delivery < 1000 mi| Stores
   
   RepairStaff -->|Upload Maintenance CSV| RouteAI
@@ -1230,5 +1371,3 @@ Below is a breakdown of interactions in the CodePop app.
   Machines <-->|Status Sync & Safety Shutdown| DB_Maintenance
 
   ```
-
-##
