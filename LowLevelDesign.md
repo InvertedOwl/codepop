@@ -31,7 +31,7 @@ Primary deliverables:
 
 **Sprint completion criteria:** A customer can access CodePop, create or customize a drink, add drinks to a cart, select a store and order timing option, complete checkout, and receive an order confirmation. Payment must be confirmed before preparation begins.
 
-### Sprint 2 - Store Operations and Required System Integration (S)
+### Sprint 2 - Store Operations and Required System Integration (M, S)
 
 **Proposed length:** 1 week  
 **Goal:** Complete remaining Must Have requirements and implement important operational and usability features.
@@ -44,18 +44,20 @@ Primary deliverables:
 - Complete role-based access restrictions and cross-store customer account access.
 - Improve accessibility and browser compatibility.
 - Implement geolocation-assisted store selection and order-start behavior.
+- Add customer drink ratings.
 - Complete integration and performance testing of the core system.
 
 **Sprint completion criteria:** Core ordering works with store operations, the required roles have appropriate access, and the system's essential inventory, synchronization, safety, and offline-operation requirements have been implemented and tested. Should Have features are included where time permits, but must not displace unfinished Must Have requirements.
 
-### Sprint 3 - Enhancements and Finalization (C)
+### Sprint 3 - Enhancements and Finalization (S, C)
 
 **Proposed length:** 2 weeks  
-**Goal:** Implement optional enhancements, improve the overall user experience, and resolve outstanding defects.
+**Goal:** Finish the remaining Should Have work, including the customer support chatbot, implement optional enhancements, improve the overall user experience, and resolve outstanding defects.
 
 Primary deliverables:
+- Implement the customer support chatbot, including guidance for eligible refunds and drink remakes.
 - Implement the preset and seasonal drink menu.
-- Add customer ratings and optional saved payment methods.
+- Add optional saved payment methods.
 - Implement optional customer support enhancements and additional pickup-time conveniences.
 - Add optional logistics and inventory analytics enhancements.
 - Complete remaining interface refinements and regression testing.
@@ -100,7 +102,7 @@ Tasks are grouped by Front-End, Middle-End, and Back-End responsibilities to mat
 - Implement secure handling of credentials and sensitive information.
 - Prepare test data and verify that core data operations work correctly.
 
-### Sprint 2 - Store Operations and Required System Integration (S)
+### Sprint 2 - Store Operations and Required System Integration (M, S)
 
 #### Front-End Team
 - Create or complete the customer account and profile interfaces.
@@ -111,6 +113,7 @@ Tasks are grouped by Front-End, Middle-End, and Back-End responsibilities to mat
 - Create the logistics dashboard for regional inventory and supply information.
 - Create the repair staff interface for machine status and maintenance schedules.
 - Add geolocation permission handling, nearby-store suggestions, and manual store selection.
+- Add drink ratings and rating summaries.
 - Add appropriate accessibility support and test the interface against WCAG 2.1 requirements.
 - Test navigation, validation, and major user workflows across supported browsers.
 
@@ -119,6 +122,7 @@ Tasks are grouped by Front-End, Middle-End, and Back-End responsibilities to mat
 - Implement order-start behavior for immediate, scheduled, and permitted geolocation-assisted preparation.
 - Implement pickup-code validation and completed-order handling.
 - Implement saved drinks and customer preferences, including access across store locations.
+- Implement drink rating submission and rating summaries.
 - Implement role-based authorization for managers, admins, super admins, logistics managers, and repair staff.
 - Implement manager operations for inventory, complaints, revenue, and refunds.
 - Implement regional supply coordination and store-to-store communication.
@@ -135,6 +139,7 @@ Tasks are grouped by Front-End, Middle-End, and Back-End responsibilities to mat
 - Support the CSV import pipeline for supply usage and machine maintenance data.
 - Implement notification storage and delivery support for low inventory and other operational alerts.
 - Add the data-access functions needed for manager, administration, logistics, and repair staff dashboards.
+- Add persistence and data-access support for ratings.
 - Prepare representative multi-store test data, including regional supply hubs and stores.
 - Test synchronization performance, offline recovery, CSV validation, access boundaries, and machine safety behavior.
 
@@ -147,11 +152,10 @@ Tasks are grouped by Front-End, Middle-End, and Back-End responsibilities to mat
 - Verify CSV processing and line-by-line validation against the requirements.
 - Verify that machines operating in a warning state are shut down when the permitted service threshold expires.
 
-### Sprint 3 - Enhancements and Finalization (C)
+### Sprint 3 - Enhancements and Finalization (S, C)
 
 #### Front-End Team
 - Implement the preset and seasonal drink menu.
-- Add drink ratings and rating summaries.
 - Add optional saved payment-method selection if supported by the chosen payment integration.
 - Implement the customer support and complaints interface.
 - Add additional pickup-time conveniences and optional interface refinements.
@@ -160,7 +164,6 @@ Tasks are grouped by Front-End, Middle-End, and Back-End responsibilities to mat
 
 #### Middle-End Team
 - Implement preset menu retrieval and ordering.
-- Implement drink rating submission and rating summaries.
 - Implement the customer support chatbot, including guidance for eligible refunds and drink remakes.
 - Ensure that refund decisions remain subject to the required eligibility checks and human involvement.
 - Implement optional pickup and scheduling refinements.
@@ -168,7 +171,7 @@ Tasks are grouped by Front-End, Middle-End, and Back-End responsibilities to mat
 - Complete error handling, integration testing, and defect fixes.
 
 #### Back-End Team
-- Add persistence and data-access support for ratings and preset menu features.
+- Add persistence and data-access support for preset menu features.
 - Complete any optional data structures required for enhanced reporting.
 - Optimize database operations and resolve performance bottlenecks found during testing.
 - Verify that the application maintains data consistency across store and regional systems.
@@ -201,7 +204,7 @@ This section is the consolidated feature backlog. Tasks are tagged with the prio
 - **(M)** Store credentials using the framework's secure password-handling mechanisms.
 - **(M)** Protect account information and use secure communication.
 - **(M)** Support account access across all store locations.
-- **(S)** Add email confirmation and enhanced account-input validation if included in the team's implementation scope.
+- **(S)** Add email confirmation (`SendConfirmationEmail()` and `ConfirmEmail()`) and enhanced account-input validation. Until confirmation is built, `requireEmailConfirmation` stays off, so `AuthenticateUser()` lets unconfirmed accounts sign in.
 - **(S)** Provide a new-user tutorial after registration.
 
 ### Sign In
@@ -309,15 +312,15 @@ This section is the consolidated feature backlog. Tasks are tagged with the prio
 
 ### Ratings
 
-- **(C)** Allow customers to rate drinks after an order.
-- **(C)** Associate submitted ratings with the correct drink.
-- **(C)** Display aggregate ratings where appropriate.
-- **(C)** Prevent invalid or duplicate rating actions according to the team's chosen rules.
+- **(S)** Allow customers to rate drinks after an order.
+- **(S)** Associate submitted ratings with the correct drink.
+- **(S)** Display aggregate ratings where appropriate.
+- **(S)** Prevent invalid or duplicate rating actions according to the team's chosen rules.
 
 ### Admin Dashboard
 
 - **(M)** Allow authorized admins to view and manage accounts within their permitted scope.
-- **(M)** Support adding or modifying authorized staff accounts and permissions.
+- **(M)** Allow admins to add manager accounts for their store and to edit, freeze, or remove accounts at their store. Super admins manage other staff roles and staff assignments; admins request other changes through an appeal.
 - **(M)** Support account removal or unlocking where required.
 - **(M)** Restrict local administrators to their assigned store.
 - **(M)** Allow super admins the broader access defined by the requirements.
@@ -534,7 +537,7 @@ This section describes the intended journeys through CodePop, including entry po
 ### Entry, sign-up, and sign-in
 
 * **Guest:** Open Home and begin creating an order without signing in. Guest access covers the current order; favorites, preferences, and account history are not saved.
-* **New account:** Home -> account header -> Sign In -> Sign Up -> enter account details and accept the agreement -> submit -> complete email verification -> Sign In. Show the introductory tutorial for a new user and allow it to be reopened later.
+* **New account:** Home -> account header -> Sign In -> Sign Up -> enter account details and accept the agreement -> submit -> complete email verification when email confirmation is required -> Sign In. *(S)* Show the introductory tutorial for a new user and allow it to be reopened later.
 * **Returning user:** Open Sign In directly or when entering a protected page -> submit credentials -> return to the intended destination, or Home if none was recorded. Retain the cart through authentication.
 * **Invalid input or failed authentication:** Remain on the form, identify the problem, and allow correction or retry. Do not treat an unverified account as verified.
 * **Staff:** After authentication, show only authorized dashboard entries. Check role and store/region scope on the server when opening a dashboard or submitting an action.
@@ -583,9 +586,9 @@ Each workflow begins with sign-in and an authorized dashboard entry. Keep the cu
 | :---- | :---- | :---- |
 | Manager -> Manager Dashboard | Review the assigned store's revenue, inventory, orders, coolers, and machine status -> select an alert/order -> inspect details -> submit a supply request or review an eligible complaint refund. | Refresh the affected record after acceptance. Show refund processing status separately from review approval; keep failed actions retryable. Machine status changes remain a repair-staff action. |
 | Admin -> Admin Dashboard | Search permitted accounts -> select an account -> review details -> edit, freeze/unfreeze, remove, or create a manager account as authorized. | Confirm destructive actions with the affected account/store identified, then refresh the record. Retain editable input after failed saves. |
-| Super admin -> Super Admin Dashboard | Search stores -> select a store -> open its administrative view -> perform an authorized action -> return to the store list. Use separate entries for store/hub registration and store-key revocation. | Preserve list filters on return and clear old store data before switching context. Confirm revocation against the named store; show unavailable stores explicitly. |
+| Super admin -> Super Admin Dashboard | Search stores -> select a store -> open its administrative view -> perform an authorized action -> return to the store list. Use separate entries for store/hub registration and store/hub key revocation. | Preserve list filters on return and clear old store data before switching context. Confirm revocation against the named store or hub; show unavailable stores explicitly. |
 | Repair staff -> Repair Schedule Dashboard | Review assigned machines/deadlines -> optionally import and validate a CSV -> select a machine -> inspect history -> update status or schedule service -> review an optimized itinerary before applying it. | Invalid imports report row/field errors and save no records. Successful changes refresh details and priorities. Warning countdowns and shutdowns reflect backend rules; failed updates are not completed repairs. |
-| Logistics manager -> Supply Dashboard | Select an authorized hub/store -> inspect stock and requests -> import usage CSV -> review the seasonal forecast -> create/update a supply schedule -> preview manual routing or Auto Route -> explicitly save the proposal. | Validate permissions, stock, transfer type, and the applicable 1,000-mile delivery limit before saving. Invalid imports save no records. Revalidate stale proposals and show the accepted shipment/schedule status. |
+| Logistics manager -> Supply Dashboard | Select an authorized hub/store -> inspect stock and requests -> import usage CSV -> review the seasonal forecast -> create/update a supply schedule -> preview manual routing or Auto Route -> explicitly save the proposal. | Validate permissions, hub stock, the shipment source (the region's supply hub or a local supplier), and the applicable 1,000-mile delivery limit before saving. Invalid imports save no records. Revalidate stale proposals and show the accepted shipment/schedule status. |
 
 ### Role flow diagrams
 
@@ -595,7 +598,7 @@ These diagrams expand the workflows above for the six signed-in roles in the req
 
 ```mermaid
 flowchart TD
-    Entry["Open account or protected destination"] --> Login["Sign In / Sign Up and verify email"]
+    Entry["Open account or protected destination"] --> Login["Sign In / Sign Up (verify email when required)"]
     Login --> Auth{"Authentication accepted?"}
     Auth -->|"No: show error and retry"| Login
     Auth -->|"Yes: restore destination and cart"| Home["Home / Account"]
@@ -682,7 +685,7 @@ flowchart TD
     Work --> Admin
     Admin -->|"Back: preserve search and filters"| Search
     Dash -->|"Register store/hub"| Register["Enter registration details"]
-    Dash -->|"Revoke store key"| Revoke["Select store/key; confirm named target"]
+    Dash -->|"Revoke store/hub key"| Revoke["Select store or hub key; confirm named target"]
     Register --> Submit["Submit authorized change"]
     Revoke -->|"Confirm"| Submit
     Revoke -->|"Cancel"| Dash
@@ -727,8 +730,8 @@ Warning countdowns, service deadlines, and shutdown states come from the backend
 flowchart TD
     Login["Sign In"] --> Scope{"Logistics role and region/hub access?"}
     Scope -->|"No"| Denied["Access denied; hide supply data"]
-    Scope -->|"Yes"| Dash["Supply Dashboard: assigned region and managed hubs"]
-    Dash -->|"Inspect stock / requests"| Inventory["Select authorized source and destination"]
+    Scope -->|"Yes"| Dash["Supply Dashboard: assigned region and its supply hub"]
+    Dash -->|"Inspect stock / requests"| Inventory["Select source (supply hub or local supplier) and destination store"]
     Dash -->|"Analyze usage"| File["Select supply-usage CSV"]
     File --> Valid{"CSV valid?"}
     Valid -->|"No: save nothing; show row/field errors"| File
@@ -742,7 +745,7 @@ flowchart TD
     Proposal --> Preview["Preview manual route / Auto Route proposal"]
     Preview -->|"Generation failed: retain draft and retry"| Proposal
     Preview -->|"Cancel"| Dash
-    Preview -->|"Explicit Save"| Validate{"Scope, stock, transfer type, and distance valid?"}
+    Preview -->|"Explicit Save"| Validate{"Scope, hub stock, source, and distance valid?"}
     Validate -->|"No: show errors; revise stale proposal"| Proposal
     Validate -->|"Yes"| Save{"Shipment/schedule accepted?"}
     Save -->|"No: retain proposal; recover status or retry"| Proposal
@@ -802,7 +805,7 @@ Reusable components are `PageShell`, `AccountHeader`, `NavigationBar`, `DrinkCar
 | Manager dashboard entry | Manager Dashboard for the assigned store. |
 | Admin dashboard entry | Admin Dashboard for the assigned store. |
 | Repair schedule entry | Repair Schedule Dashboard for assigned stores. |
-| Supply dashboard entry | Supply Dashboard for the assigned region and managed hubs. |
+| Supply dashboard entry | Supply Dashboard for the assigned region and its supply hub. |
 | Super-admin dashboard entry | Super Admin Dashboard; selecting a store opens that store's administrative view. |
 
 * Show staff entries only when the authenticated user is authorized for them. A super admin enters administrative workflows through the super-admin dashboard rather than receiving every staff button in the customer navigation.
@@ -832,9 +835,9 @@ Reusable components are `PageShell`, `AccountHeader`, `NavigationBar`, `DrinkCar
 
 * **Elements:** Name, username, email, password, password confirmation, required account agreement, Sign Up button, and Sign In link.
 * **Validation:** Require the necessary fields, a valid email format, matching passwords, and the account agreement. Display server validation errors, including an unavailable username, beside the relevant field.
-* **Success:** Show email-verification instructions, then provide a route to Sign In. Do not treat form submission alone as successful verification.
+* **Success:** When email confirmation is required (see `AuthenticateUser()`), show email-verification instructions, then provide a route to Sign In. Do not treat form submission alone as successful verification. Otherwise, go straight to Sign In.
 * **Failure:** Keep non-password entries available for correction and allow retry without duplicate submissions.
-* **Design dependency:** Email is included because the high-level account module requires email confirmation, although the new sign-up mockup does not list an email field.
+* **Design dependency:** Email is included for email confirmation, a Should Have in the high-level account module, and for notifications, although the new sign-up mockup does not list an email field.
 
 #### Account Page
 
@@ -947,7 +950,7 @@ The backend decides whether preparation may start. A client timer, displayed est
 * **Access/context:** Limit the list and details to assigned stores. Label See All Stores as See All Assigned Stores.
 * **Elements:** Priority list, filters, CSV import, route optimization, and machine-detail access. Each row/card includes store, machine, recorded status, status date, service deadline, and time remaining before automatic shutdown when applicable.
 * **Detail flow:** Select a repair -> view machine details/history -> update an allowed status or schedule work -> save -> refresh the details and priority list.
-* **Statuses:** Present machine operating condition separately from maintenance-record status until their mapping is defined. Do not silently collapse the CSV status codes into the shorter operating-condition list.
+* **Statuses:** Show each machine's status as one of the seven machine statuses (`normal`, `warning`, `error`, `out_of_order`, `repair_start`, `repair_end`, `schedule_service`), and mark machines with `isShutDown` set as shut down whatever their status. CSV imports use the same statuses (see `ImportMaintenanceCSV()`), so no separate mapping is needed.
 * **Deadlines:** Show backend-provided service deadlines and overdue indicators, including the specified error and scheduled-service limits. Display the warning countdown and shutdown state, but leave safety enforcement to the machine/backend.
 * **CSV import:** Select file -> validate -> show row/field errors or success. Invalid imports save no records. Successful imports refresh the affected schedule.
 * **Route optimization:** Generate an itinerary across assigned stops, show travel order and service constraints, and let the user review it before applying the schedule.
@@ -955,12 +958,12 @@ The backend decides whether preparation may start. A client timer, displayed est
 
 #### Supply Dashboard
 
-* **Access/context:** Show the assigned region and managed hubs. Nationwide inventory access is not implied by the words "all stores"; show only authorized locations and eligible cross-region coordination information.
+* **Access/context:** Show the assigned region and its supply hub. Nationwide inventory access is not implied by the words "all stores"; show only authorized locations and eligible cross-region coordination information.
 * **Elements:** Hub/store inventories, low-stock alerts, supply requests, shipments, recurring schedules, CSV import, usage forecasts, Auto Route, and manual routing.
 * **Inventory flow:** Select a location -> inspect stock and last-updated information -> create a delivery or recurring supply schedule.
-* **Manual routing:** Collect source, destination, items, quantities, and date. Show delivery distance, available stock, and any validation errors before commitment.
+* **Manual routing:** Collect the source (the region's supply hub or a local supplier), the destination store, items, quantities, and date. Show delivery distance, the hub's available stock, and any validation errors before commitment. Stores cannot be a source (see Notes On Changes).
 * **Auto Route:** Generate a reviewable proposal. Display its source, destination, supplies, quantities, and timing; require an explicit save action to commit it.
-* **Constraints:** Prevent unsupported transfers, insufficient quantities, unauthorized destinations, and hub deliveries beyond the specified 1,000-mile limit. Revalidate a proposal before saving if inventory has changed.
+* **Constraints:** Prevent shipments from a store, insufficient hub quantities, unauthorized destinations, and hub deliveries beyond the specified 1,000-mile limit. Revalidate a proposal before saving if inventory has changed.
 * **Forecast flow:** Import usage CSV -> validate -> show errors or successful import -> the forecast runs in the background -> review the saved forecast once it is ready (show the last saved forecast and allow a rerun until then) -> create/update a supply schedule.
 * **CSV failures:** Identify row, field, and reason; invalid imports save no records.
 * **States:** Keep failed imports, forecasts, and routes retryable. Show shipment status as planned, in transit, delivered, or canceled according to the backend.
@@ -1855,6 +1858,7 @@ One row per peer this node sends changes to.
   - `notification`: `alertKind`. The HLD's `timestamp` is `createdAt`, and `userId` can be null for a guest's order notifications.
 - **Distances:** the HLD uses MapBox to estimate the travel time to a store. The LLD uses the straight-line (haversine) distance instead, in `GetNearbyStores()`, `ReportUserLocation()`, and `PlanRepairRoute()`, so these work even when MapBox can't be reached. MapBox is still used in the app to get the user's location.
 - **Shipment sync tier:** the HLD's Data Access Layer lists shipments as Regional data and says relay nodes only pass on global changes. The LLD adds a Shipment tier (see Sync tiers): a shipment is held in both the receiving store's region and the hub's region, and the relay nodes also pass shipment changes between those two regions.
+- **Shipment sources:** the HLD's Supply Dashboard lets manual routing "pick one store or supply to send to another store". The LLD only ships supplies from the region's supply hub or a local supplier, as the Requirements Document describes, so a store cannot send its stock to another store.
 
 #### User Management Module
 
@@ -2133,9 +2137,9 @@ AuthenticateUser(UsernameOrEmail : string, Password : string)
 | **Service** | Authentication service |
 | **Parameters** | `UsernameOrEmail`: the username or the email address; `Password` |
 | **Permissions** | Anyone |
-| **Behavior** | 1. Looks up the user by username, or by `emailHash` if an email was given <br> 2. Verifies the password against the stored hash <br> 3. Rejects frozen accounts and accounts whose email is not confirmed <br> 4. Updates `lastLogin` <br> 5. Issues a signed login token (JWT) that every store node accepts, so the user stays signed in when they reopen the app <br> 6. Compares the user's `agreementVersion` with the current version of the account agreement, which is kept in the server's configuration. If it is null or older, the sign-in still succeeds, but `agreementRequired` is true. Until the user calls `AcceptAgreement()`, every request with their token is rejected with "agreement required", except `AcceptAgreement()` and `EndSession()`. |
+| **Behavior** | 1. Looks up the user by username, or by `emailHash` if an email was given <br> 2. Verifies the password against the stored hash <br> 3. Rejects frozen accounts. If `requireEmailConfirmation` is turned on in the server's configuration, also rejects accounts whose email is not confirmed. It is off until email confirmation is built (a Should Have in the backlog), so until then unconfirmed accounts can sign in. <br> 4. Updates `lastLogin` <br> 5. Issues a signed login token (JWT) that every store node accepts, so the user stays signed in when they reopen the app <br> 6. Compares the user's `agreementVersion` with the current version of the account agreement, which is kept in the server's configuration. If it is null or older, the sign-in still succeeds, but `agreementRequired` is true. Until the user calls `AcceptAgreement()`, every request with their token is rejected with "agreement required", except `AcceptAgreement()` and `EndSession()`. |
 | **Returns** | The login token, the user's id, their role, and `agreementRequired` (true when the app must show the current agreement and call `AcceptAgreement()` before anything else) |
-| **Errors** | Invalid username/email or password (one message for both); account frozen; email not confirmed |
+| **Errors** | Invalid username/email or password (one message for both); account frozen; email not confirmed (only when `requireEmailConfirmation` is on) |
 
 ###### SendConfirmationEmail
 
@@ -3437,7 +3441,7 @@ Security is built on Django's login and permission system. Because there's no ce
 | logistics_manager | One region | Manage supply requests and deliveries between hubs and stores | See user accounts or revenue |
 | repair_staff | Assigned stores | Update machine status, see the maintenance schedule | See revenue or user data |
 | admin | One store | Update, remove, or unlock user accounts for their store, create manager accounts, appeal to a super_admin | See other stores, change the store list or store keys |
-| super_admin | Whole country | Everything above, plus register stores and hubs and revoke store keys | n/a |
+| super_admin | Whole country | Everything above, plus register stores and hubs and revoke their keys | n/a |
 
 #### Trust between stores
 
@@ -3450,7 +3454,7 @@ Security is built on Django's login and permission system. Because there's no ce
     * The timestamps aren't too far in the future compared to its own clock
     * The sender is allowed to change that data(like only a store can change its own orders and machines)
 * If any check fails, the batch is thrown out and logged.
-* When a super admin revokes a store's key, it's sent to every store right away and saved.
+* When a super admin revokes a store's or hub's key, it's sent to every store right away and saved.
 
 ### Data encryption
 
