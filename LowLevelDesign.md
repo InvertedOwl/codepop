@@ -2,7 +2,7 @@
 
 ## Introduction
 
-<!-- TODO: Purpose of this document, what it covers, and who it is for. -->
+This Low Level Design document is intended to be used as a working description of CodePop's system architecture, subsystems, classes, database schema, and functions. It also describes which programming languages, libraries, and frameworks will be used. The document also includes a development backlog and deployment plan. This document will be maintained as a reference for developers and customers for how the requested features will be implemented into the product.
 
 ## Backlog development plan
 
