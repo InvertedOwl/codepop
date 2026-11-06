@@ -629,7 +629,7 @@ Administrative Use Cases
 | `admin` | Assigned store | Access information for their own store. |
 | `manager` | Assigned store | Access information for their own store and manage store operations. |
 | `account_user` | Own information across stores | Place and manage orders, and save preferences and favorites that follow them to any store. |
-| `general_user` | Current order only | Place orders without an account; nothing is saved. |
+| `general_user` | Current order only | Place orders without an account; nothing is saved. Not a stored role: a general user is any request without a login token, and proves an order is theirs with its pickup code. |
 | `logistics_manager` | Assigned region and managed supply hub(s) | Manage supplies, supply routing, usage analysis, and supply schedules. |
 | `repair_staff` | Assigned store locations | Manage machine repair and maintenance schedules for assigned locations. |
 

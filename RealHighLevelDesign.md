@@ -194,11 +194,11 @@ Coordinates supply information and logistics for the stores assigned to that reg
 ### **3.3 Technology Stack**:  
 The following technologies are proposed for the initial implementation of CodePop.
 
-#### **Frontend - React**
+#### **Frontend - React Native (Expo)**
 
-  React will be used to develop the CodePop web application.
+  React Native with Expo will be used to develop the CodePop client. One codebase builds the iOS and Android apps and the website (Expo's web target), matching the Low Level Design.
 
-  React was selected because:
+  React Native was selected because:
   - It supports component-based user interface development.
   - It is well suited for responsive web applications.
   - It has broad community and library support.
