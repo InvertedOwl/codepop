@@ -1,0 +1,21 @@
+# Tool configuration for the Python backend (codepop_backend/).
+[tool.black]
+line-length = 120
+target-version = ["py312"]
+extend-exclude = "migrations"
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = ["**/migrations/**"]
+
+[tool.ruff.lint]
+# pyflakes, pycodestyle, import sorting, bugbear, django, pyupgrade
+select = ["F", "E", "W", "I", "B", "DJ", "UP"]
+ignore = [
+    "E501",   # black handles line length
+    "DJ001",  # the LLD uses NULL strings on purpose (e.g. agreementVersion, allergens)
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["codepop_backend", "common", "users", "catalog", "orders", "ai_recommendation", "chatbot", "maintenance", "forecasting"]

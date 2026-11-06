@@ -1,0 +1,1017 @@
+openapi: 3.0.3
+info:
+  title: CodePop API
+  version: 1.0.0
+  description: Sprint 1 API. Function names in descriptions match the Low Level Design.
+paths:
+  /api/v1/ai/generate-drink/:
+    post:
+      operationId: v1_ai_generate_drink_create
+      description: GenerateDrink. Returns an unsaved recipe; save it with POST /catalog/drinks/
+        (source=ai_generated).
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenerateDrinkRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/GenerateDrinkRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/GenerateDrinkRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/auth/agreement/:
+    get:
+      operationId: v1_auth_agreement_retrieve
+      description: GET the current agreement version (anyone); POST to accept it (AcceptAgreement).
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: v1_auth_agreement_create
+      description: GET the current agreement version (anyone); POST to accept it (AcceptAgreement).
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgreementRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AgreementRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AgreementRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/auth/login/:
+    post:
+      operationId: v1_auth_login_create
+      description: AuthenticateUser.
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+        required: true
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/auth/logout/:
+    post:
+      operationId: v1_auth_logout_create
+      description: EndSession.
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/auth/register/:
+    post:
+      operationId: v1_auth_register_create
+      description: CreateUserAccount (self sign-up as account_user). Returns a login
+        token too.
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+        required: true
+      security:
+      - {}
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/catalog/drinks/:
+    post:
+      operationId: v1_catalog_drinks_create
+      description: CreateCustomDrink.
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateDrinkRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CreateDrinkRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CreateDrinkRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/catalog/drinks/{drink_id}/:
+    get:
+      operationId: v1_catalog_drinks_retrieve
+      parameters:
+      - in: path
+        name: drink_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/catalog/ingredients/:
+    get:
+      operationId: v1_catalog_ingredients_retrieve
+      description: GetIngredients.
+      parameters:
+      - in: query
+        name: category
+        schema:
+          enum:
+          - soda
+          - syrup
+          - cream
+          - add_in
+          type: string
+          minLength: 1
+        description: |-
+          * `soda` - soda
+          * `syrup` - syrup
+          * `cream` - cream
+          * `add_in` - add_in
+      - in: query
+        name: storeId
+        schema:
+          type: string
+          format: uuid
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/catalog/menu/:
+    get:
+      operationId: v1_catalog_menu_retrieve
+      description: GetMenu.
+      parameters:
+      - in: query
+        name: drinkIds
+        schema:
+          type: string
+          minLength: 1
+        description: Comma-separated drink ids
+      - in: query
+        name: storeId
+        schema:
+          type: string
+          format: uuid
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/dev/fake-payments/{processor_payment_id}/:
+    post:
+      operationId: v1_dev_fake_payments_create
+      description: 'DEVELOPMENT ONLY (PAYMENT_PROVIDER=fake): act as the customer
+        on the checkout sheet.'
+      parameters:
+      - in: path
+        name: processor_payment_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FakeOutcomeRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/FakeOutcomeRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/FakeOutcomeRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/me/:
+    get:
+      operationId: v1_me_retrieve
+      description: The signed-in user's profile (RequestUserInfo / EditUser for yourself).
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    patch:
+      operationId: v1_me_partial_update
+      description: The signed-in user's profile (RequestUserInfo / EditUser for yourself).
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedProfileUpdateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedProfileUpdateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedProfileUpdateRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/me/favorites/:
+    get:
+      operationId: v1_me_favorites_retrieve
+      description: GetFavoriteDrinks / AddFavoriteDrink.
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: v1_me_favorites_create
+      description: GetFavoriteDrinks / AddFavoriteDrink.
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FavoriteRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/FavoriteRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/FavoriteRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/me/favorites/{drink_id}/:
+    delete:
+      operationId: v1_me_favorites_destroy
+      description: RemoveFavoriteDrink.
+      parameters:
+      - in: path
+        name: drink_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/v1/me/orders/:
+    get:
+      operationId: v1_me_orders_retrieve
+      description: The signed-in user's orders at this store node (GetOrderHistory,
+        local part).
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/me/preferences/:
+    get:
+      operationId: v1_me_preferences_retrieve
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    put:
+      operationId: v1_me_preferences_update
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PreferencesRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PreferencesRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PreferencesRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/orders/:
+    post:
+      operationId: v1_orders_create
+      description: CreateOrder (anyone). Guests keep the returned pickupCode to look
+        the order up later.
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateOrderRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CreateOrderRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CreateOrderRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/orders/{order_id}/:
+    get:
+      operationId: v1_orders_retrieve
+      description: GetOrderInfo (GET) and UpdateOrder (PATCH). Guests pass their pickup
+        code.
+      parameters:
+      - in: path
+        name: order_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: query
+        name: pickupCode
+        schema:
+          type: string
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    patch:
+      operationId: v1_orders_partial_update
+      description: GetOrderInfo (GET) and UpdateOrder (PATCH). Guests pass their pickup
+        code.
+      parameters:
+      - in: path
+        name: order_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedUpdateOrderRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedUpdateOrderRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedUpdateOrderRequest'
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/orders/{order_id}/payments/:
+    post:
+      operationId: v1_orders_payments_create
+      description: StartCardPayment. Returns the client secret for the checkout sheet.
+      parameters:
+      - in: path
+        name: order_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartPaymentRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/StartPaymentRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/StartPaymentRequest'
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/payments/confirm/:
+    post:
+      operationId: v1_payments_confirm_create
+      description: ConfirmCardPayment, called by the app after checkout. The status
+        is always re-read from the processor.
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfirmPaymentRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ConfirmPaymentRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ConfirmPaymentRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/stores/:
+    get:
+      operationId: v1_stores_retrieve
+      description: GetNearbyStores. Without a location, every active store sorted
+        by name.
+      parameters:
+      - in: query
+        name: latitude
+        schema:
+          type: number
+          format: double
+          maximum: 90
+          minimum: -90
+      - in: query
+        name: limit
+        schema:
+          type: integer
+          maximum: 50
+          minimum: 1
+          default: 10
+      - in: query
+        name: longitude
+        schema:
+          type: number
+          format: double
+          maximum: 180
+          minimum: -180
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/stores/{store_id}/inventory/:
+    get:
+      operationId: v1_stores_inventory_retrieve
+      description: CheckInventory. Everyone sees in/out of stock; staff for the store
+        also see quantities.
+      parameters:
+      - in: query
+        name: drinkIds
+        schema:
+          type: string
+          minLength: 1
+      - in: query
+        name: ingredientIds
+        schema:
+          type: string
+          minLength: 1
+      - in: path
+        name: store_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+components:
+  schemas:
+    AgreementRequest:
+      type: object
+      properties:
+        version:
+          type: string
+          minLength: 1
+          maxLength: 16
+      required:
+      - version
+    ConfirmPaymentRequest:
+      type: object
+      properties:
+        processorPaymentId:
+          type: string
+          minLength: 1
+          maxLength: 255
+      required:
+      - processorPaymentId
+    CreateDrinkRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 100
+        size:
+          $ref: '#/components/schemas/SizeEnum'
+        iceLevel:
+          $ref: '#/components/schemas/IceLevelEnum'
+        source:
+          allOf:
+          - $ref: '#/components/schemas/SourceEnum'
+          default: manual
+        ingredients:
+          type: array
+          items:
+            $ref: '#/components/schemas/DrinkIngredientInRequest'
+      required:
+      - iceLevel
+      - ingredients
+      - size
+    CreateOrderRequest:
+      type: object
+      properties:
+        storeId:
+          type: string
+          format: uuid
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrderItemInRequest'
+        startMethod:
+          $ref: '#/components/schemas/StartMethodEnum'
+        scheduledReadyTime:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - items
+      - startMethod
+      - storeId
+    DrinkIngredientInRequest:
+      type: object
+      properties:
+        ingredientId:
+          type: string
+          format: uuid
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+      required:
+      - amount
+      - ingredientId
+    FakeOutcomeRequest:
+      type: object
+      properties:
+        outcome:
+          $ref: '#/components/schemas/OutcomeEnum'
+      required:
+      - outcome
+    FavoriteRequest:
+      type: object
+      properties:
+        drinkId:
+          type: string
+          format: uuid
+      required:
+      - drinkId
+    GenerateDrinkRequest:
+      type: object
+      properties:
+        storeId:
+          type: string
+          format: uuid
+        size:
+          allOf:
+          - $ref: '#/components/schemas/SizeEnum'
+          default: medium
+        iceLevel:
+          allOf:
+          - $ref: '#/components/schemas/IceLevelEnum'
+          default: medium
+      required:
+      - storeId
+    IceLevelEnum:
+      enum:
+      - none
+      - light
+      - medium
+      - heavy
+      type: string
+      description: |-
+        * `none` - none
+        * `light` - light
+        * `medium` - medium
+        * `heavy` - heavy
+    LoginRequest:
+      type: object
+      properties:
+        usernameOrEmail:
+          type: string
+          minLength: 1
+        password:
+          type: string
+          minLength: 1
+      required:
+      - password
+      - usernameOrEmail
+    OrderItemInRequest:
+      type: object
+      properties:
+        drinkId:
+          type: string
+          format: uuid
+        quantity:
+          type: integer
+          maximum: 20
+          minimum: 1
+      required:
+      - drinkId
+      - quantity
+    OutcomeEnum:
+      enum:
+      - succeed
+      - decline
+      - processing
+      type: string
+      description: |-
+        * `succeed` - succeed
+        * `decline` - decline
+        * `processing` - processing
+    PatchedProfileUpdateRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 150
+        homeStoreId:
+          type: string
+          format: uuid
+        locationOptIn:
+          type: boolean
+        notificationsOptIn:
+          type: boolean
+    PatchedUpdateOrderRequest:
+      type: object
+      properties:
+        status:
+          $ref: '#/components/schemas/StatusEnum'
+        addItems:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrderItemInRequest'
+        removeItems:
+          type: array
+          items:
+            type: string
+            format: uuid
+        startMethod:
+          $ref: '#/components/schemas/StartMethodEnum'
+        scheduledReadyTime:
+          type: string
+          format: date-time
+          nullable: true
+        pickupCode:
+          type: string
+          minLength: 1
+          maxLength: 8
+    PreferenceInRequest:
+      type: object
+      properties:
+        ingredientId:
+          type: string
+          format: uuid
+        preferenceType:
+          $ref: '#/components/schemas/PreferenceTypeEnum'
+      required:
+      - ingredientId
+      - preferenceType
+    PreferenceTypeEnum:
+      enum:
+      - like
+      - dislike
+      type: string
+      description: |-
+        * `like` - like
+        * `dislike` - dislike
+    PreferencesRequest:
+      type: object
+      properties:
+        preferences:
+          type: array
+          items:
+            $ref: '#/components/schemas/PreferenceInRequest'
+      required:
+      - preferences
+    RegisterRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 150
+        username:
+          type: string
+          minLength: 1
+          maxLength: 150
+        email:
+          type: string
+          format: email
+          minLength: 1
+        password:
+          type: string
+          writeOnly: true
+          minLength: 1
+        agreementVersion:
+          type: string
+          minLength: 1
+          maxLength: 16
+        preferences:
+          type: array
+          items:
+            $ref: '#/components/schemas/PreferenceInRequest'
+      required:
+      - agreementVersion
+      - email
+      - name
+      - password
+      - username
+    SizeEnum:
+      enum:
+      - small
+      - medium
+      - large
+      type: string
+      description: |-
+        * `small` - small
+        * `medium` - medium
+        * `large` - large
+    SourceEnum:
+      enum:
+      - manual
+      - ai_generated
+      type: string
+      description: |-
+        * `manual` - manual
+        * `ai_generated` - ai_generated
+    StartMethodEnum:
+      enum:
+      - start_button
+      - scheduled_time
+      - geolocation
+      type: string
+      description: |-
+        * `start_button` - start_button
+        * `scheduled_time` - scheduled_time
+        * `geolocation` - geolocation
+    StartPaymentRequest:
+      type: object
+      properties:
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+        pickupCode:
+          type: string
+          minLength: 1
+          maxLength: 8
+    StatusEnum:
+      enum:
+      - scheduled
+      - waiting_to_start
+      - in_progress
+      - ready
+      - picked_up
+      - thrown_out
+      - canceled
+      type: string
+      description: |-
+        * `scheduled` - scheduled
+        * `waiting_to_start` - waiting_to_start
+        * `in_progress` - in_progress
+        * `ready` - ready
+        * `picked_up` - picked_up
+        * `thrown_out` - thrown_out
+        * `canceled` - canceled
+  securitySchemes:
+    jwtAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT

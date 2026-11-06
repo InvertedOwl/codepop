@@ -1,13 +1,33 @@
-# Ignore Python cache and compiled files
-**/__pycache__/
+# ---- Python ----
+__pycache__/
 *.pyc
+.venv/
+venv/
+codepop_virtual_enviroment/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
 
-# Ignore Django migration files, except __init__.py
-**/migrations/*
-!**/migrations/__init__.py
+# ---- Secrets and local config (copy .env.example to .env) ----
+.env
+.env.local
+.env.*.local
 
-codepop_virtual_enviroment
+# ---- Offline package downloads (see README "No internet for pip?") ----
+wheelhouse/
 
-.idea
-node_modules
-codepop/%ProgramData%/Microsoft/Windows/UUS/State/_active.uusver
+# ---- Node / Expo ----
+node_modules/
+
+# ---- Editors / OS ----
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# ---- Claude Code personal settings (shared settings.json IS committed) ----
+.claude/settings.local.json
+
+# ---- Transfer artifacts ----
+*.bundle

@@ -1,0 +1,9 @@
+# Heavy, optional dependencies for later sprints. NOT needed for Sprint 1.
+#  - Customer support chatbot (Sprint 3): transformers + torch (DialoGPT)
+#  - Supply forecasting (Sprint 2/3): prophet + statsmodels
+-r base.txt
+transformers>=4.46
+torch>=2.5
+prophet>=1.1
+statsmodels>=0.14
+pandas>=2.2

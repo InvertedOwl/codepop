@@ -1,0 +1,40 @@
+# Runs on every merge request and on master.
+# The backend tests need PostgreSQL, which GitLab provides as a service container.
+stages: [lint, test]
+
+variables:
+  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+  POSTGRES_DB: codepop_test
+  POSTGRES_USER: postgres
+  POSTGRES_PASSWORD: password
+  DATABASE_URL: postgres://postgres:password@postgres:5432/codepop_test
+
+cache:
+  paths: [.cache/pip]
+
+default:
+  image: python:3.13-slim
+  before_script:
+    - python -m pip install -r requirements/dev.txt
+
+lint:
+  stage: lint
+  script:
+    - ruff check codepop_backend
+    - black --check codepop_backend
+
+backend-tests:
+  stage: test
+  services: [postgres:16]
+  script:
+    - cd codepop_backend
+    - python manage.py makemigrations --check --dry-run   # fails if someone forgot to commit a migration
+    - python manage.py test
+
+# Proves the product does not depend on learning/AI-tooling files (team-learning/README.md).
+clean-submission-check:
+  stage: test
+  services: [postgres:16]
+  script:
+    - rm -rf team-learning CLAUDE.md .claude
+    - cd codepop_backend && python manage.py test

@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "codepop",
+    "name": "CodePop",
     "slug": "codepop",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -12,22 +12,28 @@
       "backgroundColor": "#ffffff"
     },
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "edu.usu.cs3450.codepop"
     },
     "android": {
+      "package": "edu.usu.cs3450.codepop",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#ffffff"
-      },
-      "permissions": [
-        "INTERNET",
-        "ACCESS_FINE_LOCATION",
-        "ACCESS_COARSE_LOCATION",
-        "CAMERA"
-      ]
+      }
     },
     "web": {
+      "bundler": "metro",
       "favicon": "./assets/favicon.png"
-    }
+    },
+    "plugins": [
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "CodePop uses your location only to list the stores closest to you. It is never saved."
+        }
+      ],
+      "expo-font"
+    ]
   }
 }
