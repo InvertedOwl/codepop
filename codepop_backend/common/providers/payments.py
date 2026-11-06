@@ -159,7 +159,7 @@ class StripePaymentProvider(PaymentProvider):
             status=pi.status,
             amount_cents=pi.amount,
             currency=pi.currency,
-            metadata=dict(pi.metadata or {}),
+            metadata=pi.metadata.to_dict() if pi.metadata else {},
             client_secret=getattr(pi, "client_secret", None),
         )
 
