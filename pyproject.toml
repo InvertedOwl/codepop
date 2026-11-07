@@ -18,4 +18,4 @@ ignore = [
 ]
 
 [tool.ruff.lint.isort]
-known-first-party = ["codepop_backend", "common", "users", "catalog", "orders", "ai_recommendation", "chatbot", "maintenance", "forecasting"]
+known-first-party = ["codepop_backend", "common", "users", "catalog", "orders", "ai_recommendation", "chatbot", "maintenance", "forecasting", "notifications"]

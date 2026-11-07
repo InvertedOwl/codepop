@@ -3,6 +3,12 @@
 Services call these at the moments the LLD says "sends the user a
 Notification" or "writes an AuditLog entry". In Sprint 1 they only log, so the
 call sites already exist and later work only fills in these functions.
+
+    order_updated  -> body by Dev F (notifications.services.notify, Sprint 2)
+    audit          -> body by Dev A (auditLog table, Sprint 2)
+
+Staff alerts (low stock, machine warnings, complaints) call notifications.services.notify
+directly with recipients from users.scope; there is no event for them here.
 """
 
 import logging

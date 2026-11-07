@@ -15,3 +15,9 @@ PAYMENT_PROVIDER = "fake"
 PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]  # fast tests only
 EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
 REST_FRAMEWORK = {**REST_FRAMEWORK, "DEFAULT_THROTTLE_RATES": {"generate_drink": "1000/min"}}  # noqa: F405
+
+# Background jobs run inline in tests: no Redis or worker needed.
+CELERY_TASK_ALWAYS_EAGER = True
+CELERY_TASK_EAGER_PROPAGATES = True
+AI_PROVIDER = "fake"
+PUSH_PROVIDER = "fake"
