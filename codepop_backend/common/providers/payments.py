@@ -193,7 +193,7 @@ class StripePaymentProvider(PaymentProvider):
         except (ValueError, self.stripe.SignatureVerificationError) as exc:
             raise InvalidInput("Webhook signature invalid.", code="webhook_signature_invalid") from exc
         obj = event["data"]["object"]
-        return {"type": event["type"], "intent_id": obj.get("id", "")}
+        return {"type": event["type"], "intent_id": getattr(obj, "id", "")}
 
 
 _fake = FakePaymentProvider()
