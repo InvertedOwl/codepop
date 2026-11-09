@@ -159,7 +159,7 @@ class StripePaymentProvider(PaymentProvider):
             status=pi.status,
             amount_cents=pi.amount,
             currency=pi.currency,
-            metadata=dict(pi.metadata or {}),
+            metadata=pi.metadata.to_dict() if pi.metadata else {},
             client_secret=getattr(pi, "client_secret", None),
         )
 
@@ -193,7 +193,7 @@ class StripePaymentProvider(PaymentProvider):
         except (ValueError, self.stripe.SignatureVerificationError) as exc:
             raise InvalidInput("Webhook signature invalid.", code="webhook_signature_invalid") from exc
         obj = event["data"]["object"]
-        return {"type": event["type"], "intent_id": obj.get("id", "")}
+        return {"type": event["type"], "intent_id": getattr(obj, "id", "")}
 
 
 _fake = FakePaymentProvider()
