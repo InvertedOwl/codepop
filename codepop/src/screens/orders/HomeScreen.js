@@ -1,19 +1,19 @@
 import React from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
 
-import Button from '../components/Button';
-import { Card, Muted, Title } from '../components/Card';
-import Screen from '../components/Screen';
-import StoreBar from '../components/StoreBar';
-import { useAuth } from '../context/AuthContext';
-import { useCart } from '../context/CartContext';
-import { colors, spacing } from '../theme';
-
-const STAFF_ROLES = ['manager', 'admin', 'super_admin', 'logistics_manager', 'repair_staff'];
+import Button from '../../components/Button';
+import { Card, Muted, Title } from '../../components/Card';
+import Screen from '../../components/Screen';
+import StoreBar from '../../components/StoreBar';
+import { useAuth } from '../../context/AuthContext';
+import { useCart } from '../../context/CartContext';
+import { useAccessibleInterfaces } from '../../hooks/useAccessibleInterfaces';
+import { colors, spacing } from '../../theme';
 
 export default function HomeScreen({ navigation }) {
   const { user, isSignedIn } = useAuth();
   const { count } = useCart();
+  const { interfaces: staffInterfaces } = useAccessibleInterfaces();
 
   return (
     <Screen>
@@ -23,7 +23,7 @@ export default function HomeScreen({ navigation }) {
 
       <Card style={styles.hero}>
         <Image
-          source={require('../../assets/robot-with-soda.png')}
+          source={require('../../../assets/robot-with-soda.png')}
           style={styles.image}
           accessibilityLabel="A robot holding a soda"
         />
@@ -41,7 +41,7 @@ export default function HomeScreen({ navigation }) {
           <Button title="My favorites" variant="link" onPress={() => navigation.navigate('Favorites')} />
           <Button title="My orders" variant="link" onPress={() => navigation.navigate('MyOrders')} />
           <Button title="Account" variant="link" onPress={() => navigation.navigate('Account')} />
-          {STAFF_ROLES.includes(user?.role) ? (
+          {staffInterfaces.length > 0 ? (
             <Button title="Staff tools" variant="link" onPress={() => navigation.navigate('StaffHome')} />
           ) : null}
         </View>

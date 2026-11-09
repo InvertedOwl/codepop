@@ -3,15 +3,15 @@ import { useFocusEffect } from '@react-navigation/native';
 import React, { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, Text } from 'react-native';
 
-import * as backend from '../api/endpoints';
-import Button from '../components/Button';
-import { Card, Muted, Row, SectionTitle } from '../components/Card';
-import { EmptyState, ErrorBanner, Loading } from '../components/Feedback';
-import Screen from '../components/Screen';
-import { useAuth } from '../context/AuthContext';
-import { colors } from '../theme';
-import { STATUS_LABELS, formatTime, money } from '../utils/format';
-import { KEYS, loadJSON } from '../utils/storage';
+import * as ordersApi from '../../api/orders';
+import Button from '../../components/Button';
+import { Card, Muted, Row, SectionTitle } from '../../components/Card';
+import { EmptyState, ErrorBanner, Loading } from '../../components/Feedback';
+import Screen from '../../components/Screen';
+import { useAuth } from '../../context/AuthContext';
+import { colors } from '../../theme';
+import { STATUS_LABELS, formatTime, money } from '../../utils/format';
+import { KEYS, loadJSON } from '../../utils/storage';
 
 export default function MyOrdersScreen({ navigation }) {
   const { isSignedIn } = useAuth();
@@ -21,7 +21,7 @@ export default function MyOrdersScreen({ navigation }) {
   const load = useCallback(async () => {
     setError(null);
     try {
-      if (isSignedIn) setOrders((await backend.getMyOrders()).orders);
+      if (isSignedIn) setOrders((await ordersApi.getMyOrders()).orders);
       else setOrders(await loadJSON(KEYS.guestOrders, []));
     } catch (err) {
       setError(err);

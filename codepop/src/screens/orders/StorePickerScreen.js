@@ -3,13 +3,13 @@ import * as Location from 'expo-location';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text } from 'react-native';
 
-import * as backend from '../api/endpoints';
-import { Card, Muted, Row, SectionTitle } from '../components/Card';
-import { ErrorBanner, Loading, Notice } from '../components/Feedback';
-import Screen from '../components/Screen';
-import { useSelectedStore } from '../context/StoreContext';
-import { colors } from '../theme';
-import { formatTime } from '../utils/format';
+import * as ordersApi from '../../api/orders';
+import { Card, Muted, Row, SectionTitle } from '../../components/Card';
+import { ErrorBanner, Loading, Notice } from '../../components/Feedback';
+import Screen from '../../components/Screen';
+import { useSelectedStore } from '../../context/StoreContext';
+import { colors } from '../../theme';
+import { formatTime } from '../../utils/format';
 
 export default function StorePickerScreen({ navigation }) {
   const { store: selected, selectStore } = useSelectedStore();
@@ -33,7 +33,7 @@ export default function StorePickerScreen({ navigation }) {
       setLocationNote("We couldn't get your location, so all stores are listed.");
     }
     try {
-      const res = await backend.getNearbyStores(coords?.latitude, coords?.longitude, coords ? 15 : 50);
+      const res = await ordersApi.getNearbyStores(coords?.latitude, coords?.longitude, coords ? 15 : 50);
       setStores(res.stores);
     } catch (err) {
       setError(err);

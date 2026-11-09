@@ -3,21 +3,23 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, Text } from 'react-native';
 
-import { ApiError } from '../api/client';
-import * as backend from '../api/endpoints';
-import Button from '../components/Button';
-import { Card, Muted, SectionTitle } from '../components/Card';
-import { ChipRow } from '../components/Choice';
-import DrinkCard from '../components/DrinkCard';
-import { EmptyState, ErrorBanner, Loading, Notice } from '../components/Feedback';
-import Screen from '../components/Screen';
-import StoreBar from '../components/StoreBar';
-import { useAuth } from '../context/AuthContext';
-import { useCart } from '../context/CartContext';
-import { useSelectedStore } from '../context/StoreContext';
-import { colors } from '../theme';
-import { ICE_LEVELS, SIZES, toCreateDrinkBody } from '../utils/drinks';
-import { money, titleCase } from '../utils/format';
+import { ApiError } from '../../api/client';
+import * as aiApi from '../../api/ai';
+import * as catalogApi from '../../api/catalog';
+import * as usersApi from '../../api/users';
+import Button from '../../components/Button';
+import { Card, Muted, SectionTitle } from '../../components/Card';
+import { ChipRow } from '../../components/Choice';
+import DrinkCard from '../../components/DrinkCard';
+import { EmptyState, ErrorBanner, Loading, Notice } from '../../components/Feedback';
+import Screen from '../../components/Screen';
+import StoreBar from '../../components/StoreBar';
+import { useAuth } from '../../context/AuthContext';
+import { useCart } from '../../context/CartContext';
+import { useSelectedStore } from '../../context/StoreContext';
+import { colors } from '../../theme';
+import { ICE_LEVELS, SIZES, toCreateDrinkBody } from '../../utils/drinks';
+import { money, titleCase } from '../../utils/format';
 
 export default function AiDrinkScreen({ navigation }) {
   const { store } = useSelectedStore();
@@ -36,7 +38,7 @@ export default function AiDrinkScreen({ navigation }) {
     setError(null);
     setNotice(null);
     try {
-      setRecipe(await backend.generateDrink(store.id, size, iceLevel));
+      setRecipe(await aiApi.generateDrink(store.id, size, iceLevel));
     } catch (err) {
       setError(
         err instanceof ApiError && err.status === 429
@@ -52,7 +54,7 @@ export default function AiDrinkScreen({ navigation }) {
     if (store && !recipe) generate();
   }, [store]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const save = async () => backend.createCustomDrink(toCreateDrinkBody(recipe, 'ai_generated'));
+  const save = async () => catalogApi.createCustomDrink(toCreateDrinkBody(recipe, 'ai_generated'));
 
   const addToCart = async () => {
     setBusy(true);
@@ -71,7 +73,7 @@ export default function AiDrinkScreen({ navigation }) {
     setBusy(true);
     try {
       const drink = await save();
-      await backend.addFavoriteDrink(drink.id);
+      await usersApi.addFavoriteDrink(drink.id);
       setNotice(`Saved ${drink.name} to your favorites.`);
     } catch (err) {
       setError(err);

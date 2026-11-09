@@ -1,27 +1,15 @@
-// Every screen and its title. Add new screens here (one line each).
+// The app's navigation stack and shared header. Screens are registered in each module's routes.js.
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
-import AccountScreen from '../screens/AccountScreen';
-import AgreementScreen from '../screens/AgreementScreen';
-import AiDrinkScreen from '../screens/AiDrinkScreen';
-import CartScreen from '../screens/CartScreen';
-import CheckoutScreen from '../screens/CheckoutScreen';
-import DrinkDesignScreen from '../screens/DrinkDesignScreen';
-import FakeCheckoutScreen from '../screens/FakeCheckoutScreen';
-import FavoritesScreen from '../screens/FavoritesScreen';
-import HomeScreen from '../screens/HomeScreen';
-import MenuScreen from '../screens/MenuScreen';
-import MyOrdersScreen from '../screens/MyOrdersScreen';
-import OrderDetailScreen from '../screens/OrderDetailScreen';
-import PreferencesScreen from '../screens/PreferencesScreen';
-import SignInScreen from '../screens/SignInScreen';
-import SignUpScreen from '../screens/SignUpScreen';
-import StaffHomeScreen from '../screens/StaffHomeScreen';
-import StorePickerScreen from '../screens/StorePickerScreen';
+import { screens as aiScreens } from '../screens/ai/routes';
+import { screens as catalogScreens } from '../screens/catalog/routes';
+import { screens as maintenanceScreens } from '../screens/maintenance/routes';
+import { screens as orderScreens } from '../screens/orders/routes';
+import { screens as userScreens } from '../screens/users/routes';
 import { colors, fonts } from '../theme';
 
 const Stack = createNativeStackNavigator();
@@ -51,25 +39,11 @@ function HeaderActions({ navigation }) {
   );
 }
 
-const SCREENS = [
-  ['Home', HomeScreen, 'CodePop'],
-  ['StorePicker', StorePickerScreen, 'Choose a store'],
-  ['Menu', MenuScreen, 'Menu'],
-  ['AiDrink', AiDrinkScreen, 'AI drink'],
-  ['DrinkDesign', DrinkDesignScreen, 'Build a drink'],
-  ['Cart', CartScreen, 'Cart'],
-  ['Checkout', CheckoutScreen, 'Checkout'],
-  ['FakeCheckout', FakeCheckoutScreen, 'Test checkout'],
-  ['OrderDetail', OrderDetailScreen, 'Your order'],
-  ['MyOrders', MyOrdersScreen, 'Orders'],
-  ['SignIn', SignInScreen, 'Sign in'],
-  ['SignUp', SignUpScreen, 'Create account'],
-  ['Agreement', AgreementScreen, 'Account agreement'],
-  ['Account', AccountScreen, 'Account'],
-  ['Preferences', PreferencesScreen, 'Preferences'],
-  ['Favorites', FavoritesScreen, 'Favorites'],
-  ['StaffHome', StaffHomeScreen, 'Staff tools'],
-];
+// Each module lists its own screens in src/screens/<module>/routes.js.
+const SCREENS = [...orderScreens, ...catalogScreens, ...aiScreens, ...userScreens, ...maintenanceScreens];
+
+const duplicate = SCREENS.map((s) => s.name).find((name, i, names) => names.indexOf(name) !== i);
+if (duplicate) throw new Error(`Two screens are registered as "${duplicate}". Route names must be unique.`);
 
 export default function RootNavigator() {
   const { agreementRequired } = useAuth();
@@ -83,7 +57,7 @@ export default function RootNavigator() {
         headerRight: () => <HeaderActions navigation={navigation} />,
       })}
     >
-      {SCREENS.map(([name, component, title]) => (
+      {SCREENS.map(({ name, component, title }) => (
         <Stack.Screen key={name} name={name} component={component} options={{ title }} />
       ))}
     </Stack.Navigator>

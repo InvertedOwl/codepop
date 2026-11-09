@@ -1,4 +1,4 @@
-// The one place that talks HTTP. Screens call functions in ./endpoints.js, never fetch().
+// The one place that talks HTTP. Screens call the functions in ./<module>.js (users, catalog, orders, ai), never fetch().
 //
 // Every backend error has the shape {"error": {"code", "message", "details"}}.
 // It is turned into an ApiError so screens can show `error.message` to the user

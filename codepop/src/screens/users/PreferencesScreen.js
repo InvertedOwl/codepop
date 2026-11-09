@@ -2,13 +2,14 @@
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import * as backend from '../api/endpoints';
-import Button from '../components/Button';
-import { Card, Muted, SectionTitle, Title } from '../components/Card';
-import { Chip } from '../components/Choice';
-import { ErrorBanner, Loading, Notice } from '../components/Feedback';
-import Screen from '../components/Screen';
-import { colors, spacing } from '../theme';
+import * as catalogApi from '../../api/catalog';
+import * as usersApi from '../../api/users';
+import Button from '../../components/Button';
+import { Card, Muted, SectionTitle, Title } from '../../components/Card';
+import { Chip } from '../../components/Choice';
+import { ErrorBanner, Loading, Notice } from '../../components/Feedback';
+import Screen from '../../components/Screen';
+import { colors, spacing } from '../../theme';
 
 const NEXT = { undefined: 'like', like: 'dislike', dislike: undefined };
 const LABEL = { like: 'like', dislike: 'dislike' };
@@ -28,7 +29,7 @@ export default function PreferencesScreen({ navigation, route }) {
   const [saved, setSaved] = useState(false);
 
   useEffect(() => {
-    Promise.all([backend.getIngredients(), backend.getPreferences()])
+    Promise.all([catalogApi.getIngredients(), usersApi.getPreferences()])
       .then(([ing, p]) => {
         setIngredients(ing.ingredients);
         setPrefs(Object.fromEntries(p.preferences.map((x) => [x.ingredientId, x.preferenceType])));
@@ -51,7 +52,7 @@ export default function PreferencesScreen({ navigation, route }) {
     setBusy(true);
     setError(null);
     try {
-      await backend.setPreferences(
+      await usersApi.setPreferences(
         Object.entries(prefs).map(([ingredientId, preferenceType]) => ({ ingredientId, preferenceType })),
       );
       setSaved(true);

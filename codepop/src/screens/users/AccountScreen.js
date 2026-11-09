@@ -1,14 +1,14 @@
 import React, { useState } from 'react';
 
-import Button from '../components/Button';
-import { Card, Muted, Row, Title } from '../components/Card';
-import { Chip } from '../components/Choice';
-import { ErrorBanner } from '../components/Feedback';
-import Screen from '../components/Screen';
-import { useAuth } from '../context/AuthContext';
-import { useSelectedStore } from '../context/StoreContext';
-import * as backend from '../api/endpoints';
-import { titleCase } from '../utils/format';
+import Button from '../../components/Button';
+import { Card, Muted, Row, Title } from '../../components/Card';
+import { Chip } from '../../components/Choice';
+import { ErrorBanner } from '../../components/Feedback';
+import Screen from '../../components/Screen';
+import { useAuth } from '../../context/AuthContext';
+import { useSelectedStore } from '../../context/StoreContext';
+import * as usersApi from '../../api/users';
+import { titleCase } from '../../utils/format';
 
 export default function AccountScreen({ navigation }) {
   const { user, signOut, refreshUser } = useAuth();
@@ -18,7 +18,7 @@ export default function AccountScreen({ navigation }) {
   const change = async (changes) => {
     setError(null);
     try {
-      await backend.updateMe(changes);
+      await usersApi.updateMe(changes);
       await refreshUser();
     } catch (err) {
       setError(err);

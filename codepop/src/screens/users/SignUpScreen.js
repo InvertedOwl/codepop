@@ -1,14 +1,14 @@
 // CreateUserAccount. The agreement version is fetched from the server and accepted with a checkbox.
 import React, { useEffect, useState } from 'react';
 
-import * as backend from '../api/endpoints';
-import Button from '../components/Button';
-import { Muted, Title } from '../components/Card';
-import { Chip } from '../components/Choice';
-import { ErrorBanner } from '../components/Feedback';
-import Screen from '../components/Screen';
-import TextField from '../components/TextField';
-import { useAuth } from '../context/AuthContext';
+import * as usersApi from '../../api/users';
+import Button from '../../components/Button';
+import { Muted, Title } from '../../components/Card';
+import { Chip } from '../../components/Choice';
+import { ErrorBanner } from '../../components/Feedback';
+import Screen from '../../components/Screen';
+import TextField from '../../components/TextField';
+import { useAuth } from '../../context/AuthContext';
 
 const FIELDS = { name: 'Name', username: 'Username', email: 'Email', password: 'Password' };
 
@@ -22,7 +22,7 @@ export default function SignUpScreen({ navigation }) {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    backend
+    usersApi
       .getAgreement()
       .then((res) => setAgreementVersion(res.currentVersion))
       .catch(setError);
