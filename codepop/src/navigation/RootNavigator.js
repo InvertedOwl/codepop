@@ -45,7 +45,7 @@ const SCREENS = [
   ['Account', AccountScreen, 'Account'],
   ['Preferences', PreferencesScreen, 'Preferences'],
   ['Favorites', FavoritesScreen, 'Favorites'],
-  ['StaffHome', StaffHomeScreen, 'Staff tools'],
+  ['StaffHome', StaffHomeScreen, 'Dashboard'],
 ];
 
 export default function RootNavigator() {

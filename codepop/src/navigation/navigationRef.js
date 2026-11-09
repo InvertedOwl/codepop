@@ -3,15 +3,24 @@ import { createNavigationContainerRef, StackActions } from '@react-navigation/na
 
 export const navigationRef = createNavigationContainerRef();
 
-export function currentRouteName() {
-  return navigationRef.isReady() ? navigationRef.getCurrentRoute()?.name ?? null : null;
+// The screen on top: { name, params }, or null before navigation is ready.
+export function currentRoute() {
+  return navigationRef.isReady() ? navigationRef.getCurrentRoute() ?? null : null;
+}
+
+function sameParams(a = {}, b = {}) {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+  return [...keys].every((k) => a[k] === b[k]);
 }
 
 // Go to a main destination. If it's already in the stack, go back to it (keeping its state,
-// e.g. a half-built drink) instead of stacking a second copy on top.
-export function goToMain(name) {
-  if (!navigationRef.isReady() || currentRouteName() === name) return;
+// e.g. a half-built drink) instead of stacking a second copy on top. Without `params`, being on
+// the screen at all counts as already there.
+export function goToMain(name, params) {
+  if (!navigationRef.isReady()) return;
+  const current = currentRoute();
+  if (current?.name === name && (params === undefined || sameParams(current.params, params))) return;
   const inStack = navigationRef.getRootState()?.routes.some((r) => r.name === name);
-  if (inStack) navigationRef.dispatch(StackActions.popTo(name));
-  else navigationRef.navigate(name);
+  if (inStack) navigationRef.dispatch(StackActions.popTo(name, params));
+  else navigationRef.navigate(name, params);
 }

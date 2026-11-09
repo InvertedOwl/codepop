@@ -7,7 +7,7 @@ import { StyleSheet, View } from 'react-native';
 import AppHeader from '../components/AppHeader';
 import NavBar from '../components/NavBar';
 import { colors, fonts } from '../theme';
-import { currentRouteName, navigationRef } from './navigationRef';
+import { currentRoute, navigationRef } from './navigationRef';
 import RootNavigator from './RootNavigator';
 
 // Screens where the customer must finish something first, so the header links and nav bar are hidden.
@@ -33,9 +33,9 @@ const navTheme = {
 };
 
 export default function AppShell() {
-  const [routeName, setRouteName] = useState(null);
-  const sync = useCallback(() => setRouteName(currentRouteName()), []);
-  const gated = GATED_ROUTES.includes(routeName);
+  const [route, setRoute] = useState(null);
+  const sync = useCallback(() => setRoute(currentRoute()), []);
+  const gated = GATED_ROUTES.includes(route?.name);
 
   return (
     <NavigationContainer ref={navigationRef} theme={navTheme} onReady={sync} onStateChange={sync}>
@@ -44,7 +44,7 @@ export default function AppShell() {
         <View style={styles.body}>
           <RootNavigator />
         </View>
-        {gated ? null : <NavBar routeName={routeName} />}
+        {gated ? null : <NavBar route={route} />}
       </View>
     </NavigationContainer>
   );

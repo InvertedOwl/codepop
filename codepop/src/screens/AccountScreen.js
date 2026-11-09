@@ -10,9 +10,6 @@ import { useSelectedStore } from '../context/StoreContext';
 import * as backend from '../api/endpoints';
 import { titleCase } from '../utils/format';
 
-// Only a shortcut: the server checks the role on every staff request.
-const STAFF_ROLES = ['manager', 'admin', 'super_admin', 'logistics_manager', 'repair_staff'];
-
 export default function AccountScreen({ navigation }) {
   const { user, signOut, refreshUser } = useAuth();
   const { store } = useSelectedStore();
@@ -66,9 +63,6 @@ export default function AccountScreen({ navigation }) {
       <Button title="Flavor preferences" variant="secondary" onPress={() => navigation.navigate('Preferences')} />
       <Button title="Favorites" variant="secondary" onPress={() => navigation.navigate('Favorites')} />
       <Button title="Order history" variant="secondary" onPress={() => navigation.navigate('MyOrders')} />
-      {STAFF_ROLES.includes(user.role) ? (
-        <Button title="Staff tools" variant="secondary" onPress={() => navigation.navigate('StaffHome')} />
-      ) : null}
       <Button
         title="Sign out"
         variant="link"
