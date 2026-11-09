@@ -14,6 +14,7 @@ cache:
 
 default:
   image: python:3.13-slim
+  tags: [docker]
   before_script:
     - python -m pip install -r requirements/dev.txt
 
