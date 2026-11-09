@@ -31,3 +31,4 @@ Thumbs.db
 
 # ---- Transfer artifacts ----
 *.bundle
+codepop/%ProgramData%/Microsoft/Windows/UUS/State/_active.uusver
