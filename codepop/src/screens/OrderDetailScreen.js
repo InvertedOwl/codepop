@@ -1,13 +1,14 @@
 // GetOrderInfo + UpdateOrder: the confirmation page (pickup code, status, pay/start/cancel).
 import { useFocusEffect } from '@react-navigation/native';
 import React, { useCallback, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import * as backend from '../api/endpoints';
 import Button from '../components/Button';
 import { Card, Muted, Row, SectionTitle } from '../components/Card';
 import { ErrorBanner, Loading, Notice } from '../components/Feedback';
 import Screen from '../components/Screen';
+import { Text } from '../components/Text';
 import { startPayment } from '../payments/checkout';
 import { colors, fonts, spacing } from '../theme';
 import { STATUS_LABELS, formatTime, money } from '../utils/format';

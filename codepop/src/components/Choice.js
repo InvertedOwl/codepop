@@ -1,9 +1,10 @@
 // Chips for single or multiple choice. Selected state is shown with a check mark and bold text,
 // not color alone (WCAG 1.4.1).
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { colors, radius, spacing } from '../theme';
+import { Text } from './Text';
 
 export function Chip({ label, selected, disabled, onPress, note }) {
   return (

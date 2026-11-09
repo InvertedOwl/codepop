@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, Text } from 'react-native';
+import { StyleSheet } from 'react-native';
 
 import Button from '../components/Button';
 import { Card, Muted, Row, SectionTitle } from '../components/Card';
@@ -7,6 +7,7 @@ import { Stepper } from '../components/Choice';
 import { EmptyState } from '../components/Feedback';
 import Screen from '../components/Screen';
 import StoreBar from '../components/StoreBar';
+import { Text } from '../components/Text';
 import { useCart } from '../context/CartContext';
 import { useSelectedStore } from '../context/StoreContext';
 import { colors } from '../theme';

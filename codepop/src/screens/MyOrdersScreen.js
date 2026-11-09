@@ -1,13 +1,14 @@
 // Signed-in users: orders from the server. Guests: orders saved on this device, plus lookup by code.
 import { useFocusEffect } from '@react-navigation/native';
 import React, { useCallback, useState } from 'react';
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { Pressable, StyleSheet } from 'react-native';
 
 import * as backend from '../api/endpoints';
 import Button from '../components/Button';
 import { Card, Muted, Row, SectionTitle } from '../components/Card';
 import { EmptyState, ErrorBanner, Loading } from '../components/Feedback';
 import Screen from '../components/Screen';
+import { Text } from '../components/Text';
 import { useAuth } from '../context/AuthContext';
 import { colors } from '../theme';
 import { STATUS_LABELS, formatTime, money } from '../utils/format';

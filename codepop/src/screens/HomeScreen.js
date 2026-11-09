@@ -1,68 +1,53 @@
+// Home Page (LLD): the popular-drink carousel and the Generate Drink button. The logo/account
+// header and the navigation bar come from AppShell.
 import React from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import Button from '../components/Button';
-import { Card, Muted, Title } from '../components/Card';
+import DrinkCarousel, { DrinkCarouselPlaceholder } from '../components/DrinkCarousel';
+import { EmptyState, ErrorBanner } from '../components/Feedback';
 import Screen from '../components/Screen';
-import StoreBar from '../components/StoreBar';
 import { useAuth } from '../context/AuthContext';
-import { useCart } from '../context/CartContext';
-import { colors, spacing } from '../theme';
-
-const STAFF_ROLES = ['manager', 'admin', 'super_admin', 'logistics_manager', 'repair_staff'];
+import { useSelectedStore } from '../context/StoreContext';
+import usePopularDrinks from '../hooks/usePopularDrinks';
+import { spacing } from '../theme';
 
 export default function HomeScreen({ navigation }) {
-  const { user, isSignedIn } = useAuth();
-  const { count } = useCart();
+  const { store } = useSelectedStore();
+  const { user } = useAuth();
+  // LLD: trends come from the customer's store; until they pick one, use their account's home store.
+  const { drinks, error, reload } = usePopularDrinks(store?.id || user?.homeStoreId);
+
+  // Details opens Drink Design with the recipe; nothing is added to the cart until the customer says so.
+  const openDrink = (drink) => navigation.navigate('DrinkDesign', { recipe: drink });
+
+  let carousel;
+  if (error) carousel = <ErrorBanner error={error} onRetry={reload} />;
+  else if (!drinks) carousel = <DrinkCarouselPlaceholder />;
+  else if (!drinks.length) {
+    carousel = (
+      <EmptyState title="No popular drinks yet" message="Create your own while we wait for the first favorites." />
+    );
+  } else carousel = <DrinkCarousel drinks={drinks} onOpen={openDrink} />;
 
   return (
-    <Screen>
-      <Title>{isSignedIn ? `Hi, ${user?.name?.split(' ')[0] || 'there'}!` : 'Welcome to CodePop'}</Title>
-      <Muted>Build your perfect soda, or let our AI surprise you.</Muted>
-      <StoreBar />
-
-      <Card style={styles.hero}>
-        <Image
-          source={require('../../assets/robot-with-soda.png')}
-          style={styles.image}
-          accessibilityLabel="A robot holding a soda"
+    <Screen onRefresh={reload} refreshing={false} style={styles.content}>
+      {carousel}
+      <View style={styles.actions}>
+        <Button title="Generate Drink" onPress={() => navigation.navigate('AiDrink')} style={styles.action} />
+        <Button
+          title="Create Drink"
+          variant="secondary"
+          onPress={() => navigation.navigate('DrinkDesign')}
+          style={styles.action}
         />
-        <View style={styles.heroButtons}>
-          <Button title="Surprise me (AI drink)" onPress={() => navigation.navigate('AiDrink')} />
-          <Button title="Build my own" variant="secondary" onPress={() => navigation.navigate('DrinkDesign')} />
-          <Button title="Browse the menu" variant="secondary" onPress={() => navigation.navigate('Menu')} />
-        </View>
-      </Card>
-
-      {count > 0 ? <Button title={`View cart (${count})`} onPress={() => navigation.navigate('Cart')} /> : null}
-
-      {isSignedIn ? (
-        <View style={styles.links}>
-          <Button title="My favorites" variant="link" onPress={() => navigation.navigate('Favorites')} />
-          <Button title="My orders" variant="link" onPress={() => navigation.navigate('MyOrders')} />
-          <Button title="Account" variant="link" onPress={() => navigation.navigate('Account')} />
-          {STAFF_ROLES.includes(user?.role) ? (
-            <Button title="Staff tools" variant="link" onPress={() => navigation.navigate('StaffHome')} />
-          ) : null}
-        </View>
-      ) : (
-        <Card>
-          <Text style={styles.cta}>Save favorites and get drinks picked for your taste.</Text>
-          <View style={styles.links}>
-            <Button title="Sign in" variant="secondary" onPress={() => navigation.navigate('SignIn')} />
-            <Button title="Create account" variant="link" onPress={() => navigation.navigate('SignUp')} />
-            <Button title="Find a guest order" variant="link" onPress={() => navigation.navigate('MyOrders')} />
-          </View>
-        </Card>
-      )}
+      </View>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  hero: { alignItems: 'center', backgroundColor: '#FFF4EF', borderColor: colors.peach },
-  image: { width: 160, height: 160, resizeMode: 'contain' },
-  heroButtons: { alignSelf: 'stretch', gap: spacing.sm },
-  links: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, alignItems: 'center' },
-  cta: { fontSize: 15, color: colors.text },
+  content: { paddingTop: spacing.lg, gap: spacing.lg },
+  actions: { alignItems: 'center', gap: spacing.sm + 4 },
+  action: { width: '100%', maxWidth: 260 },
 });

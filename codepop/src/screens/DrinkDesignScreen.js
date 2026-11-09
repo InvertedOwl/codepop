@@ -2,7 +2,7 @@
 // Also used to edit a menu drink, an AI recipe, or a drink already in the cart. Drinks are never
 // edited on the server: saving creates a new drink (LLD CreateCustomDrink).
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import * as backend from '../api/endpoints';
 import Button from '../components/Button';
@@ -11,6 +11,7 @@ import { Chip, ChipRow, Stepper } from '../components/Choice';
 import { ErrorBanner, Loading } from '../components/Feedback';
 import Screen from '../components/Screen';
 import StoreBar from '../components/StoreBar';
+import { Text } from '../components/Text';
 import TextField from '../components/TextField';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';

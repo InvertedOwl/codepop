@@ -1,7 +1,7 @@
 // GenerateDrink: the AI suggests an unsaved recipe. The drink is only saved (CreateCustomDrink)
 // when the customer adds it to the cart or favorites it, so regenerating never fills the database.
 import React, { useCallback, useEffect, useState } from 'react';
-import { StyleSheet, Text } from 'react-native';
+import { StyleSheet } from 'react-native';
 
 import { ApiError } from '../api/client';
 import * as backend from '../api/endpoints';
@@ -12,6 +12,7 @@ import DrinkCard from '../components/DrinkCard';
 import { EmptyState, ErrorBanner, Loading, Notice } from '../components/Feedback';
 import Screen from '../components/Screen';
 import StoreBar from '../components/StoreBar';
+import { Text } from '../components/Text';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { useSelectedStore } from '../context/StoreContext';

@@ -1,10 +1,11 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { colors, spacing } from '../theme';
 import { describeIngredients } from '../utils/drinks';
 import { money, titleCase } from '../utils/format';
 import { Card, Muted, Row } from './Card';
+import { Text } from './Text';
 
 export default function DrinkCard({ drink, actions, onFavorite, isFavorite, footer }) {
   const unavailable = drink.isAvailable === false;
