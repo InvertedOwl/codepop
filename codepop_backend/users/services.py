@@ -4,6 +4,7 @@ User service:           create_user_account, request_user_info, edit_own_profile
 Authentication service: authenticate_user, end_session, accept_agreement
 Recommendation service: get_preferences, set_preferences,
                         add_favorite_drink, remove_favorite_drink, get_favorite_drinks
+Contracts for other apps: get_ratings_for (stub until the rating table, Sprint 2)
 
 Every function takes the caller (a User, or None for a general user) and checks
 permissions itself. Roles and store scope always come from the caller's account,
@@ -288,3 +289,16 @@ def get_favorite_drinks(caller):
     from catalog.services import load_drinks
 
     return load_drinks(list(ids))
+
+
+def get_ratings_for(user=None, drink_ids=None) -> dict:
+    """Rating summaries for other modules (contract: Accounts -> AI, Inventory).
+
+    Returns {drink_id: {"averageRating": Decimal | None, "ratingCount": int, "userRating": int | None}}
+    for each id in `drink_ids` (every rated drink when None). `userRating` is `user`'s own rating,
+    or None when `user` is None or has not rated the drink.
+
+    Phase 0 stub: no ratings exist yet, so every drink reads as unrated.
+    """
+    # TODO(Sprint 2, Dev B): read the rating table.
+    return {drink_id: {"averageRating": None, "ratingCount": 0, "userRating": None} for drink_id in drink_ids or ()}

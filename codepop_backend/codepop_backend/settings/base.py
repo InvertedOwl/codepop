@@ -43,6 +43,7 @@ INSTALLED_APPS = [
     "chatbot",
     "maintenance",
     "forecasting",
+    "notifications",
 ]
 
 MIDDLEWARE = [
@@ -132,6 +133,19 @@ PAYMENT_CURRENCY = "usd"
 
 EMAIL_BACKEND = env("EMAIL_BACKEND", default="django.core.mail.backends.console.EmailBackend")
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="CodePop <no-reply@codepop.test>")
+
+AI_PROVIDER = env("AI_PROVIDER", default="fake")  # fake | dialogpt (Sprint 3)
+PUSH_PROVIDER = env("PUSH_PROVIDER", default="fake")  # fake | fcm
+FCM_CREDENTIALS_FILE = env("FCM_CREDENTIALS_FILE", default="")  # Firebase service-account JSON, for fcm
+
+# ---------------------------------------------------------------------------
+# Background jobs (Celery + Redis). Periodic jobs are declared in each app's tasks.py.
+# ---------------------------------------------------------------------------
+CELERY_BROKER_URL = env("REDIS_URL", default="redis://127.0.0.1:6379/0")
+CELERY_TIMEZONE = "UTC"  # same as TIME_ZONE (LLD Conventions)
+CELERY_TASK_ACKS_LATE = True  # a job that dies mid-run is retried, so every job must be safe to repeat
+CELERY_WORKER_PREFETCH_MULTIPLIER = 1
+CELERY_TASK_ALWAYS_EAGER = env.bool("CELERY_TASK_ALWAYS_EAGER", default=False)  # run jobs inline, no Redis
 
 # ---------------------------------------------------------------------------
 # REST API

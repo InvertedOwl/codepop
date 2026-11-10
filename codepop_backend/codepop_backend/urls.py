@@ -1,4 +1,5 @@
-"""Root URLs. Every module registers its own routes under /api/v1/ in its urls.py."""
+"""Root URLs. Every app registers its own routes in its urls.py; this file mounts them all
+under /api/v1/ and should not need editing again (Phase 0 ownership split)."""
 
 from django.contrib import admin
 from django.urls import include, path
@@ -9,6 +10,10 @@ api_v1 = [
     path("", include("catalog.urls")),
     path("", include("orders.urls")),
     path("", include("ai_recommendation.urls")),
+    path("", include("chatbot.urls")),
+    path("", include("maintenance.urls")),
+    path("", include("forecasting.urls")),
+    path("", include("notifications.urls")),
 ]
 
 urlpatterns = [
