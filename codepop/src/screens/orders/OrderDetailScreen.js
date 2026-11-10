@@ -3,14 +3,14 @@ import { useFocusEffect } from '@react-navigation/native';
 import React, { useCallback, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import * as backend from '../api/endpoints';
-import Button from '../components/Button';
-import { Card, Muted, Row, SectionTitle } from '../components/Card';
-import { ErrorBanner, Loading, Notice } from '../components/Feedback';
-import Screen from '../components/Screen';
-import { startPayment } from '../payments/checkout';
-import { colors, fonts, spacing } from '../theme';
-import { STATUS_LABELS, formatTime, money } from '../utils/format';
+import * as ordersApi from '../../api/orders';
+import Button from '../../components/Button';
+import { Card, Muted, Row, SectionTitle } from '../../components/Card';
+import { ErrorBanner, Loading, Notice } from '../../components/Feedback';
+import Screen from '../../components/Screen';
+import { startPayment } from '../../payments/checkout';
+import { colors, fonts, spacing } from '../../theme';
+import { STATUS_LABELS, formatTime, money } from '../../utils/format';
 
 export default function OrderDetailScreen({ navigation, route }) {
   const { orderId, pickupCode, notice: initialNotice } = route.params;
@@ -21,7 +21,7 @@ export default function OrderDetailScreen({ navigation, route }) {
 
   const load = useCallback(async () => {
     try {
-      setOrder(await backend.getOrderInfo(orderId, pickupCode));
+      setOrder(await ordersApi.getOrderInfo(orderId, pickupCode));
       setError(null);
     } catch (err) {
       setError(err);
@@ -49,7 +49,7 @@ export default function OrderDetailScreen({ navigation, route }) {
 
   const update = (status, message) =>
     act(status, async () => {
-      setOrder(await backend.updateOrder(orderId, { status, pickupCode }));
+      setOrder(await ordersApi.updateOrder(orderId, { status, pickupCode }));
       setNotice(message);
     });
 

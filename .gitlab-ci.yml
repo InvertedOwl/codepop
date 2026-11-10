@@ -4,6 +4,9 @@ stages: [lint, test]
 
 variables:
   PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+  # manage.py only picks the test settings for `test`; other commands (makemigrations) would load
+  # dev settings, which need a .env file. The test settings supply safe keys, so use them everywhere in CI.
+  DJANGO_SETTINGS_MODULE: codepop_backend.settings.test
   POSTGRES_DB: codepop_test
   POSTGRES_USER: postgres
   POSTGRES_PASSWORD: password
@@ -14,6 +17,7 @@ cache:
 
 default:
   image: python:3.13-slim
+  tags: [docker]
   before_script:
     - python -m pip install -r requirements/dev.txt
 

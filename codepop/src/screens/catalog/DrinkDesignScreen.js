@@ -4,20 +4,21 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import * as backend from '../api/endpoints';
-import Button from '../components/Button';
-import { Card, Muted, Row, SectionTitle } from '../components/Card';
-import { Chip, ChipRow, Stepper } from '../components/Choice';
-import { ErrorBanner, Loading } from '../components/Feedback';
-import Screen from '../components/Screen';
-import StoreBar from '../components/StoreBar';
-import TextField from '../components/TextField';
-import { useAuth } from '../context/AuthContext';
-import { useCart } from '../context/CartContext';
-import { useSelectedStore } from '../context/StoreContext';
-import { colors, spacing } from '../theme';
-import { ICE_LEVELS, SIZES, standardAmount } from '../utils/drinks';
-import { titleCase } from '../utils/format';
+import * as catalogApi from '../../api/catalog';
+import * as usersApi from '../../api/users';
+import Button from '../../components/Button';
+import { Card, Muted, Row, SectionTitle } from '../../components/Card';
+import { Chip, ChipRow, Stepper } from '../../components/Choice';
+import { ErrorBanner, Loading } from '../../components/Feedback';
+import Screen from '../../components/Screen';
+import StoreBar from '../../components/StoreBar';
+import TextField from '../../components/TextField';
+import { useAuth } from '../../context/AuthContext';
+import { useCart } from '../../context/CartContext';
+import { useSelectedStore } from '../../context/StoreContext';
+import { colors, spacing } from '../../theme';
+import { ICE_LEVELS, SIZES, standardAmount } from '../../utils/drinks';
+import { titleCase } from '../../utils/format';
 
 const CREAM_LEVELS = { light: 0.5, regular: 1, extra: 1.5 };
 const MAX_SYRUPS = 4;
@@ -52,7 +53,7 @@ export default function DrinkDesignScreen({ navigation, route }) {
   const load = useCallback(async () => {
     setLoadError(null);
     try {
-      const res = await backend.getIngredients(store?.id);
+      const res = await catalogApi.getIngredients(store?.id);
       setIngredients(res.ingredients);
     } catch (err) {
       setLoadError(err);
@@ -111,8 +112,8 @@ export default function DrinkDesignScreen({ navigation, route }) {
     setBusy(true);
     setError(null);
     try {
-      const drink = await backend.createCustomDrink(body());
-      if (saveFavorite) await backend.addFavoriteDrink(drink.id);
+      const drink = await catalogApi.createCustomDrink(body());
+      if (saveFavorite) await usersApi.addFavoriteDrink(drink.id);
       if (replaceKey) replaceDrink(replaceKey, drink);
       else addDrink(drink);
       navigation.navigate('Cart');

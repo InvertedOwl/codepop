@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
 
-import Button from '../components/Button';
-import { Title } from '../components/Card';
-import { ErrorBanner } from '../components/Feedback';
-import Screen from '../components/Screen';
-import TextField from '../components/TextField';
-import { useAuth } from '../context/AuthContext';
+import Button from '../../components/Button';
+import { Title } from '../../components/Card';
+import { ErrorBanner } from '../../components/Feedback';
+import Screen from '../../components/Screen';
+import TextField from '../../components/TextField';
+import { useAuth } from '../../context/AuthContext';
 
 export default function SignInScreen({ navigation }) {
   const { signIn } = useAuth();

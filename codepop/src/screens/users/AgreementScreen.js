@@ -1,12 +1,12 @@
 // Shown when AuthenticateUser returns agreementRequired (a newer agreement version exists).
 import React, { useEffect, useState } from 'react';
 
-import * as backend from '../api/endpoints';
-import Button from '../components/Button';
-import { Card, Muted, Title } from '../components/Card';
-import { ErrorBanner } from '../components/Feedback';
-import Screen from '../components/Screen';
-import { useAuth } from '../context/AuthContext';
+import * as usersApi from '../../api/users';
+import Button from '../../components/Button';
+import { Card, Muted, Title } from '../../components/Card';
+import { ErrorBanner } from '../../components/Feedback';
+import Screen from '../../components/Screen';
+import { useAuth } from '../../context/AuthContext';
 
 export default function AgreementScreen({ navigation }) {
   const { acceptAgreement, signOut } = useAuth();
@@ -15,7 +15,7 @@ export default function AgreementScreen({ navigation }) {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    backend
+    usersApi
       .getAgreement()
       .then((res) => setVersion(res.currentVersion))
       .catch(setError);

@@ -2,12 +2,12 @@
 // No card data is collected. The buttons choose what the "card network" answers.
 import React, { useState } from 'react';
 
-import * as backend from '../api/endpoints';
-import Button from '../components/Button';
-import { Card, Muted, Title } from '../components/Card';
-import { ErrorBanner, Notice } from '../components/Feedback';
-import Screen from '../components/Screen';
-import { money } from '../utils/format';
+import * as ordersApi from '../../api/orders';
+import Button from '../../components/Button';
+import { Card, Muted, Title } from '../../components/Card';
+import { ErrorBanner, Notice } from '../../components/Feedback';
+import Screen from '../../components/Screen';
+import { money } from '../../utils/format';
 
 export default function FakeCheckoutScreen({ navigation, route }) {
   const { orderId, pickupCode, payment } = route.params;
@@ -18,7 +18,7 @@ export default function FakeCheckoutScreen({ navigation, route }) {
     setBusy(outcome);
     setError(null);
     try {
-      const res = await backend.simulateFakePayment(payment.processorPaymentId, outcome);
+      const res = await ordersApi.simulateFakePayment(payment.processorPaymentId, outcome);
       const status = res.payment.paymentStatus;
       navigation.replace('OrderDetail', {
         orderId,

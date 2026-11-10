@@ -4,21 +4,21 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import * as backend from '../api/endpoints';
-import Button from '../components/Button';
-import { Card, Muted, Row, SectionTitle } from '../components/Card';
-import { Chip } from '../components/Choice';
-import { ErrorBanner, Notice } from '../components/Feedback';
-import Screen from '../components/Screen';
-import StoreBar from '../components/StoreBar';
-import { useAuth } from '../context/AuthContext';
-import { useCart } from '../context/CartContext';
-import { useSelectedStore } from '../context/StoreContext';
-import { startPayment } from '../payments/checkout';
-import { colors, spacing } from '../theme';
-import { formatTime, money } from '../utils/format';
-import { scheduleSlots } from '../utils/hours';
-import { KEYS, loadJSON, saveJSON } from '../utils/storage';
+import * as ordersApi from '../../api/orders';
+import Button from '../../components/Button';
+import { Card, Muted, Row, SectionTitle } from '../../components/Card';
+import { Chip } from '../../components/Choice';
+import { ErrorBanner, Notice } from '../../components/Feedback';
+import Screen from '../../components/Screen';
+import StoreBar from '../../components/StoreBar';
+import { useAuth } from '../../context/AuthContext';
+import { useCart } from '../../context/CartContext';
+import { useSelectedStore } from '../../context/StoreContext';
+import { startPayment } from '../../payments/checkout';
+import { colors, spacing } from '../../theme';
+import { formatTime, money } from '../../utils/format';
+import { scheduleSlots } from '../../utils/hours';
+import { KEYS, loadJSON, saveJSON } from '../../utils/storage';
 
 export default function CheckoutScreen({ navigation }) {
   const { lines, estimatedSubtotal, clear } = useCart();
@@ -47,7 +47,7 @@ export default function CheckoutScreen({ navigation }) {
     setBusy(true);
     setError(null);
     try {
-      const order = await backend.createOrder({
+      const order = await ordersApi.createOrder({
         storeId: store.id,
         items: lines.map((l) => ({ drinkId: l.drink.id, quantity: l.quantity })),
         startMethod: timing === 'now' ? 'start_button' : 'scheduled_time',

@@ -1,14 +1,15 @@
 import { useFocusEffect } from '@react-navigation/native';
 import React, { useCallback, useState } from 'react';
 
-import * as backend from '../api/endpoints';
-import Button from '../components/Button';
-import { SectionTitle } from '../components/Card';
-import DrinkCard from '../components/DrinkCard';
-import { EmptyState, ErrorBanner, Loading, Notice } from '../components/Feedback';
-import Screen from '../components/Screen';
-import { useCart } from '../context/CartContext';
-import { useSelectedStore } from '../context/StoreContext';
+import * as catalogApi from '../../api/catalog';
+import * as usersApi from '../../api/users';
+import Button from '../../components/Button';
+import { SectionTitle } from '../../components/Card';
+import DrinkCard from '../../components/DrinkCard';
+import { EmptyState, ErrorBanner, Loading, Notice } from '../../components/Feedback';
+import Screen from '../../components/Screen';
+import { useCart } from '../../context/CartContext';
+import { useSelectedStore } from '../../context/StoreContext';
 
 export default function FavoritesScreen({ navigation }) {
   const { store } = useSelectedStore();
@@ -20,10 +21,10 @@ export default function FavoritesScreen({ navigation }) {
   const load = useCallback(async () => {
     setError(null);
     try {
-      const fav = await backend.getFavoriteDrinks();
+      const fav = await usersApi.getFavoriteDrinks();
       // Check availability at the selected store (Requirements: tell the user before they pay).
       if (store && fav.drinks.length) {
-        const menu = await backend.getMenu(store.id, fav.drinks.map((d) => d.id));
+        const menu = await catalogApi.getMenu(store.id, fav.drinks.map((d) => d.id));
         const known = new Map(menu.drinks.map((d) => [d.id, d]));
         setDrinks(fav.drinks.map((d) => known.get(d.id) || d));
       } else {
@@ -42,7 +43,7 @@ export default function FavoritesScreen({ navigation }) {
 
   const remove = async (drink) => {
     try {
-      await backend.removeFavoriteDrink(drink.id);
+      await usersApi.removeFavoriteDrink(drink.id);
       await load();
     } catch (err) {
       setError(err);

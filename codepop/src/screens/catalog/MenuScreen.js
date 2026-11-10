@@ -2,16 +2,16 @@
 import { useFocusEffect } from '@react-navigation/native';
 import React, { useCallback, useState } from 'react';
 
-import * as backend from '../api/endpoints';
-import Button from '../components/Button';
-import { SectionTitle } from '../components/Card';
-import DrinkCard from '../components/DrinkCard';
-import { EmptyState, ErrorBanner, Loading, Notice } from '../components/Feedback';
-import Screen from '../components/Screen';
-import StoreBar from '../components/StoreBar';
-import { useCart } from '../context/CartContext';
-import { useSelectedStore } from '../context/StoreContext';
-import useFavorites from '../hooks/useFavorites';
+import * as catalogApi from '../../api/catalog';
+import Button from '../../components/Button';
+import { SectionTitle } from '../../components/Card';
+import DrinkCard from '../../components/DrinkCard';
+import { EmptyState, ErrorBanner, Loading, Notice } from '../../components/Feedback';
+import Screen from '../../components/Screen';
+import StoreBar from '../../components/StoreBar';
+import { useCart } from '../../context/CartContext';
+import { useSelectedStore } from '../../context/StoreContext';
+import useFavorites from '../../hooks/useFavorites';
 
 export default function MenuScreen({ navigation }) {
   const { store } = useSelectedStore();
@@ -24,7 +24,7 @@ export default function MenuScreen({ navigation }) {
   const load = useCallback(async () => {
     setError(null);
     try {
-      const res = await backend.getMenu(store?.id);
+      const res = await catalogApi.getMenu(store?.id);
       setDrinks(res.drinks);
     } catch (err) {
       setError(err);
