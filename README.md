@@ -107,8 +107,8 @@ In short:
 - Each backend app (`users`, `catalog`, `orders`, `ai_recommendation`, …) has `models.py`
   (LLD tables), `services.py` (one function per LLD function, all business logic), thin
   `views.py`, `serializers.py`, `urls.py`, and `tests/`.
-- The app has `src/api/endpoints.js` (one function per endpoint), `src/context/` (auth, cart,
-  store), `src/screens/`, and `src/components/`.
+- The app has `src/api/<module>.js` (one function per endpoint), `src/context/` (auth, cart,
+  store), `src/screens/<module>/` (each with a `routes.js`), and `src/components/`.
 
 ## No internet for pip?
 
