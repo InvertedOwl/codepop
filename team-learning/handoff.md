@@ -60,7 +60,7 @@ Search the code for `TODO(Sprint 2)` to find every hook already waiting for this
 - Branch per task: `<name>/<module>-<feature>`, cut from the latest `master`, merged within a few days.
 - Only a module's owner makes migrations in that app. On a migration conflict, delete your
   unmerged migration and run `makemigrations` again.
-- Shared files (`settings/`, root `urls.py`, `common/`, `RootNavigator.js`) go through the lead.
+- Shared files (`settings/`, root `urls.py`, `common/`, `RootNavigator.js`) go through Dev A (see `CLAUDE.md`).
 - CI must be green: lint, tests, and `makemigrations --check`.
 
 ## Using Claude Code on this repo

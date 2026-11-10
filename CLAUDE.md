@@ -77,12 +77,12 @@ Only the owner edits a row's files and makes its migrations. "Dev A–F" get rea
 
 | Dev | Slice | Backend | App (`codepop/src/`) |
 | --- | --- | --- | --- |
-| A | Platform & Sync | `common` (incl. `csvImport`, sync, `auditLog`), `codepop_backend/` (settings, urls, celery), `requirements/`, CI | `components/`, `context/`, `api/client.js`, `api/config.js`, `navigation/`, `App.js`, `theme.js`, `utils/` |
-| B | Accounts & Admin | `users` (incl. `rating`, `appeal`, `keys.py`), `common/seed_data.py`, `common/providers/email.py` | `screens/users/`, `hooks/useFavorites.js`, admin dashboards |
-| C | Orders, Pickup & Revenue | `orders`, `common/providers/payments.py` | `screens/orders/`, `payments/` |
-| D | Inventory, Supply & Forecasting | `catalog`, `forecasting` | `screens/catalog/`, logistics dashboard |
-| E | Machines; Refunds & Remakes (Sprint 3) | `maintenance`, `chatbot/refunds.py`, `chatbot/remakes.py` | `screens/maintenance/`, refund-requests panel |
-| F | AI, Support & Notifications | `ai_recommendation`, `chatbot` (rest), `notifications`, `common/providers/ai.py`, `common/providers/push.py` | `screens/ai/`, chat, Alerts and Complaints panels |
+| A | Platform & Sync | `common` (incl. `csvImport`, sync, `auditLog`), `codepop_backend/` (settings, urls, celery), `requirements/`, CI, `CODEOWNERS` | `components/` (incl. the `Dashboard.js` shell), `context/`, `api/client.js`, `api/config.js`, `navigation/`, `App.js`, `theme.js`, `utils/` |
+| B | Accounts & Admin | `users` (incl. `rating`, `appeal`, `keys.py`), `common/seed_data.py`, `common/providers/email.py` | `screens/users/` (incl. StaffHome, the manager/admin/super-admin dashboard screens, `managerPanels.js`), `api/users.js`, `hooks/useFavorites.js`, `hooks/useAccessibleInterfaces.js` |
+| C | Orders, Pickup & Revenue | `orders`, `common/providers/payments.py` | `screens/orders/`, `api/orders.js`, `payments/` |
+| D | Inventory, Supply & Forecasting | `catalog`, `forecasting` | `screens/catalog/` (incl. the supply/logistics dashboard), `api/catalog.js`, `api/forecasting.js` |
+| E | Machines; Refunds & Remakes (Sprint 3) | `maintenance`, `chatbot/refunds.py`, `chatbot/remakes.py` | `screens/maintenance/` (incl. the repair dashboard), `api/maintenance.js`, refund-requests panel |
+| F | AI, Support & Notifications | `ai_recommendation`, `chatbot` (rest), `notifications`, `common/providers/ai.py`, `common/providers/push.py` | `screens/ai/` (chat, Alerts and Complaints panels), `api/ai.js`, `api/notifications.js`, `api/chatbot.js` |
 
 ## Cross-slice contracts
 
@@ -107,11 +107,16 @@ them in. Changing a signature is its own merge request (stub + tests only), tagg
 
 ## Frontend layout (`codepop/`)
 
-- `src/api/endpoints.js` — one function per backend endpoint, named after the LLD function. Screens never call `fetch`.
+- `src/api/<module>.js` — one file per module (`users.js`, `orders.js`, `catalog.js`, `ai.js`, ...), one function per
+  backend endpoint, named after the LLD function. Screens never call `fetch`. A module without a file yet creates
+  its own when it adds its first endpoint.
 - `src/api/client.js` — HTTP, timeouts, and `ApiError` (`error.message` is safe to show users; branch on `error.code`).
 - `src/context/` — `AuthContext` (token, user, agreement), `CartContext`, `StoreContext` (selected store).
-- `src/screens/` — one file per screen; register new screens in `src/navigation/RootNavigator.js`
-  (Phase 0's app half moves screens into `src/screens/<module>/` with a `routes.js` each).
+- `src/screens/<module>/` — the module's screens plus a `routes.js` that exports `screens` (name, component,
+  title) and `managerPanels` (key, title, component). Add a screen or manager-dashboard panel there, never in
+  `RootNavigator.js`, `managerPanels.js`, or the dashboard screens. Panels live in `src/screens/<module>/panels/`.
+- `src/hooks/useAccessibleInterfaces.js` — which staff dashboards a role may open (LLD GetAccessibleInterfaces).
+  Staff pages wrap their content in `StaffPage` from `src/components/Dashboard.js`.
 - `src/components/` — shared UI (`Screen`, `Button`, `Feedback` for loading/error/empty, `Choice` chips).
 - Every screen handles loading, empty, and error states. Never show selection by color alone.
 - Money arrives as strings (`"3.50"`); format with `utils/format.money`. Show server totals at checkout.
