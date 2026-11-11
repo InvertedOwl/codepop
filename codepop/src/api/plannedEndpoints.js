@@ -1,7 +1,8 @@
 // PLANNED ENDPOINTS: functions the app already calls for data the backend doesn't serve yet.
 // Each one returns dummy data shaped like the planned response, so the screens are built against
 // the real contract. When the backend adds an endpoint: replace the function body with the call in
-// its "Real version" comment, move it to endpoints.js, and delete its row here. Screens don't change.
+// its "Real version" comment, move it to its module's file (api/ai.js, api/catalog.js, api/users.js),
+// and delete its row here. Screens don't change.
 //
 // | Function          | Planned route                                     | Design doc                         | Dummy data today                        |
 // | ----------------- | ------------------------------------------------- | ---------------------------------- | --------------------------------------- |
