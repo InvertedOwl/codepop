@@ -1,14 +1,13 @@
 // Bottom navigation bar (LLD "NavigationBar"): Home, Order (drink), Cart (with item count), Chat,
-// then a button for each staff dashboard the signed-in user's role has (navigation/dashboards.js).
+// then a staff button when the account has staff dashboards (hooks/useAccessibleInterfaces).
 // The current destination gets a pink ring and a filled icon, so it isn't shown by color alone.
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import React, { useEffect, useState } from 'react';
 import { Keyboard, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
-import { dashboardsFor } from '../navigation/dashboards';
+import { useAccessibleInterfaces } from '../hooks/useAccessibleInterfaces';
 import { goToMain } from '../navigation/navigationRef';
 import { colors, spacing } from '../theme';
 import { Text } from './Text';
@@ -23,22 +22,29 @@ export const TABS = [
   { key: 'chat', route: 'Chat', label: 'Chat', icon: 'chat', routes: ['Chat'] },
 ];
 
-function dashboardTabs(role) {
-  const dashboards = dashboardsFor(role);
-  return dashboards.map((d) => ({
-    key: `dashboard:${d.key}`,
-    route: d.route,
-    params: { dashboard: d.key },
-    label: d.title,
-    icon: d.icon,
-    // The placeholder screen opened without a dashboard param shows the role's first dashboard.
-    isSelected: (current) =>
-      current?.name === d.route && (current.params?.dashboard ?? dashboards[0].key) === d.key,
-  }));
+const STAFF_ICONS = {
+  manager_dashboard: 'view-dashboard',
+  admin_dashboard: 'shield-account',
+  super_admin_dashboard: 'shield-crown',
+  repair_dashboard: 'wrench',
+  supply_dashboard: 'truck',
+};
+
+// One staff button at most, so the bar still fits a 320px-wide phone. With one dashboard it opens
+// that dashboard; with several (a super admin has three) it opens the Staff tools launcher.
+function staffTab(interfaces) {
+  if (interfaces.length === 0) return [];
+  const routes = interfaces.map((i) => i.route);
+  if (interfaces.length === 1) {
+    const [only] = interfaces;
+    const icon = STAFF_ICONS[only.key] || 'view-dashboard';
+    return [{ key: 'staff', route: only.route, label: only.title, icon, routes: ['StaffHome', ...routes] }];
+  }
+  return [{ key: 'staff', route: 'StaffHome', label: 'Staff tools', icon: 'view-dashboard', routes: ['StaffHome', ...routes] }];
 }
 
 function isSelected(tab, current) {
-  return tab.isSelected ? tab.isSelected(current) : tab.routes.includes(current?.name);
+  return tab.routes.includes(current?.name);
 }
 
 function useKeyboardOpen() {
@@ -59,12 +65,13 @@ function useKeyboardOpen() {
 export default function NavBar({ route }) {
   const insets = useSafeAreaInsets();
   const { count } = useCart();
-  const { user, isSignedIn } = useAuth();
+  // Guests and customer accounts get no staff interfaces.
+  const { interfaces } = useAccessibleInterfaces();
   const keyboardOpen = useKeyboardOpen();
   // The bar would sit on top of the keyboard and cover the field being typed in.
   if (keyboardOpen) return null;
 
-  const tabs = isSignedIn ? [...TABS, ...dashboardTabs(user?.role)] : TABS;
+  const tabs = [...TABS, ...staffTab(interfaces)];
   return (
     <View style={[styles.bar, { paddingBottom: Math.max(insets.bottom, spacing.sm) }]}>
       <View style={[styles.inner, tabs.length > 4 && styles.innerCrowded]} accessibilityRole="tablist">

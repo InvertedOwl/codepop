@@ -12,7 +12,7 @@
 // (*) The LLD Home and Cart pages show a "drink image", and the header mockup shows a profile
 // picture, but no table or module function stores either. Add them to LowLevelDesign.md first.
 
-import { getMenu } from './endpoints';
+import { getMenu } from './catalog';
 
 const PLACEHOLDER_DRINK_IMAGE = require('../../assets/temp-carousel-drink.png');
 

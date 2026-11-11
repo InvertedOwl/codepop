@@ -1,0 +1,70 @@
+# GitLab CODEOWNERS: suggests the right reviewer for each merge request.
+# Matches "Who owns what" in CLAUDE.md and the Sprint 2-3 Work Plan.
+#
+# TODO (planning meeting): replace each @dev-x placeholder with that person's GitLab username.
+# GitLab ignores a rule whose user doesn't exist, so the placeholders are harmless until then.
+# Later rules win when two patterns match the same file.
+
+[Dev A - Platform & Sync]
+* @dev-a
+/codepop_backend/common/ @dev-a
+/codepop_backend/codepop_backend/ @dev-a
+/requirements/ @dev-a
+/.gitlab-ci.yml @dev-a
+/CODEOWNERS @dev-a
+/CLAUDE.md @dev-a
+/.claude/ @dev-a
+/codepop/src/components/ @dev-a
+/codepop/src/context/ @dev-a
+/codepop/src/navigation/ @dev-a
+/codepop/src/utils/ @dev-a
+/codepop/src/api/client.js @dev-a
+/codepop/src/api/config.js @dev-a
+/codepop/App.js @dev-a
+/codepop/src/theme.js @dev-a
+
+[Dev B - Accounts & Admin]
+/codepop_backend/users/ @dev-b
+/codepop_backend/common/seed_data.py @dev-b
+/codepop_backend/common/providers/email.py @dev-b
+/codepop/src/screens/users/ @dev-b
+/codepop/src/api/users.js @dev-b
+/codepop/src/hooks/useFavorites.js @dev-b
+/codepop/src/hooks/useAccessibleInterfaces.js @dev-b
+
+[Dev C - Orders, Pickup & Revenue]
+/codepop_backend/orders/ @dev-c
+/codepop_backend/common/providers/payments.py @dev-c
+/codepop/src/screens/orders/ @dev-c
+/codepop/src/api/orders.js @dev-c
+/codepop/src/payments/ @dev-c
+
+[Dev D - Inventory, Supply & Forecasting]
+/codepop_backend/catalog/ @dev-d
+/codepop_backend/forecasting/ @dev-d
+/codepop/src/screens/catalog/ @dev-d
+/codepop/src/api/catalog.js @dev-d
+/codepop/src/api/forecasting.js @dev-d
+
+[Dev E - Machines, Refunds & Remakes]
+/codepop_backend/maintenance/ @dev-e
+/codepop_backend/chatbot/refunds.py @dev-e
+/codepop_backend/chatbot/remakes.py @dev-e
+/codepop/src/screens/maintenance/ @dev-e
+/codepop/src/api/maintenance.js @dev-e
+
+[Dev F - AI, Support & Notifications]
+/codepop_backend/ai_recommendation/ @dev-f
+/codepop_backend/notifications/ @dev-f
+/codepop_backend/common/providers/ai.py @dev-f
+/codepop_backend/common/providers/push.py @dev-f
+/codepop/src/screens/ai/ @dev-f
+/codepop/src/api/ai.js @dev-f
+/codepop/src/api/notifications.js @dev-f
+/codepop/src/api/chatbot.js @dev-f
+
+# chatbot: Dev F owns the app; Dev E owns refunds.py and remakes.py (listed above, later rule wins there).
+[Dev F - Chatbot]
+/codepop_backend/chatbot/ @dev-f
+/codepop_backend/chatbot/refunds.py @dev-e
+/codepop_backend/chatbot/remakes.py @dev-e

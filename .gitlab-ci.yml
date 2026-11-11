@@ -4,6 +4,9 @@ stages: [lint, test]
 
 variables:
   PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+  # manage.py only picks the test settings for `test`; other commands (makemigrations) would load
+  # dev settings, which need a .env file. The test settings supply safe keys, so use them everywhere in CI.
+  DJANGO_SETTINGS_MODULE: codepop_backend.settings.test
   POSTGRES_DB: codepop_test
   POSTGRES_USER: postgres
   POSTGRES_PASSWORD: password
@@ -14,6 +17,7 @@ cache:
 
 default:
   image: python:3.13-slim
+  tags: [docker]
   before_script:
     - python -m pip install -r requirements/dev.txt
 
@@ -38,3 +42,20 @@ clean-submission-check:
   script:
     - rm -rf team-learning CLAUDE.md .claude
     - cd codepop_backend && python manage.py test
+
+# Bundles the Expo app for web, so a screen with a syntax error or a broken import fails the merge request.
+# Uses its own Node image, so it skips the default pip install.
+app-web-build:
+  stage: test
+  image: node:22
+  before_script: []
+  variables:
+    CI: "1"
+    npm_config_cache: "$CI_PROJECT_DIR/.npm"
+  cache:
+    key: npm
+    paths: [.npm/]
+  script:
+    - cd codepop
+    - npm ci --prefer-offline --no-audit --no-fund
+    - npx expo export --platform web --output-dir dist-web

@@ -5,7 +5,7 @@
 // getDrinkTrends and getDrinkImages are planned endpoints: see api/plannedEndpoints.js.
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import * as backend from '../api/endpoints';
+import * as catalogApi from '../api/catalog';
 import * as planned from '../api/plannedEndpoints';
 
 const LIMIT = 10;
@@ -33,7 +33,7 @@ async function loadTrending(storeId) {
   });
   const ids = [...trends].sort((a, b) => a.rank - b.rank).map((t) => t.drinkId);
   if (!ids.length) return [];
-  const { drinks } = await backend.getMenu(storeId, ids);
+  const { drinks } = await catalogApi.getMenu(storeId, ids);
   const byId = new Map(drinks.map((d) => [d.id, d]));
   return ids.map((id) => byId.get(id)).filter(Boolean);
 }
@@ -57,7 +57,7 @@ export default function usePopularDrinks(storeId) {
     setError(null);
     try {
       let list = storeId ? await loadTrending(storeId) : [];
-      if (!list.length) list = byRating((await backend.getMenu(storeId)).drinks).slice(0, LIMIT);
+      if (!list.length) list = byRating((await catalogApi.getMenu(storeId)).drinks).slice(0, LIMIT);
       list = await withImages(list);
       if (request === latest.current) setDrinks(list);
     } catch (err) {

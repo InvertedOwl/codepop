@@ -40,7 +40,19 @@ Only the app's owner creates migrations in that app. Commit the migration file.
 For each CHECK/unique rule, one test that a bad row raises `IntegrityError`
 (wrap in `with self.assertRaises(IntegrityError), transaction.atomic():`).
 
+Test factories for the new table go in `<app>/tests/factories.py` (e.g. `make_machine()`).
+`common/testing.py` is frozen: use its `make_world()` / `make_user()`, but don't add to it.
+
 ## 5. Seed and admin
 
-If the dev data needs rows, extend `common/seed_data.py` and `common/management/commands/seed.py`
-(keep it idempotent). Register the model in the app's `admin.py` so people can browse it.
+If the dev data needs rows, add a step to the app's own `<app>/seed.py`:
+`SEED_STEPS = [(<order>, seed_something)]`, using `common.seeding.get_or_save` so it is safe to
+run twice. The reserved order numbers and what earlier steps leave in `ctx` are listed in
+`common/seeding.py`. Don't edit `common/seed_data.py` or the `seed` command.
+Register the model in the app's `admin.py` so people can browse it.
+
+## 6. Only your own slice
+
+The merge request should touch only your app's files (see the ownership table in `CLAUDE.md`).
+If another app needs to point at your table, it waits for your merge. If you need a change in a
+shared file or someone else's contract, ask its owner in a separate merge request.

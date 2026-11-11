@@ -2,7 +2,7 @@
 // AI's suggestions match that store (Requirements: a store must be selected before payment).
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 
-import * as backend from '../api/endpoints';
+import * as ordersApi from '../api/orders';
 import { KEYS, loadJSON, saveJSON } from '../utils/storage';
 
 const StoreContext = createContext(null);
@@ -22,7 +22,7 @@ export function StoreProvider({ children }) {
   // Re-read the selected store (open now? hours?) from the server.
   const refreshStore = useCallback(async () => {
     if (!store) return null;
-    const { stores } = await backend.getNearbyStores(store.latitude, store.longitude, 50);
+    const { stores } = await ordersApi.getNearbyStores(store.latitude, store.longitude, 50);
     const fresh = stores.find((s) => s.id === store.id);
     if (fresh) await selectStore(fresh);
     return fresh || null;

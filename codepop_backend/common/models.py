@@ -18,6 +18,7 @@ import uuid
 
 from django.conf import settings
 from django.db import models
+from django.db.models import Q
 from django.utils import timezone
 
 from .clock import clock
@@ -86,3 +87,46 @@ class FakePaymentIntent(models.Model):
 
     def __str__(self):
         return f"{self.id} ({self.status})"
+
+
+class CsvImport(SyncedModel):
+    """LLD csvImport: one uploaded CSV file and its line-by-line validation result.
+
+    Shared by ImportSupplyUsageCSV (forecasting) and ImportMaintenanceCSV (maintenance); the
+    helpers that create and finish these rows are in common/csv.py. Rows are never deleted.
+    """
+
+    MAINTENANCE = "maintenance"
+    SUPPLY_USAGE = "supply_usage"
+    IMPORT_TYPES = [(MAINTENANCE, "Maintenance"), (SUPPLY_USAGE, "Supply usage")]
+
+    VALIDATING = "validating"
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+    STATUSES = [(VALIDATING, "Validating"), (SUCCEEDED, "Succeeded"), (FAILED, "Failed")]
+
+    uploaded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="+"
+    )
+    import_type = models.CharField(max_length=12, choices=IMPORT_TYPES)
+    file_name = models.CharField(max_length=255)
+    status = models.CharField(max_length=10, choices=STATUSES, default=VALIDATING)
+    errors = models.JSONField(null=True, blank=True)  # [{line, field, message}], only shown, never queried
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        db_table = "csvImport"
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(import_type__in=["maintenance", "supply_usage"]), name="csv_import_type_valid"
+            ),
+            models.CheckConstraint(
+                condition=Q(status__in=["validating", "succeeded", "failed"]), name="csv_import_status_valid"
+            ),
+            models.CheckConstraint(
+                condition=~Q(status="failed") | Q(errors__isnull=False), name="csv_import_failed_has_errors"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.file_name} ({self.status})"

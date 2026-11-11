@@ -17,8 +17,11 @@ team has agreed otherwise; then update the doc in the same merge request.
 | `catalog` | Soda Catalog (ingredients, drinks, inventory) |
 | `orders` | Order Management (orders, payments, refunds, pickup codes, nearby stores) |
 | `ai_recommendation` | AI Recommendation (GenerateDrink, taste profile, popular ingredients) |
-| `chatbot`, `maintenance`, `forecasting` | Later sprints (empty shells) |
-| `common` | Shared: `SyncedModel`, clock, ids, money, encryption, errors, providers, test factories |
+| `chatbot` | AI Chatbot (support tickets, chat; Refund and Remake services in `refunds.py` / `remakes.py`) |
+| `maintenance` | Machine Maintenance (machines, schedules, status log) |
+| `forecasting` | Supply Forecasting (usage records, forecasts, supply schedules) |
+| `notifications` | The LLD's notification, notificationIngredient and pushDevice tables and functions (ADR 005) |
+| `common` | Shared: `SyncedModel`, clock, ids, money, encryption, errors, providers, `csvImport`, sync, seeding, scheduling |
 
 Inside each app:
 
@@ -28,8 +31,10 @@ Inside each app:
   check permissions themselves, from the caller's account, never from request data.
 - `serializers.py` — request validation and response shapes (camelCase JSON, matching the LLD).
 - `views.py` — thin: parse → call service → serialize. No business logic.
-- `urls.py` — the app's routes; the root `codepop_backend/urls.py` mounts them under `/api/v1/`.
-- `tests/` — `test_models.py`, `test_services.py`, `test_api.py`.
+- `urls.py` — the app's routes; the root `codepop_backend/urls.py` already mounts every app under `/api/v1/`.
+- `seed.py` — the app's dev data as `SEED_STEPS = [(order, function)]` (order numbers in `common/seeding.py`).
+- `tasks.py` — Celery jobs that call services, and the app's `PERIODIC_TASKS` schedule (`common/scheduling.py`).
+- `tests/` — `test_models.py`, `test_services.py`, `test_api.py`, and `factories.py` for the app's own test data.
 
 ## Conventions (follow these exactly)
 
@@ -44,8 +49,13 @@ Inside each app:
 - **External services go through adapters** in `common/providers/` (`PAYMENT_PROVIDER=fake|stripe`).
   Never call Stripe (or any vendor SDK) directly from a service.
 - **Prices, totals, and permissions are computed on the server.** Ignore any price or role the app sends.
-- Hooks for later sprints: call `common.events.order_updated()` / `common.events.audit()` where the LLD says
-  "sends a Notification" / "writes an AuditLog entry". Mark unfinished LLD behavior with `TODO(Sprint N): ...`.
+- **Notifications:** an order update → `common.events.order_updated()`. Any other Notification →
+  `notifications.services.notify(recipients, type, message, ...)` with recipients from
+  `users.scope.managers_for/admins_for/repair_staff_for`, as the LLD function names them.
+  "Writes an AuditLog entry" → `common.events.audit()`. Mark unfinished LLD behavior with `TODO(Sprint N): ...`.
+- **Deleting a synced row** (preference, favorite, order item): `common.sync.delete_synced(obj)`, never `.delete()`.
+- **Another slice's data:** call its contract function (table below), never its models or tables.
+- **CSV imports:** `common.csv` (`start_import`, `read_csv`, `validate_rows`, `finish_import`), errors as `{line, field, message}`.
 
 ## Commands (run from `codepop_backend/`, virtualenv active)
 
@@ -55,14 +65,58 @@ python manage.py reset_db --seed      # drop + migrate + seed the dev database
 python manage.py runserver 0.0.0.0:8000
 ruff check . && black --check .       # lint (config in /pyproject.toml)
 python manage.py makemigrations <app> # only the app's owner creates its migrations
+celery -A codepop_backend worker -B -l info   # background + scheduled jobs; needs Redis (Windows: add --pool=solo)
 ```
+
+Tests run Celery jobs inline (`CELERY_TASK_ALWAYS_EAGER`), so `manage.py test` never needs Redis.
+
+## Who owns what (Sprint 2–3)
+
+Only the owner edits a row's files and makes its migrations. "Dev A–F" get real names in
+`team-learning/handoff.md`.
+
+| Dev | Slice | Backend | App (`codepop/src/`) |
+| --- | --- | --- | --- |
+| A | Platform & Sync | `common` (incl. `csvImport`, sync, `auditLog`), `codepop_backend/` (settings, urls, celery), `requirements/`, CI, `CODEOWNERS` | `components/` (incl. the `Dashboard.js` shell), `context/`, `api/client.js`, `api/config.js`, `navigation/`, `App.js`, `theme.js`, `utils/` |
+| B | Accounts & Admin | `users` (incl. `rating`, `appeal`, `keys.py`), `common/seed_data.py`, `common/providers/email.py` | `screens/users/` (incl. StaffHome, the manager/admin/super-admin dashboard screens, `managerPanels.js`), `api/users.js`, `hooks/useFavorites.js`, `hooks/useAccessibleInterfaces.js` |
+| C | Orders, Pickup & Revenue | `orders`, `common/providers/payments.py` | `screens/orders/`, `api/orders.js`, `payments/` |
+| D | Inventory, Supply & Forecasting | `catalog`, `forecasting` | `screens/catalog/` (incl. the supply/logistics dashboard), `api/catalog.js`, `api/forecasting.js` |
+| E | Machines; Refunds & Remakes (Sprint 3) | `maintenance`, `chatbot/refunds.py`, `chatbot/remakes.py` | `screens/maintenance/` (incl. the repair dashboard), `api/maintenance.js`, refund-requests panel |
+| F | AI, Support & Notifications | `ai_recommendation`, `chatbot` (rest), `notifications`, `common/providers/ai.py`, `common/providers/push.py` | `screens/ai/` (chat, Alerts and Complaints panels), `api/ai.js`, `api/notifications.js`, `api/chatbot.js` |
+
+## Cross-slice contracts
+
+These exist now with their final signatures; stubs return safe defaults until the owner fills
+them in. Changing a signature is its own merge request (stub + tests only), tagged to the users.
+
+| Contract | Owner → users |
+| --- | --- |
+| `notifications.services.notify(recipients, type, message, *, store, order, inventory, machine, ingredients, alert_kind, qr_code)` | F → B, C, D, E |
+| `notifications.services.recently_notified(...)`, `already_reported_ingredients(...)` | F → D, E |
+| `common.events.order_updated(order, message)` | F → C |
+| `users.scope.managers_for(store)`, `admins_for(store)`, `repair_staff_for(store)` | B → C, D, E, F |
+| `users.services.get_ratings_for(user=None, drink_ids=None)` | B → D, F |
+| `users.keys.sign(payload)`, `verify(node_id, payload, signature)` | B → A |
+| `chatbot.services.open_rating_complaint(rating, comment=None)` | F → B |
+| `maintenance.services.store_can_fill_orders(store_id)` | E → C |
+| `orders.services.create_order(..., original_order_id=...)`, `refund_payment`, `update_order` | C → E |
+| `common.csv` (`CsvImport`, `read_csv`, `validate_rows`, ...) | A → D, E |
+| `common.sync` (`delete_synced`, `known_store_fan_out`, `node_reconnected`) | A → B, C |
+| `common.events.audit(...)` | A → everyone |
+| `common/providers/ai.py`, `push.py`, `email.py` | A stubs → F (ai, push), B (email) |
 
 ## Frontend layout (`codepop/`)
 
-- `src/api/endpoints.js` — one function per backend endpoint, named after the LLD function. Screens never call `fetch`.
+- `src/api/<module>.js` — one file per module (`users.js`, `orders.js`, `catalog.js`, `ai.js`, ...), one function per
+  backend endpoint, named after the LLD function. Screens never call `fetch`. A module without a file yet creates
+  its own when it adds its first endpoint.
 - `src/api/client.js` — HTTP, timeouts, and `ApiError` (`error.message` is safe to show users; branch on `error.code`).
 - `src/context/` — `AuthContext` (token, user, agreement), `CartContext`, `StoreContext` (selected store).
-- `src/screens/` — one file per screen; register new screens in `src/navigation/RootNavigator.js`.
+- `src/screens/<module>/` — the module's screens plus a `routes.js` that exports `screens` (name, component,
+  title) and `managerPanels` (key, title, component). Add a screen or manager-dashboard panel there, never in
+  `RootNavigator.js`, `managerPanels.js`, or the dashboard screens. Panels live in `src/screens/<module>/panels/`.
+- `src/hooks/useAccessibleInterfaces.js` — which staff dashboards a role may open (LLD GetAccessibleInterfaces).
+  Staff pages wrap their content in `StaffPage` from `src/components/Dashboard.js`.
 - `src/components/` — shared UI (`Screen`, `Button`, `Feedback` for loading/error/empty, `Choice` chips).
 - Every screen handles loading, empty, and error states. Never show selection by color alone.
 - Money arrives as strings (`"3.50"`); format with `utils/format.money`. Show server totals at checkout.
@@ -72,6 +126,12 @@ Commands (from `codepop/`): `npm install`, `npx expo start`. Backend URL logic: 
 ## Working rules
 
 - Work on your own branch: `<name>/<module>-<feature>`. Small merge requests, one reviewer, CI green.
+- A merge request touches only its owner's files (table above). Shared files (`codepop_backend/`
+  settings and urls, `requirements/`, CI, `common/`) change only through Dev A.
+- Don't commit `codepop_backend/openapi.yaml` or edit `LowLevelDesign.md` in a feature merge request.
+  List LLD differences in the merge request description; Dev A applies them and regenerates the
+  OpenAPI file once a week.
+- `common/testing.py` is frozen; new test factories go in `<app>/tests/factories.py`.
 - Write or update tests with every change. A service function is not done until its LLD "Errors" are tested.
 - Learning notes, retros, and demo material go in `team-learning/` only. Product code must never import
   or link to `team-learning/` or `.claude/`.

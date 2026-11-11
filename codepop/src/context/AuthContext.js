@@ -2,7 +2,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 
 import { setAuthToken, setSessionEndedHandler } from '../api/client';
-import * as backend from '../api/endpoints';
+import * as usersApi from '../api/users';
 import { KEYS, loadJSON, saveJSON } from '../utils/storage';
 
 const AuthContext = createContext(null);
@@ -24,7 +24,7 @@ export function AuthProvider({ children }) {
       if (!saved?.token) return applySession(null);
       setAuthToken(saved.token);
       try {
-        const user = await backend.getMe();
+        const user = await usersApi.getMe();
         await applySession({ ...saved, user, agreementRequired: false });
       } catch (err) {
         if (err.code === 'agreement_required') await applySession({ ...saved, agreementRequired: true });
@@ -36,7 +36,7 @@ export function AuthProvider({ children }) {
 
   const signIn = useCallback(
     async (usernameOrEmail, password) => {
-      const res = await backend.authenticateUser(usernameOrEmail, password);
+      const res = await usersApi.authenticateUser(usernameOrEmail, password);
       await applySession({ token: res.token, user: res.user, agreementRequired: res.agreementRequired });
       return res;
     },
@@ -45,7 +45,7 @@ export function AuthProvider({ children }) {
 
   const signUp = useCallback(
     async (form) => {
-      const res = await backend.createUserAccount(form);
+      const res = await usersApi.createUserAccount(form);
       await applySession({ token: res.token, user: res.user, agreementRequired: res.agreementRequired });
       return res;
     },
@@ -54,7 +54,7 @@ export function AuthProvider({ children }) {
 
   const signOut = useCallback(async () => {
     try {
-      await backend.endSession();
+      await usersApi.endSession();
     } catch {
       // Signing out locally still works if the server can't be reached.
     }
@@ -63,14 +63,14 @@ export function AuthProvider({ children }) {
 
   const acceptAgreement = useCallback(
     async (version) => {
-      const user = await backend.acceptAgreement(version);
+      const user = await usersApi.acceptAgreement(version);
       await applySession({ token: state.token, user, agreementRequired: false });
     },
     [applySession, state.token],
   );
 
   const refreshUser = useCallback(async () => {
-    const user = await backend.getMe();
+    const user = await usersApi.getMe();
     await applySession({ token: state.token, user, agreementRequired: false });
     return user;
   }, [applySession, state.token]);

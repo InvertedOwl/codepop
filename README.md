@@ -20,6 +20,7 @@ Commands below are for **Git Bash on Windows**; they also work in a macOS/Linux 
   During install, set the `postgres` user's password to `password` (the dev default) or put
   your own in `codepop_backend/.env` later.
 - **Node.js 20 or newer** — [download](https://nodejs.org/)
+- **Redis** (for background jobs; optional until Sprint 2 jobs land) — see "Backend" below
 - For phones: the **Expo Go** app, or the Android emulator from Android Studio.
 
 ## 2. Backend
@@ -38,6 +39,16 @@ cp .env.example .env                 # dev defaults; edit if your Postgres passw
 python manage.py reset_db --seed     # creates tables + test data (asks to confirm)
 python manage.py runserver 0.0.0.0:8000
 ```
+
+Background and scheduled jobs (payment retries, machine shutdowns, low-stock checks, ...) run
+in a Celery worker and need **Redis** (Windows: use Memurai or Redis in WSL/Docker). Start it in a
+second terminal from `codepop_backend/`:
+
+```bash
+celery -A codepop_backend worker -B -l info          # Windows: add --pool=solo
+```
+
+No Redis yet? Set `CELERY_TASK_ALWAYS_EAGER=true` in `.env` and jobs run inline instead. Tests never need it.
 
 - API docs: <http://localhost:8000/api/docs/>
 - Data browser (Django admin): <http://localhost:8000/admin/>, sign in as `superadmin`
@@ -96,8 +107,8 @@ In short:
 - Each backend app (`users`, `catalog`, `orders`, `ai_recommendation`, …) has `models.py`
   (LLD tables), `services.py` (one function per LLD function, all business logic), thin
   `views.py`, `serializers.py`, `urls.py`, and `tests/`.
-- The app has `src/api/endpoints.js` (one function per endpoint), `src/context/` (auth, cart,
-  store), `src/screens/`, and `src/components/`.
+- The app has `src/api/<module>.js` (one function per endpoint), `src/context/` (auth, cart,
+  store), `src/screens/<module>/` (each with a `routes.js`), and `src/components/`.
 
 ## No internet for pip?
 

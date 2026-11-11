@@ -2,6 +2,9 @@
 
 stores_for(user)        -> None (every store, super_admin) or a set of store ids
 is_staff_for_store(...)  -> bool
+
+Who to notify about a store (contract used by Orders, Inventory, Maintenance, Notifications):
+managers_for(store), admins_for(store), repair_staff_for(store) -> QuerySet of active Users
 """
 
 from . import roles
@@ -24,3 +27,26 @@ def stores_for(user: User | None):
 def is_staff_for_store(user: User | None, store_id) -> bool:
     scope = stores_for(user)
     return scope is None or store_id in scope
+
+
+def _staff_of(store, role):
+    """Active (not deleted, not frozen) users with `role` assigned to `store` (a Store or its id)."""
+    store_id = getattr(store, "id", store)
+    return User.objects.filter(
+        role=role, staff_assignments__store_id=store_id, deleted_at__isnull=True, is_frozen=False
+    ).distinct()
+
+
+def managers_for(store):
+    """The store's managers (LLD: low stock, overdue service, complaints, failing refunds)."""
+    return _staff_of(store, roles.MANAGER)
+
+
+def admins_for(store):
+    """The store's admins (LLD CheckForecastedShortages: 'managers and admins')."""
+    return _staff_of(store, roles.ADMIN)
+
+
+def repair_staff_for(store):
+    """The store's repair staff (LLD SendMaintenanceAlerts, EnforceStatusShutdowns)."""
+    return _staff_of(store, roles.REPAIR_STAFF)
