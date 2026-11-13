@@ -21,13 +21,13 @@ Sprint 2 lead: Peter, taking over from Brandon (Sprint 1 lead).
 
 | Area | State |
 | --- | --- |
-| `master` | Sprint 1 baseline (tag `sprint1-baseline`), the Stripe fixes, both Phase 0 branches (backend and app), and the CI settings fix |
+| `master` | Sprint 1 baseline (tag `sprint1-baseline`), the Stripe fixes, both Phase 0 branches (backend and app), the CI settings fix, and the Phase 0 follow-ups (`CODEOWNERS`, the Expo web build CI job) |
 | Tests | 108 backend tests pass; ruff, black and `makemigrations --check` are clean |
 | Backend | 9 apps, one per LLD module plus `notifications` (ADR 005). Every cross-slice contract exists as a stub with its final signature. Celery + Redis are wired in, with no jobs yet. `csvImport` and `common.csv` are ready for both CSV imports |
 | Seed data | Each app's `seed.py`; matches the Requirements "Test Data" except machines (Sprint 2) |
 | Payments | Fake provider by default; Stripe test mode works with stripe-python 16 (metadata and webhook fixes) |
 | App (Expo) | Screens in `src/screens/<module>/` with a `routes.js` each, one API file per module, staff home by role, and the manager dashboard shell with six placeholder panels; admin, super-admin, repair and supply dashboard shells |
-| Open merge request | `brandon/common-phase0-followups`: `CODEOWNERS`, the Expo web build CI job, team names |
+| Open merge request | `brandon/docs-team-names`: team names in `CLAUDE.md` and this handoff |
 
 ### Not verified yet
 

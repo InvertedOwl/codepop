@@ -126,6 +126,8 @@ Commands (from `codepop/`): `npm install`, `npx expo start`. Backend URL logic: 
 ## Working rules
 
 - Work on your own branch: `<name>/<module>-<feature>`. Small merge requests, one reviewer, CI green.
+- Commit messages and merge request descriptions never include session or chat links, tokens, keys,
+  passwords, or personal details. A `Co-Authored-By:` trailer naming the AI tool is fine.
 - A merge request touches only its owner's files (table above). Shared files (`codepop_backend/`
   settings and urls, `requirements/`, CI, `common/`) change only through Dev A.
 - Don't commit `codepop_backend/openapi.yaml` or edit `LowLevelDesign.md` in a feature merge request.
