@@ -15,8 +15,13 @@ from users.models import FavoriteDrink, User
 
 
 class SchedulingTests(SimpleTestCase):
-    def test_apps_declare_no_jobs_yet(self):
-        self.assertEqual(collect_periodic_tasks(), {})
+    def test_collected_jobs_are_well_formed(self):
+        # Checks the shape of whatever apps declare, so adding a real job never breaks this test.
+        for key, entry in collect_periodic_tasks().items():
+            app = key.split(".", 1)[0]
+            with self.subTest(job=key):
+                self.assertTrue(entry["task"].startswith(f"{app}.tasks."))
+                self.assertIn("schedule", entry)
 
     def test_merge_accepts_an_app_s_own_jobs(self):
         entry = {"task": "orders.tasks.process_queued_payments", "schedule": 300}
@@ -39,14 +44,19 @@ class SchedulingTests(SimpleTestCase):
         from codepop_backend.celery import app, install_periodic_tasks
 
         install_periodic_tasks(app)
-        self.assertEqual(app.conf.beat_schedule, {})
+        self.assertEqual(app.conf.beat_schedule, collect_periodic_tasks())
 
 
 class SeedStepTests(SimpleTestCase):
     def test_steps_run_in_reserved_order(self):
         steps = [(order, app, step.__name__) for order, app, step in collect_seed_steps()]
+        orders = [order for order, _, _ in steps]
+        self.assertEqual(orders, sorted(orders))
+        self.assertEqual(len(orders), len(set(orders)), "two apps reserved the same seed order")
+        # Locations, the catalog, and accounts come first; other apps' steps follow (e.g. orders at 40).
         self.assertEqual(
-            steps, [(10, "users", "seed_locations"), (20, "catalog", "seed_catalog"), (30, "users", "seed_accounts")]
+            steps[:3],
+            [(10, "users", "seed_locations"), (20, "catalog", "seed_catalog"), (30, "users", "seed_accounts")],
         )
 
 
