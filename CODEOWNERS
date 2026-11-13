@@ -31,6 +31,7 @@
 /codepop/src/api/users.js @dev-b
 /codepop/src/hooks/useFavorites.js @dev-b
 /codepop/src/hooks/useAccessibleInterfaces.js @dev-b
+/codepop/src/hooks/useProfilePicture.js @dev-b
 
 [Dev C - Orders, Pickup & Revenue]
 /codepop_backend/orders/ @dev-c
@@ -62,6 +63,7 @@
 /codepop/src/api/ai.js @dev-f
 /codepop/src/api/notifications.js @dev-f
 /codepop/src/api/chatbot.js @dev-f
+/codepop/src/hooks/usePopularDrinks.js @dev-f
 
 # chatbot: Dev F owns the app; Dev E owns refunds.py and remakes.py (listed above, later rule wins there).
 [Dev F - Chatbot]

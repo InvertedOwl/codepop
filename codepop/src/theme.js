@@ -2,8 +2,8 @@
 // with white text on it. White on this pink is 4.0:1: WCAG AA for large or bold text (18.66px bold
 // and up), below the 4.5:1 AA minimum for smaller text. text/muted meet AA on white and light gray.
 export const colors = {
-  pink: '#c24fcc', // accent: primary buttons, selected navigation, headings
-  pinkDark: '#7c2184', // pressed accent, accent text on light gray
+  pink: '#a23aac', // accent: primary buttons, selected navigation, headings
+  pinkDark: '#510757', // pressed accent, accent text on light gray
   pinkLight: '#FFE4F2', // soft accent backgrounds (avatar, highlights)
   onAccent: '#FFFFFF', // text and icons on the pink accent
   peach: '#FFA686',

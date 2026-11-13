@@ -2,11 +2,13 @@
 // 30 days at the customer's store, then the drinks' details with GetMenu(DrinkIDs). With no store
 // known (or no trends yet), the LLD fallback: GetMenu() sorted in the app by average rating.
 // Each drink gets an `image` (an <Image> source, or null) from GetDrinkImages().
-// getDrinkTrends and getDrinkImages are planned endpoints: see api/plannedEndpoints.js.
+// getDrinkTrends (api/ai.js) and getDrinkImages (api/catalog.js) are planned endpoints that return
+// dummy data until the backend serves them.
+// Owner: Dev F (AI, Support & Notifications).
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import * as aiApi from '../api/ai';
 import * as catalogApi from '../api/catalog';
-import * as planned from '../api/plannedEndpoints';
 
 const LIMIT = 10;
 const TREND_DAYS = 30;
@@ -25,7 +27,7 @@ function byRating(drinks) {
 }
 
 async function loadTrending(storeId) {
-  const { drinks: trends } = await planned.getDrinkTrends(storeId, {
+  const { drinks: trends } = await aiApi.getDrinkTrends(storeId, {
     startDate: dateDaysAgo(TREND_DAYS),
     endDate: dateDaysAgo(0),
     sortBy: 'orders',
@@ -40,7 +42,7 @@ async function loadTrending(storeId) {
 
 async function withImages(drinks) {
   try {
-    const { images } = await planned.getDrinkImages(drinks.map((d) => d.id));
+    const { images } = await catalogApi.getDrinkImages(drinks.map((d) => d.id));
     return drinks.map((d) => ({ ...d, image: images[d.id] || null }));
   } catch {
     return drinks.map((d) => ({ ...d, image: null })); // photos are a nice-to-have; show the drinks anyway

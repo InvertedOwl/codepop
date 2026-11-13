@@ -1,4 +1,5 @@
-// Home Page (LLD): the popular-drink carousel and the Generate Drink button. The logo/account
+// Home Page (LLD): the popular-drink carousel, the Generate Drink button, and links to Create Drink
+// and the Menu. The logo/account
 // header and the navigation bar come from AppShell.
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -39,6 +40,12 @@ export default function HomeScreen({ navigation }) {
           title="Create Drink"
           variant="secondary"
           onPress={() => navigation.navigate('DrinkDesign')}
+          style={styles.action}
+        />
+        <Button
+          title="Browse Menu"
+          variant="secondary"
+          onPress={() => navigation.navigate('Menu')}
           style={styles.action}
         />
       </View>

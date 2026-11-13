@@ -1,8 +1,10 @@
 // The signed-in user's profile picture as an <Image> source, or null (show an icon instead).
-// getProfilePicture is a planned endpoint: see api/plannedEndpoints.js.
+// getProfilePicture (api/users.js) is a planned endpoint that returns no picture until the backend
+// serves it.
+// Owner: Dev B (Accounts & Admin).
 import { useEffect, useState } from 'react';
 
-import { getProfilePicture } from '../api/plannedEndpoints';
+import { getProfilePicture } from '../api/users';
 import { useAuth } from '../context/AuthContext';
 
 export default function useProfilePicture() {

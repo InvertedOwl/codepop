@@ -78,11 +78,11 @@ Only the owner edits a row's files and makes its migrations. "Dev A–F" get rea
 | Dev | Slice | Backend | App (`codepop/src/`) |
 | --- | --- | --- | --- |
 | A | Platform & Sync | `common` (incl. `csvImport`, sync, `auditLog`), `codepop_backend/` (settings, urls, celery), `requirements/`, CI, `CODEOWNERS` | `components/` (incl. the `Dashboard.js` shell), `context/`, `api/client.js`, `api/config.js`, `navigation/`, `App.js`, `theme.js`, `utils/` |
-| B | Accounts & Admin | `users` (incl. `rating`, `appeal`, `keys.py`), `common/seed_data.py`, `common/providers/email.py` | `screens/users/` (incl. StaffHome, the manager/admin/super-admin dashboard screens, `managerPanels.js`), `api/users.js`, `hooks/useFavorites.js`, `hooks/useAccessibleInterfaces.js` |
+| B | Accounts & Admin | `users` (incl. `rating`, `appeal`, `keys.py`), `common/seed_data.py`, `common/providers/email.py` | `screens/users/` (incl. StaffHome, the manager/admin/super-admin dashboard screens, `managerPanels.js`), `api/users.js`, `hooks/useFavorites.js`, `hooks/useAccessibleInterfaces.js`, `hooks/useProfilePicture.js` |
 | C | Orders, Pickup & Revenue | `orders`, `common/providers/payments.py` | `screens/orders/`, `api/orders.js`, `payments/` |
 | D | Inventory, Supply & Forecasting | `catalog`, `forecasting` | `screens/catalog/` (incl. the supply/logistics dashboard), `api/catalog.js`, `api/forecasting.js` |
 | E | Machines; Refunds & Remakes (Sprint 3) | `maintenance`, `chatbot/refunds.py`, `chatbot/remakes.py` | `screens/maintenance/` (incl. the repair dashboard), `api/maintenance.js`, refund-requests panel |
-| F | AI, Support & Notifications | `ai_recommendation`, `chatbot` (rest), `notifications`, `common/providers/ai.py`, `common/providers/push.py` | `screens/ai/` (chat, Alerts and Complaints panels), `api/ai.js`, `api/notifications.js`, `api/chatbot.js` |
+| F | AI, Support & Notifications | `ai_recommendation`, `chatbot` (rest), `notifications`, `common/providers/ai.py`, `common/providers/push.py` | `screens/ai/` (chat, Alerts and Complaints panels), `api/ai.js`, `api/notifications.js`, `api/chatbot.js`, `hooks/usePopularDrinks.js` |
 
 ## Cross-slice contracts
 
