@@ -1,7 +1,8 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { colors, fonts, radius, spacing } from '../theme';
+import { Text } from './Text';
 
 export function Card({ children, style }) {
   return <View style={[styles.card, style]}>{children}</View>;

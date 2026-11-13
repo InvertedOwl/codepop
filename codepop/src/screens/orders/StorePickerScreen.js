@@ -1,12 +1,13 @@
 // Requirements "Geolocation and AI": ask for location; on accept, list nearby stores; on deny, list all.
 import * as Location from 'expo-location';
 import React, { useCallback, useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { Pressable, StyleSheet } from 'react-native';
 
 import * as ordersApi from '../../api/orders';
 import { Card, Muted, Row, SectionTitle } from '../../components/Card';
 import { ErrorBanner, Loading, Notice } from '../../components/Feedback';
 import Screen from '../../components/Screen';
+import { Text } from '../../components/Text';
 import { useSelectedStore } from '../../context/StoreContext';
 import { colors } from '../../theme';
 import { formatTime } from '../../utils/format';

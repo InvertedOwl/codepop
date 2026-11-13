@@ -2,7 +2,7 @@
 // ready time when the store is open. Then CreateOrder -> StartCardPayment.
 // TODO(Sprint 2): "geolocation" start method (start when the customer is 500 yards away).
 import React, { useEffect, useMemo, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import * as ordersApi from '../../api/orders';
 import Button from '../../components/Button';
@@ -11,6 +11,7 @@ import { Chip } from '../../components/Choice';
 import { ErrorBanner, Notice } from '../../components/Feedback';
 import Screen from '../../components/Screen';
 import StoreBar from '../../components/StoreBar';
+import { Text } from '../../components/Text';
 import { useAuth } from '../../context/AuthContext';
 import { useCart } from '../../context/CartContext';
 import { useSelectedStore } from '../../context/StoreContext';

@@ -1,15 +1,25 @@
 import React from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet } from 'react-native';
 
 import { colors, radius, spacing } from '../theme';
+import { Text } from './Text';
 
 // variant: "primary" | "secondary" | "danger" | "link"
-export default function Button({ title, onPress, variant = 'primary', disabled, loading, accessibilityHint, style }) {
+export default function Button({
+  title,
+  onPress,
+  variant = 'primary',
+  disabled,
+  loading,
+  accessibilityLabel,
+  accessibilityHint,
+  style,
+}) {
   const inactive = disabled || loading;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={title}
+      accessibilityLabel={accessibilityLabel || title}
       accessibilityHint={accessibilityHint}
       accessibilityState={{ disabled: Boolean(inactive), busy: Boolean(loading) }}
       onPress={inactive ? undefined : onPress}

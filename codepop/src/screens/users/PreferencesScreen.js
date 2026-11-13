@@ -1,6 +1,6 @@
 // Likes and dislikes. The AI never suggests a disliked ingredient and leans toward liked ones.
 import React, { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import * as catalogApi from '../../api/catalog';
 import * as usersApi from '../../api/users';
@@ -9,6 +9,7 @@ import { Card, Muted, SectionTitle, Title } from '../../components/Card';
 import { Chip } from '../../components/Choice';
 import { ErrorBanner, Loading, Notice } from '../../components/Feedback';
 import Screen from '../../components/Screen';
+import { Text } from '../../components/Text';
 import { colors, spacing } from '../../theme';
 
 const NEXT = { undefined: 'like', like: 'dislike', dislike: undefined };

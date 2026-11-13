@@ -1,10 +1,11 @@
 // "Ordering from <store> · Change" shown on ordering screens.
 import { useNavigation } from '@react-navigation/native';
 import React from 'react';
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { Pressable, StyleSheet } from 'react-native';
 
 import { useSelectedStore } from '../context/StoreContext';
 import { colors, radius, spacing } from '../theme';
+import { Text } from './Text';
 
 export default function StoreBar() {
   const navigation = useNavigation();

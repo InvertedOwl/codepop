@@ -3,10 +3,14 @@
 // Each entry: { name (the route name used by navigate), component, title (the header) }.
 // managerPanels: this module's panels on the manager dashboard, in display order ({ key, title, component }).
 import AiDrinkScreen from './AiDrinkScreen';
+import ChatScreen from './ChatScreen';
 import AlertsPanel from './panels/AlertsPanel';
 import ComplaintsPanel from './panels/ComplaintsPanel';
 
-export const screens = [{ name: 'AiDrink', component: AiDrinkScreen, title: 'AI drink' }];
+export const screens = [
+  { name: 'AiDrink', component: AiDrinkScreen, title: 'AI drink' },
+  { name: 'Chat', component: ChatScreen, title: 'Chat' },
+];
 
 export const managerPanels = [
   { key: 'alerts', title: 'Alerts', component: AlertsPanel },

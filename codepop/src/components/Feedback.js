@@ -1,9 +1,10 @@
 // Loading, error, empty, and notice states (LLD "Loading, empty, error, and recovery states").
 import React from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { colors, radius, spacing } from '../theme';
 import Button from './Button';
+import { Text } from './Text';
 
 export function Loading({ label = 'Loading…' }) {
   return (

@@ -1,7 +1,8 @@
 import React from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { colors, radius, spacing } from '../theme';
+import { Text, TextInput } from './Text';
 
 export default function TextField({ label, error, ...inputProps }) {
   return (
