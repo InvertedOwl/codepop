@@ -1,66 +1,65 @@
 # Handoff: start here if you're taking over
 
-Written 2026-11-02 at the end of the first-pass refactor (branch `refactor/first-pass`).
-The plan behind this work is the "CodePop First-Pass Refactor Plan" doc in the team's
-Claude project.
+First written 2026-11-02 at the end of the first-pass refactor; updated 2026-11-13 after Phase 0.
+The plan for Sprints 2 and 3 is the "CodePop Sprint 2–3 Work Plan" doc in the team's Claude project.
+`CLAUDE.md` has the ownership table, the cross-slice contracts and the working rules.
 
-## Where things stand
+## Team (Sprints 2–3)
+
+| Slice | Owner | Owns |
+| --- | --- | --- |
+| A · Platform & Sync | Brandon (Sprint 1 lead) | `common`, settings, CI, Celery, sync |
+| B · Accounts & Admin | Karter | `users`, admin dashboards |
+| C · Orders, Pickup & Revenue | Thomas | `orders`, payments |
+| D · Inventory, Supply & Forecasting | Wesley | `catalog`, `forecasting` |
+| E · Machines; Refunds & Remakes | Hser Nay | `maintenance`, chatbot refunds and remakes (Sprint 3) |
+| F · AI, Support & Notifications | Peter (also Sprint 2 lead) | `ai_recommendation`, `chatbot`, `notifications` |
+
+Sprint 2 lead: Peter, taking over from Brandon (Sprint 1 lead).
+
+## Where things stand (2026-11-13)
 
 | Area | State |
 | --- | --- |
-| Backend structure | Done: one Django app per LLD module, `services.py` holds the logic |
-| Sprint 1 schema | Done: users, stores, regions, hubs, nodes, ingredients, drinks, inventory, orders, payments, refunds, revenue, QR codes |
-| Seed data | Done: matches the Requirements "Test Data" section, except machines (Sprint 2) |
-| Sprint 1 API | Done and tested (74 backend tests): auth, menu, ingredients, custom drinks, AI drinks, favorites, preferences, nearby stores, orders, payments |
-| Payments | Fake provider (default, offline) and Stripe test-mode adapter. Queued payments and the refund webhook are Sprint 2 |
-| App (Expo) | Rewritten for the new API with the whole Sprint 1 customer flow. Runs on web (Expo SDK 56, versions pinned); not yet tried on Android or iOS |
-| Staff dashboards | Placeholder screen; Django admin at `/admin/` meanwhile |
-| Independent review | Done; 7 issues fixed with regression tests (`review-2026-11-02.md`) |
+| `master` | Sprint 1 baseline (tag `sprint1-baseline`), the Stripe fixes, both Phase 0 branches (backend and app), and the CI settings fix |
+| Tests | 108 backend tests pass; ruff, black and `makemigrations --check` are clean |
+| Backend | 9 apps, one per LLD module plus `notifications` (ADR 005). Every cross-slice contract exists as a stub with its final signature. Celery + Redis are wired in, with no jobs yet. `csvImport` and `common.csv` are ready for both CSV imports |
+| Seed data | Each app's `seed.py`; matches the Requirements "Test Data" except machines (Sprint 2) |
+| Payments | Fake provider by default; Stripe test mode works with stripe-python 16 (metadata and webhook fixes) |
+| App (Expo) | Screens in `src/screens/<module>/` with a `routes.js` each, one API file per module, staff home by role, and the manager dashboard shell with six placeholder panels; admin, super-admin, repair and supply dashboard shells |
+| Open merge request | `brandon/common-phase0-followups`: `CODEOWNERS`, the Expo web build CI job, team names |
 
-### Not verified yet — do this first
-
-The app starts and mostly works on the web build. Still to do:
+### Not verified yet
 
 1. Walk the whole demo script (`demo.md`) on web, including location-based store selection.
-2. `npx expo install --check` after any dependency change; it must report no mismatches.
-3. Repeat on the Android emulator. Expect small layout fixes; the logic is shared.
-4. Run `npx expo-doctor` and fix what it reports.
+2. Repeat on the Android emulator, and run `npx expo-doctor`.
+3. `npx expo install --check` after any dependency change; it must report no mismatches.
 
 ## How to run everything
 
 See the root `README.md`. Short version: backend `reset_db --seed` then `runserver 0.0.0.0:8000`;
-app `npx expo start`.
+app `npx expo start`. After pulling Phase 0, run `pip install -r requirements/dev.txt` again
+(it adds Celery). Background jobs need Redis; tests don't.
 
-## Decisions waiting on the team
+## Decisions
 
-- **Adopt this branch?** If yes: squash-merge to `master`, tag `sprint1-baseline`, then
-  split work by module (table below). If no: keep it as a reference.
-- Neighboring regions of Region C: the seed assumes F (Phoenix) and G (Boise). Requirements
-  "Areas Requiring Additional Requirements Gathering" #2. Change `common/seed_data.py` if needed.
-- Login tokens: JWT signed with the server secret for now. Sprint 2 should sign with each node's
-  key (ADR 002).
-- Whether staff should keep using Django admin until the dashboards exist.
+- Adopted the first pass: squash-merged to `master` on 2026-11-06 and tagged `sprint1-baseline`.
+- Still open (decide on Sprint 2 day 1): the store-node deployment model for running 2–3 nodes
+  locally, and Region C's neighboring regions (the seed assumes F, Phoenix, and G, Boise).
+- Login tokens move to per-node keys in Sprint 2 (`users/keys.py`, Karter; ADR 002).
+- Staff use the Django admin at `/admin/` until their dashboards are built.
 
-## Sprint 2 work, by module (suggested owners: one person per row)
+## Sprint 2 work
 
-| Module / app | Next tasks (LLD functions and tables) |
-| --- | --- |
-| Platform & sync (`common`) | `syncOutbox`/`syncTombstone`/`syncPeerState`, Celery + Redis, outbox worker (5-second regional sync), `ProcessQueuedPayments`, node keys for JWT signing, running 2–3 nodes locally |
-| User Management (`users`) | `UpdateStaffAssignments`, `EditUser`/`DeleteUser` (anonymize), `SetUserFrozen`, appeals, email confirmation, `notification` + push devices, admin/super admin dashboards, new-user tutorial (S) |
-| Order Management (`orders`) | `pickupCooler`, `ready`/`picked_up`/`thrown_out` transitions, `VerifyPickupCode`, `ExpireCoolerOrders`, `AdvanceScheduledOrders`, geolocation start (`ReportUserLocation`), revenue + expenses, manager dashboard order/revenue panels |
-| Soda Catalog (`catalog`) | Low-stock checks (`CheckForecastedShortages`), shipments, `RequestSupplies`, preset/seasonal menu (C) |
-| AI (`ai_recommendation`, `chatbot`) | `rating` table + `RateDrink`, ratings in taste profiles, `GetRecommendations`, `GetDrinkTrends`; Sprint 3 chatbot, refund requests, remakes |
-| Machine Maintenance (`maintenance`) | `machine`, `maintenanceSchedule`, `machineStatusLog`, status rules + auto-shutdown, maintenance CSV import (10,000 rows < 2 s), `PlanRepairRoute`, repair dashboard |
-| Supply Forecasting (`forecasting`) | `supplyUsageRecord`, CSV import, Prophet/SARIMA forecasts (`requirements/ai.txt`), supply schedules, logistics dashboard |
-
-Search the code for `TODO(Sprint 2)` to find every hook already waiting for this work.
+The work plan has each person's Sprint 2 and Sprint 3 work by week. Search the code for
+`TODO(Sprint 2)` to find the hooks already waiting for it.
 
 ## Ground rules that keep merges painless
 
 - Branch per task: `<name>/<module>-<feature>`, cut from the latest `master`, merged within a few days.
 - Only a module's owner makes migrations in that app. On a migration conflict, delete your
   unmerged migration and run `makemigrations` again.
-- Shared files (`settings/`, root `urls.py`, `common/`, `RootNavigator.js`) go through Dev A (see `CLAUDE.md`).
+- Shared files (`settings/`, root `urls.py`, `common/`, `RootNavigator.js`) go through Brandon (Dev A; see `CLAUDE.md`).
 - CI must be green: lint, tests, and `makemigrations --check`.
 
 ## Using Claude Code on this repo
