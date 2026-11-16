@@ -4,7 +4,7 @@ from datetime import date
 
 from django.utils import timezone
 
-from maintenance.models import DEFAULT_MAX_SERVICE_INTERVAL, Machine
+from maintenance.models import DEFAULT_MAX_SERVICE_INTERVAL, Machine, MachineStatusLog, MaintenanceSchedule
 
 
 def make_machine(store, machine_type="soda_dispenser", status=Machine.NORMAL, **extra):
@@ -16,3 +16,18 @@ def make_machine(store, machine_type="soda_dispenser", status=Machine.NORMAL, **
     machine = Machine(store=store, machine_type=machine_type, status=status, **extra)
     machine.save()
     return machine
+
+
+def make_visit(machine, **extra):
+    """Make an open visit for the machine, scheduled for today."""
+    extra.setdefault("scheduled_date", timezone.localdate())
+    visit = MaintenanceSchedule(machine=machine, **extra)
+    visit.save()
+    return visit
+
+
+def make_status_log(machine, new_status=Machine.NORMAL, source=MachineStatusLog.MACHINE, **extra):
+    """Make a status log row for the machine."""
+    log = MachineStatusLog(machine=machine, new_status=new_status, source=source, **extra)
+    log.save()
+    return log
