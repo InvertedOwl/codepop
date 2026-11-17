@@ -1,16 +1,18 @@
-"""Seed data for the catalog app (step 20): ingredients from the CSVs, the menu, and stock."""
+"""Seed data for the catalog app: ingredients from the CSVs, the menu, and store stock (step 20),
+supply hub stock (step 25), and sample shipments (step 65)."""
 
 import csv
 import string
+from datetime import timedelta
 from decimal import Decimal
 from pathlib import Path
 
 from common import seed_data as data
 from common.seeding import get_or_save
 
-from .models import Drink, DrinkIngredient, Ingredient, IngredientFlavorTag, Inventory
+from .models import Drink, DrinkIngredient, Ingredient, IngredientFlavorTag, Inventory, Shipment
 from .pricing import CATEGORY_UNIT, price_drink, standard_amount
-from .services import record_inventory_change
+from .services import create_shipment, record_inventory_change, store_today, update_shipment_status
 
 CSV_DIR = Path(__file__).resolve().parent / "data"
 
@@ -111,4 +113,50 @@ def seed_catalog(ctx):
     ctx.update(ingredients=ingredients, drinks=drinks)
 
 
-SEED_STEPS = [(20, seed_catalog)]
+HUB_STOCK_MULTIPLE = 20  # a hub holds about 20 stores' starting stock of every item
+
+
+def seed_hub_stock(ctx):
+    """Step 25: every supply hub stocks every ingredient, so shipments have stock to move."""
+    for hub in ctx["hubs"].values():
+        for ing in ctx["ingredients"].values():
+            inv, created = Inventory.objects.get_or_create(
+                supply_hub=hub, ingredient=ing, defaults={"threshold_level": ing.threshold_level * HUB_STOCK_MULTIPLE}
+            )
+            if created:
+                record_inventory_change(
+                    inv, Decimal(data.STARTING_STOCK[ing.category][0] * HUB_STOCK_MULTIPLE), "restock"
+                )
+
+
+def seed_shipments(ctx):
+    """Step 65 (after accounts, 30): one shipment to CodePop Logan Main in each status, made through
+    the services so stock moves the same way it does in the app."""
+    store = ctx["stores"]["CodePop Logan Main"]
+    if Shipment.objects.filter(store=store).exists():
+        return
+    hub, users, ing = ctx["hubs"]["C"], ctx["users"], ctx["ingredients"]
+    logistics, manager = users["logistics.c"], users["manager.loganmain"]
+    today = store_today(store)
+
+    def ship(items, days_ahead=0, **source):
+        args = {"supply_hub_id": hub.id} if not source else source
+        return create_shipment(
+            logistics,
+            store_id=store.id,
+            scheduled_date=today + timedelta(days=days_ahead),
+            items=[(ing[name].id, quantity) for name, quantity in items],
+            **args,
+        )["id"]
+
+    ship([("Coke", 2000), ("Cherry", 120)], days_ahead=3)  # planned
+    on_the_way = ship([("Vanilla", 300), ("Cream", 100)])  # in transit: the manager confirms it
+    update_shipment_status(logistics, on_the_way, Shipment.IN_TRANSIT)
+    arrived = ship([("Sprite", 1500)])
+    update_shipment_status(logistics, arrived, Shipment.IN_TRANSIT)
+    update_shipment_status(manager, arrived, Shipment.DELIVERED)
+    canceled = ship([("Mango", 80)], days_ahead=1, local_supplier_name="Cache Valley Syrups")
+    update_shipment_status(logistics, canceled, Shipment.CANCELED)
+
+
+SEED_STEPS = [(20, seed_catalog), (25, seed_hub_stock), (65, seed_shipments)]
