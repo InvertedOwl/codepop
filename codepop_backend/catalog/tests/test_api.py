@@ -149,3 +149,28 @@ class InventoryAndShipmentApiTests(TestCase):
         self.assertEqual(res.status_code, 201, res.data)
         self.assertEqual(res.data["logisticsManagersNotified"], 1)
         self.assertEqual(self.as_user(self.logistics).post(url, body, format="json").status_code, 403)
+
+    def test_dashboard_reads(self):
+        locations = self.as_user(self.logistics).get("/api/v1/supply/locations/")
+        self.assertEqual(locations.status_code, 200, locations.data)
+        self.assertEqual([h["name"] for h in locations.data["hubs"]], ["Logan Supply Hub"])
+        hub = self.client.get(f"/api/v1/supply/hubs/{self.hub.id}/inventory/")
+        self.assertEqual(hub.json()["items"][0]["available"], "100.00")
+        preview = self.client.post(
+            "/api/v1/shipments/",
+            {
+                "storeId": str(self.store.id),
+                "supplyHubId": str(self.hub.id),
+                "scheduledDate": store_today(self.store).isoformat(),
+                "items": [{"ingredientId": str(self.coke.id), "quantity": "10"}],
+                "preview": True,
+            },
+            format="json",
+        )
+        self.assertEqual((preview.status_code, preview.data["preview"]), (200, True))
+        self.assertEqual(self.client.get("/api/v1/shipments/", {"status": "planned"}).data["shipments"], [])
+
+    def test_manager_checks_for_shortages(self):
+        url = f"/api/v1/stores/{self.store.id}/forecasted-shortages/"
+        res = self.as_user(self.manager).post(url, {"daysAhead": 5}, format="json")
+        self.assertEqual((res.status_code, res.data["error"]["code"]), (404, "no_forecast"))

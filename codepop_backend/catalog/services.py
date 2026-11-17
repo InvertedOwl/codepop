@@ -2,31 +2,35 @@
 
 Product service:        get_menu, get_ingredients, load_drinks
 Customization service:  create_custom_drink
-Inventory service:      check_inventory, update_inventory, create_shipment, update_shipment_status,
-                        request_supplies, record_inventory_change, required_ingredients
+Inventory service:      check_inventory, update_inventory, check_forecasted_shortages, create_shipment,
+                        update_shipment_status, request_supplies, record_inventory_change, required_ingredients
+Dashboard reads:        get_supply_locations, get_hub_inventory, get_shipments (not LLD functions)
 """
 
+import logging
 import uuid
 from collections import defaultdict
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 from zoneinfo import ZoneInfo
 
 from django.db import transaction
-from django.db.models import Prefetch, Sum
+from django.db.models import Prefetch, Q, Sum
 from django.utils import timezone
 
 from common import events
-from common.errors import Conflict, InvalidInput, NotFound, NotPermitted
+from common.errors import Conflict, InvalidInput, NotFound, NotPermitted, ServiceError
 from common.geo import haversine_miles
 from notifications import services as notifications
 from users import roles
 from users.models import Store, SupplyHub, User
-from users.scope import admins_for, is_staff_for_store, managers_for
+from users.scope import admins_for, is_staff_for_store, managers_for, stores_for
 from users.services import get_ratings_for
 
 from .models import Drink, DrinkIngredient, Ingredient, Inventory, InventoryUsage, Shipment, ShipmentItem
 from .pricing import price_drink
+
+logger = logging.getLogger("codepop.catalog")
 
 CATEGORIES = [c for c, _ in Ingredient.CATEGORY_CHOICES]
 REASONS = [r for r, _ in InventoryUsage.REASON_CHOICES]
@@ -46,7 +50,7 @@ CENT = Decimal("0.01")
 
 
 def get_active_store(store_id) -> Store:
-    store = Store.objects.filter(id=_uuid(store_id), is_active=True).first() if store_id else None
+    store = Store.objects.filter(id=as_uuid(store_id), is_active=True).first() if store_id else None
     if store is None:
         raise NotFound("That store was not found or is closed for good.", code="store_not_found")
     return store
@@ -57,7 +61,7 @@ def store_today(store) -> date:
     return timezone.now().astimezone(ZoneInfo(store.time_zone)).date()
 
 
-def _uuid(value):
+def as_uuid(value):
     """`value` as a UUID, or None when it isn't one (so lookups find nothing instead of raising)."""
     try:
         return value if isinstance(value, uuid.UUID) else uuid.UUID(str(value))
@@ -65,7 +69,7 @@ def _uuid(value):
         return None
 
 
-def _as_date(value, code="date_invalid") -> date:
+def as_date(value, code="date_invalid") -> date:
     if isinstance(value, date):
         return value
     try:
@@ -74,7 +78,7 @@ def _as_date(value, code="date_invalid") -> date:
         raise InvalidInput("Dates must look like 2026-11-30.", code=code) from exc
 
 
-def _quantity(value, code="quantity_invalid") -> Decimal:
+def as_quantity(value, code="quantity_invalid") -> Decimal:
     """A NUMERIC(10, 2) amount of an ingredient. Raises InvalidInput if it isn't one."""
     try:
         amount = Decimal(str(value))
@@ -253,17 +257,30 @@ def check_inventory(caller, store_id, ingredient_ids=None, drink_ids=None):
 
     ingredients = []
     wanted = [uuid.UUID(str(i)) for i in ingredient_ids] if ingredient_ids else list(by_ingredient)
-    names = dict(Ingredient.objects.filter(id__in=wanted).values_list("id", "name"))
+    details = {i.id: i for i in Ingredient.objects.filter(id__in=wanted)}
+    run_out = {}
+    if staff:  # step 4: from the store's latest SupplyForecast run
+        from forecasting.services import predicted_run_out_dates  # forecasting imports this module
+
+        quantities = {i: (by_ingredient[i].quantity if i in by_ingredient else Decimal("0")) for i in wanted}
+        run_out = predicted_run_out_dates(store, quantities)
     for ingredient_id in wanted:
         inv = by_ingredient.get(ingredient_id)
-        item = {"ingredientId": ingredient_id, "name": names.get(ingredient_id), "inStock": bool(inv and inv.in_stock)}
+        ingredient = details.get(ingredient_id)
+        item = {
+            "ingredientId": ingredient_id,
+            "name": getattr(ingredient, "name", None),
+            "inStock": bool(inv and inv.in_stock),
+        }
         if staff:
             item.update(
+                category=getattr(ingredient, "category", None),
+                unit=getattr(ingredient, "unit", None),
                 quantity=inv.quantity if inv else Decimal("0"),
                 thresholdLevel=inv.threshold_level if inv else None,
                 isLow=bool(inv is None or inv.is_low),
                 lastUpdated=inv.last_updated if inv else None,
-                predictedRunOutDate=None,  # TODO(Sprint 2): from supplyForecast
+                predictedRunOutDate=run_out.get(ingredient_id),
             )
         ingredients.append(item)
 
@@ -400,12 +417,12 @@ def _parse_items(items, *, max_items=None):
         raise InvalidInput(f"A request can list at most {max_items} items.", code="too_many_items")
     quantities = {}
     for ingredient_id, quantity in items:
-        key = _uuid(ingredient_id)
+        key = as_uuid(ingredient_id)
         if key is None:
             raise NotFound("One of those supply items was not found.", code="ingredient_not_found")
         if key in quantities:
             raise InvalidInput("Each item can only be listed once.", code="duplicate_ingredient")
-        amount = _quantity(quantity)
+        amount = as_quantity(quantity)
         if amount <= 0:
             raise InvalidInput("Quantities must be greater than zero.", code="quantity_invalid")
         quantities[key] = amount
@@ -451,7 +468,7 @@ def apply_inventory_change(
         raise InvalidInput(
             "Reason must be order, shipment_in, shipment_out, restock, waste, or correction.", code="reason_invalid"
         )
-    amount = _quantity(change_amount, code="change_amount_invalid")
+    amount = as_quantity(change_amount, code="change_amount_invalid")
     if amount == 0:
         raise InvalidInput("The change can't be zero.", code="change_amount_invalid")
     if reason in OUTFLOW_REASONS and amount > 0:
@@ -463,7 +480,7 @@ def apply_inventory_change(
     if reason in SHIPMENT_REASONS:
         if not shipment_id:
             raise InvalidInput("Choose the shipment the stock moved on.", code="shipment_required")
-        shipment = Shipment.objects.select_related("store", "supply_hub").filter(id=_uuid(shipment_id)).first()
+        shipment = Shipment.objects.select_related("store", "supply_hub").filter(id=as_uuid(shipment_id)).first()
         if shipment is None:
             raise NotFound("That shipment was not found.", code="shipment_not_found")
         if reason == InventoryUsage.SHIPMENT_OUT and shipment.supply_hub_id is None:
@@ -481,7 +498,7 @@ def apply_inventory_change(
             raise InvalidInput("Choose the store whose stock changed.", code="store_required")
         location = {"store": get_active_store(store_id)}
 
-    ingredient = Ingredient.objects.filter(id=_uuid(ingredient_id)).first()
+    ingredient = Ingredient.objects.filter(id=as_uuid(ingredient_id)).first()
     if ingredient is None:
         raise NotFound("That supply item was not found.", code="ingredient_not_found")
     if shipment is not None and not shipment.items.filter(ingredient=ingredient).exists():
@@ -508,12 +525,14 @@ def apply_inventory_change(
 
 # --- Shipments ---------------------------------------------------------------------------------
 def shipment_to_dict(shipment, *, distance_miles=None, short_items=None):
-    items = shipment.items.select_related("ingredient").order_by("ingredient__name")
+    items = sorted(shipment.items.all(), key=lambda i: i.ingredient.name)  # prefetched by get_shipments()
     data = {
         "id": shipment.id,
         "supplyHubId": shipment.supply_hub_id,
+        "supplyHubName": shipment.supply_hub.name if shipment.supply_hub_id else None,
         "localSupplierName": shipment.local_supplier_name,
         "storeId": shipment.store_id,
+        "storeName": shipment.store.name,
         "status": shipment.status,
         "scheduledDate": shipment.scheduled_date,
         "deliveredAt": shipment.delivered_at,
@@ -535,16 +554,13 @@ def shipment_to_dict(shipment, *, distance_miles=None, short_items=None):
     return data
 
 
-def _hub_available(hub, ingredients) -> dict:
+def _hub_available(hub, ingredients, *, lock=True) -> dict:
     """{ingredient id: the hub's stock minus what its planned shipments will take} (LLD CreateShipment step 4).
 
-    Locks the hub's inventory rows so two shipments can't both count the same stock.
+    With `lock`, locks the hub's inventory rows so two shipments can't both count the same stock.
     """
-    on_hand = dict(
-        Inventory.objects.select_for_update()
-        .filter(supply_hub=hub, ingredient__in=ingredients)
-        .values_list("ingredient_id", "quantity")
-    )
+    rows = Inventory.objects.filter(supply_hub=hub, ingredient__in=ingredients)
+    on_hand = dict((rows.select_for_update() if lock else rows).values_list("ingredient_id", "quantity"))
     reserved = dict(
         ShipmentItem.objects.filter(
             shipment__supply_hub=hub, shipment__status=Shipment.PLANNED, ingredient__in=ingredients
@@ -559,13 +575,23 @@ def _hub_available(hub, ingredients) -> dict:
 
 @transaction.atomic
 def create_shipment(
-    caller, *, store_id, scheduled_date, items, supply_hub_id=None, local_supplier_name=None, scheduled=False
+    caller,
+    *,
+    store_id,
+    scheduled_date,
+    items,
+    supply_hub_id=None,
+    local_supplier_name=None,
+    scheduled=False,
+    preview=False,
 ):
     """LLD CreateShipment. `items` is [(ingredient_id, quantity)].
 
     `scheduled=True` is the supply hub node's nightly run for its SupplySchedules (no caller): a
-    shipment the hub can't fully cover is still created, and the region's logistics managers are told.
-    TODO(Sprint 2): the nightly job itself comes with the supplySchedule table.
+    shipment the hub can't fully cover is still created, and the region's logistics managers are told
+    (see forecasting.services.create_scheduled_shipments).
+    `preview=True` runs every check and returns the shipment, distance, and the hub's available stock
+    without saving anything, so the supply dashboard can show them before the logistics manager commits.
     """
     store = get_active_store(store_id)
     if scheduled:
@@ -582,7 +608,7 @@ def create_shipment(
 
     hub = distance = None
     if supply_hub_id:
-        hub = SupplyHub.objects.filter(id=_uuid(supply_hub_id), is_active=True).first()
+        hub = SupplyHub.objects.filter(id=as_uuid(supply_hub_id), is_active=True).first()
         if hub is None:
             raise NotFound("That supply hub was not found.", code="hub_not_found")
         distance = haversine_miles(hub.latitude, hub.longitude, store.latitude, store.longitude)
@@ -593,7 +619,7 @@ def create_shipment(
                 code="hub_too_far",
             )
 
-    scheduled_date = _as_date(scheduled_date)
+    scheduled_date = as_date(scheduled_date)
     if scheduled_date < store_today(store):
         raise InvalidInput("The delivery date can't be in the past.", code="date_in_past")
 
@@ -619,6 +645,28 @@ def create_shipment(
                 code="hub_stock_short",
                 details={"shortItems": short},
             )
+
+    if preview:
+        return {
+            "preview": True,
+            "storeId": store.id,
+            "storeName": store.name,
+            "supplyHubId": hub.id if hub else None,
+            "supplyHubName": hub.name if hub else None,
+            "localSupplierName": local_supplier_name,
+            "scheduledDate": scheduled_date,
+            "distanceMiles": Decimal(str(round(distance, 1))) if hub else None,
+            "items": [
+                {
+                    "ingredientId": ingredient.id,
+                    "name": ingredient.name,
+                    "unit": ingredient.unit,
+                    "quantity": quantity,
+                    "hubAvailable": available[ingredient.id] if hub else None,
+                }
+                for ingredient, quantity in lines
+            ],
+        }
 
     shipment = Shipment(
         store=store, supply_hub=hub, local_supplier_name=local_supplier_name, scheduled_date=scheduled_date
@@ -681,7 +729,7 @@ def update_shipment_status(caller, shipment_id, status):
     shipment = (
         Shipment.objects.select_for_update(of=("self",))
         .select_related("store", "supply_hub")
-        .filter(id=_uuid(shipment_id))
+        .filter(id=as_uuid(shipment_id))
         .first()
     )
     if shipment is None or not _shipment_visible_to(caller, shipment):
@@ -751,7 +799,7 @@ def request_supplies(caller, *, store_id, items, needed_by=None, notes=None):
         raise NotPermitted("Only the store's managers can request supplies.")
     lines = _parse_items(items, max_items=MAX_SUPPLY_REQUEST_ITEMS)
     if needed_by is not None:
-        needed_by = _as_date(needed_by)
+        needed_by = as_date(needed_by)
         if needed_by < store_today(store):
             raise InvalidInput("The needed-by date can't be in the past.", code="date_in_past")
     notes = (notes or "").strip() or None
@@ -794,3 +842,191 @@ def request_supplies(caller, *, store_id, items, needed_by=None, notes=None):
         "logisticsManagersNotified": len(logistics),
         "superAdminsNotified": 0 if logistics else len(recipients),
     }
+
+
+# --- CheckForecastedShortages ------------------------------------------------------------------
+def check_forecasted_shortages(caller, store_id, days_ahead=2):
+    """LLD CheckForecastedShortages. Run once a day for each store (tasks.check_forecasted_shortages,
+    no caller); a manager or admin for the store, or a super_admin, can also run it from the dashboard."""
+    store = get_active_store(store_id)
+    if caller is not None and not _is_store_staff(caller, store):
+        raise NotPermitted("Only the store's managers and admins can check for shortages.")
+    try:
+        days_ahead = int(days_ahead)
+    except (TypeError, ValueError) as exc:
+        raise InvalidInput("Look ahead a whole number of days.", code="days_ahead_invalid") from exc
+    if not 1 <= days_ahead <= 30:
+        raise InvalidInput("Look ahead 1 to 30 days.", code="days_ahead_invalid")
+    from forecasting.services import has_forecast, predicted_run_out_dates  # forecasting imports this module
+
+    recipients = _store_managers_and_admins(store)
+    if not has_forecast(store):
+        _notify(
+            recipients,
+            notifications.LOW_STOCK,
+            f"Stock forecasts are missing for {store.name}, so shortages can't be predicted. "
+            "Ask your logistics manager to import usage history.",
+            store=store,
+        )
+        raise NotFound(f"{store.name} has no stock forecast yet.", code="no_forecast")
+
+    stock = {inv.ingredient_id: inv for inv in Inventory.objects.filter(store=store).select_related("ingredient")}
+    run_out = predicted_run_out_dates(store, {i: inv.quantity for i, inv in stock.items()})
+    limit = store_today(store) + timedelta(days=days_ahead)  # "less than `days_ahead` days of stock left"
+    at_risk = {i: day for i, day in run_out.items() if day is not None and day < limit}
+    arriving = ShipmentItem.objects.filter(
+        shipment__store=store,
+        shipment__status__in=[Shipment.PLANNED, Shipment.IN_TRANSIT],
+        ingredient_id__in=list(at_risk),
+    ).values_list("ingredient_id", "shipment__scheduled_date")
+    for ingredient_id, arrives in arriving:
+        if ingredient_id in at_risk and arrives < at_risk[ingredient_id]:
+            del at_risk[ingredient_id]  # a shipment gets there first
+
+    shortages = sorted(
+        (
+            {
+                "ingredientId": i,
+                "name": stock[i].ingredient.name,
+                "unit": stock[i].ingredient.unit,
+                "quantity": stock[i].quantity,
+                "predictedRunOutDate": day,
+            }
+            for i, day in at_risk.items()
+        ),
+        key=lambda s: (s["predictedRunOutDate"], s["name"]),
+    )
+    since = timezone.now() - timedelta(hours=24)
+    already = notifications.already_reported_ingredients(store, list(at_risk), since=since)
+    new = [s for s in shortages if s["ingredientId"] not in already]
+    if new:
+        listing = "; ".join(f"{s['name']} (about {s['predictedRunOutDate']:%b %d})" for s in new)
+        _notify(
+            recipients,
+            notifications.LOW_STOCK,
+            f"Expected to run out at {store.name} soon: {listing}.",
+            store=store,
+            ingredients=[stock[s["ingredientId"]].ingredient for s in new],
+        )
+    return {"storeId": store.id, "daysAhead": days_ahead, "shortages": shortages, "reported": len(new)}
+
+
+def check_all_forecasted_shortages() -> int:
+    """The daily run of CheckForecastedShortages for each store. Returns how many stores were checked."""
+    checked = 0
+    # TODO(Sprint 2, sync): each store node checks only its own stores.
+    for store_id in Store.objects.filter(is_active=True).values_list("id", flat=True):
+        try:
+            check_forecasted_shortages(None, store_id)
+            checked += 1
+        except ServiceError as exc:  # e.g. no forecast yet: the managers were told; go on to the next store
+            logger.info("Shortage check for store %s: %s", store_id, exc.message)
+    return checked
+
+
+# --- Reads for the manager and supply dashboards (not LLD functions; see each docstring) --------
+def _hubs_in_reach(stores) -> list:
+    """[(hub, miles to the nearest of `stores`)] for active hubs within 1,000 miles of one of them (UC-30)."""
+    hubs = []
+    for hub in SupplyHub.objects.filter(is_active=True).order_by("name"):
+        nearest = min(
+            (haversine_miles(hub.latitude, hub.longitude, s.latitude, s.longitude) for s in stores), default=None
+        )
+        if nearest is not None and nearest <= MAX_HUB_DISTANCE_MILES:
+            hubs.append((hub, nearest))
+    return hubs
+
+
+def get_supply_locations(caller) -> dict:
+    """The stores and supply hubs the caller works with: a manager's or admin's stores; a logistics
+    manager's region, its stores, and the hubs within 1,000 miles of them; every store and hub for a
+    super_admin. The supply dashboard's location picker and the Inventory panel use it, so the server
+    decides scope (LLD Supply Dashboard: "show only authorized locations")."""
+    if caller is None or caller.role not in roles.ANALYTICS_ROLES:
+        raise NotPermitted("Only staff can see supply locations.")
+    stores = Store.objects.filter(is_active=True).select_related("region").order_by("name")
+    region = None
+    if caller.role == roles.LOGISTICS_MANAGER:
+        stores = stores.filter(region_id=caller.region_id)
+        region = caller.region
+    elif caller.role != roles.SUPER_ADMIN:
+        stores = stores.filter(id__in=stores_for(caller))
+    stores = list(stores)
+    hubs = []
+    if caller.role == roles.SUPER_ADMIN:
+        hubs = [(hub, None) for hub in SupplyHub.objects.filter(is_active=True).order_by("name")]
+    elif caller.role == roles.LOGISTICS_MANAGER:
+        hubs = _hubs_in_reach(stores)
+    hub_list = [
+        {
+            "id": hub.id,
+            "name": hub.name,
+            "regionId": hub.region_id,
+            "inYourRegion": region is not None and hub.region_id == region.id,
+            "nearestStoreMiles": Decimal(str(round(miles, 1))) if miles is not None else None,
+        }
+        for hub, miles in hubs
+    ]
+    hub_list.sort(key=lambda h: (not h["inYourRegion"], h["name"]))
+    return {
+        "role": caller.role,
+        "region": {"id": region.id, "name": region.name} if region else None,
+        "stores": [{"id": s.id, "name": s.name, "regionId": s.region_id, "regionName": s.region.name} for s in stores],
+        "hubs": hub_list,
+    }
+
+
+def get_hub_inventory(caller, supply_hub_id) -> dict:
+    """A supply hub's stock, and what is left after its planned shipments ("available"). The supply
+    dashboard shows hub inventories and the hub's available stock for manual routing (LLD Supply
+    Dashboard). Logistics managers whose stores the hub can reach, and super_admins."""
+    hub = SupplyHub.objects.filter(id=as_uuid(supply_hub_id), is_active=True).select_related("region").first()
+    if hub is None:
+        raise NotFound("That supply hub was not found.", code="hub_not_found")
+    if not _is_super_admin(caller):
+        if caller is None or caller.role != roles.LOGISTICS_MANAGER:
+            raise NotPermitted("Only logistics managers can see supply hub stock.")
+        region_stores = list(Store.objects.filter(region_id=caller.region_id, is_active=True))
+        if hub.region_id != caller.region_id and hub not in [h for h, _ in _hubs_in_reach(region_stores)]:
+            raise NotPermitted("That hub is too far from your region's stores to supply them.")
+    rows = list(Inventory.objects.filter(supply_hub=hub).select_related("ingredient").order_by("ingredient__name"))
+    available = _hub_available(hub, [r.ingredient for r in rows], lock=False)
+    return {
+        "supplyHubId": hub.id,
+        "name": hub.name,
+        "regionId": hub.region_id,
+        "regionName": hub.region.name,
+        "items": [
+            {
+                **inventory_to_dict(r),
+                "name": r.ingredient.name,
+                "unit": r.ingredient.unit,
+                "category": r.ingredient.category,
+                "available": available[r.ingredient_id],
+            }
+            for r in rows
+        ],
+    }
+
+
+def get_shipments(caller, *, store_id=None, supply_hub_id=None, statuses=None) -> list:
+    """The shipments the caller can see (the scoped Shipment table of LLD UpdateShipmentStatus step 1),
+    latest delivery date first, at most 200. The manager dashboard lists in-transit shipments to
+    confirm, and the supply dashboard lists them all (LLD Manager Dashboard, Supply Dashboard)."""
+    if caller is None or caller.role not in roles.ANALYTICS_ROLES:
+        raise NotPermitted("Only staff can see shipments.")
+    found = Shipment.objects.select_related("store", "supply_hub").prefetch_related("items__ingredient")
+    if caller.role == roles.LOGISTICS_MANAGER:
+        found = found.filter(Q(store__region_id=caller.region_id) | Q(supply_hub__region_id=caller.region_id))
+    elif caller.role != roles.SUPER_ADMIN:
+        found = found.filter(store_id__in=stores_for(caller))
+    if store_id:
+        found = found.filter(store_id=as_uuid(store_id))
+    if supply_hub_id:
+        found = found.filter(supply_hub_id=as_uuid(supply_hub_id))
+    if statuses:
+        valid = {s for s, _ in Shipment.STATUS_CHOICES}
+        if not set(statuses) <= valid:
+            raise InvalidInput("Status must be planned, in_transit, delivered, or canceled.", code="status_invalid")
+        found = found.filter(status__in=statuses)
+    return [shipment_to_dict(s) for s in found.order_by("-scheduled_date", "-created_at")[:200]]

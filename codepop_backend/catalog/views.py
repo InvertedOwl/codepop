@@ -110,7 +110,15 @@ class SupplyRequestsView(APIView):
 
 
 class ShipmentsView(APIView):
-    """CreateShipment."""
+    """CreateShipment (POST; `preview: true` checks without saving) and the caller's shipments (GET)."""
+
+    @extend_schema(parameters=[s.ShipmentQuerySerializer], responses=OpenApiTypes.OBJECT)
+    def get(self, request):
+        q = valid(s.ShipmentQuerySerializer, request, request.query_params)
+        shipments = services.get_shipments(
+            caller_of(request), store_id=q.get("storeId"), supply_hub_id=q.get("supplyHubId"), statuses=q.get("status")
+        )
+        return Response({"shipments": shipments})
 
     @extend_schema(request=s.CreateShipmentSerializer, responses={201: OpenApiTypes.OBJECT})
     def post(self, request):
@@ -122,8 +130,9 @@ class ShipmentsView(APIView):
             items=[(i["ingredientId"], i["quantity"]) for i in data["items"]],
             supply_hub_id=data.get("supplyHubId"),
             local_supplier_name=data.get("localSupplierName"),
+            preview=data["preview"],
         )
-        return Response(shipment, status=status.HTTP_201_CREATED)
+        return Response(shipment, status=status.HTTP_200_OK if data["preview"] else status.HTTP_201_CREATED)
 
 
 class ShipmentStatusView(APIView):
@@ -133,3 +142,28 @@ class ShipmentStatusView(APIView):
     def post(self, request, shipment_id):
         data = valid(s.ShipmentStatusSerializer, request)
         return Response(services.update_shipment_status(caller_of(request), shipment_id, data["status"]))
+
+
+class ForecastedShortagesView(APIView):
+    """CheckForecastedShortages, run from the manager dashboard (it also runs every morning)."""
+
+    @extend_schema(request=s.ShortageCheckSerializer, responses=OpenApiTypes.OBJECT)
+    def post(self, request, store_id):
+        data = valid(s.ShortageCheckSerializer, request)
+        return Response(services.check_forecasted_shortages(caller_of(request), store_id, data["daysAhead"]))
+
+
+class SupplyLocationsView(APIView):
+    """The stores and supply hubs the signed-in staff member works with."""
+
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    def get(self, request):
+        return Response(services.get_supply_locations(caller_of(request)))
+
+
+class HubInventoryView(APIView):
+    """A supply hub's stock and what is available after its planned shipments."""
+
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    def get(self, request, hub_id):
+        return Response(services.get_hub_inventory(caller_of(request), hub_id))

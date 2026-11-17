@@ -41,3 +41,42 @@ class SupplyUsageRowSerializer(serializers.Serializer):
         if attrs["date"] > self.context["today"][attrs["store_address"].id]:
             raise serializers.ValidationError({"date": "The date can't be in the future at this store."})
         return attrs
+
+
+def _ids(value):
+    field = serializers.UUIDField()
+    return [field.to_internal_value(v.strip()) for v in value.split(",") if v.strip()]
+
+
+class ForecastRunSerializer(serializers.Serializer):
+    storeIds = serializers.ListField(child=serializers.UUIDField(), required=False)
+    ingredientIds = serializers.ListField(child=serializers.UUIDField(), required=False)
+
+
+class ForecastQuerySerializer(serializers.Serializer):
+    storeId = serializers.UUIDField(required=False)
+    ingredientIds = serializers.CharField(required=False, help_text="Comma-separated ingredient ids")
+    startDate = serializers.DateField(required=False)
+    endDate = serializers.DateField(required=False)
+    groupBy = serializers.CharField(required=False, default="day")
+
+    def validate_ingredientIds(self, value):  # noqa: N802 - DRF naming
+        return _ids(value)
+
+
+class ScheduleQuerySerializer(serializers.Serializer):
+    storeId = serializers.UUIDField(required=False)
+    supplyHubId = serializers.UUIDField(required=False)
+    ingredientIds = serializers.CharField(required=False, help_text="Comma-separated ingredient ids")
+
+    def validate_ingredientIds(self, value):  # noqa: N802
+        return _ids(value)
+
+
+class SaveScheduleSerializer(serializers.Serializer):
+    storeId = serializers.UUIDField()
+    ingredientId = serializers.UUIDField()
+    supplyHubId = serializers.UUIDField()
+    quantity = serializers.DecimalField(max_digits=10, decimal_places=2)
+    frequency = serializers.CharField(max_length=8)
+    startDate = serializers.DateField(required=False, allow_null=True)
