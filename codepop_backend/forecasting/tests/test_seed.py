@@ -25,8 +25,10 @@ class SupplySeedTests(TestCase):
             sorted(Shipment.objects.filter(store=logan).values_list("status", flat=True)),
             ["canceled", "delivered", "in_transit", "planned"],
         )
-        shortages = check_forecasted_shortages(None, logan.id)["shortages"]
-        self.assertEqual(sorted(s["name"] for s in shortages), ["Huckleberry", "Strawberry"])
+        # Huckleberry is out and Strawberry sells fast. Other items depend on the day of the week the
+        # seed runs (weekends are busier), so check only that these two are always reported.
+        shortages = {s["name"] for s in check_forecasted_shortages(None, logan.id)["shortages"]}
+        self.assertLessEqual({"Huckleberry", "Strawberry"}, shortages)
 
     def test_seeding_twice_adds_nothing(self):
         counts = (SupplyForecast.objects.count(), Shipment.objects.count(), Inventory.objects.count())
