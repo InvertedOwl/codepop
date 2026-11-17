@@ -13,7 +13,7 @@ import TextField from '../../../components/TextField';
 import { spacing } from '../../../theme';
 import ItemLines, { flattenIngredients, itemsForApi } from './ItemLines';
 import ShipmentList from './ShipmentList';
-import { Cell, SHIPMENT_STATUS, Table, localDate, qty, shortDate, useLoad } from './shared';
+import { Cell, Picker, SHIPMENT_STATUS, Table, localDate, qty, shortDate, useLoad } from './shared';
 
 const FILTERS = ['active', 'planned', 'in_transit', 'delivered', 'canceled'];
 const FILTER_LABELS = { active: 'Planned or in transit', ...SHIPMENT_STATUS };
@@ -136,15 +136,14 @@ function NewShipment({ locations, onCreated }) {
         format={(v) => (v === 'supplier' ? 'Local supplier' : locations.hubs.find((h) => `hub:${h.id}` === v).name)}
       />
       {source === 'supplier' ? <TextField label="Supplier name" value={supplier} onChangeText={setSupplier} maxLength={100} /> : null}
-      <Muted>To</Muted>
-      <ChipRow
-        options={locations.stores.map((s) => s.id)}
+      <Picker
+        label="To"
+        options={locations.stores.map((s) => ({ key: s.id, label: s.name }))}
         value={storeId}
         onChange={(v) => {
           setStoreId(v);
           setState({ ...state, preview: null });
         }}
-        format={(id) => locations.stores.find((s) => s.id === id).name}
       />
       <View style={styles.narrow}>
         <TextField label="Delivery date (YYYY-MM-DD)" value={date} onChangeText={setDate} />

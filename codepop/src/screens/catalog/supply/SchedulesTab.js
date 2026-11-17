@@ -11,7 +11,7 @@ import { EmptyState, ErrorBanner, Loading, Notice } from '../../../components/Fe
 import TextField from '../../../components/TextField';
 import { spacing } from '../../../theme';
 import { useLoadIngredients } from './ShipmentsTab';
-import { Cell, FREQUENCIES, FREQUENCY_LABELS, Table, localDate, qty, shortDate, useLoad } from './shared';
+import { Cell, FREQUENCIES, FREQUENCY_LABELS, Picker, Table, localDate, qty, shortDate, useLoad } from './shared';
 
 export default function SchedulesTab({ locations }) {
   const schedules = useLoad(() => forecastingApi.getSupplySchedules().then((res) => res.schedules), []);
@@ -75,6 +75,7 @@ export default function SchedulesTab({ locations }) {
               key: 'actions',
               title: 'Actions',
               flex: 2,
+              cardLabel: false,
               render: (s) => (
                 <View style={styles.row}>
                   <Button title="Edit" variant="link" onPress={() => setEditing(s)} accessibilityLabel={`Edit ${s.ingredientName} for ${s.storeName}`} />
@@ -126,12 +127,11 @@ function ScheduleForm({ locations, schedule, onSaved, onClose }) {
         </Muted>
       ) : (
         <>
-          <Muted>Store</Muted>
-          <ChipRow
-            options={locations.stores.map((s) => s.id)}
+          <Picker
+            label="Store"
+            options={locations.stores.map((s) => ({ key: s.id, label: s.name }))}
             value={storeId}
             onChange={setStoreId}
-            format={(id) => locations.stores.find((s) => s.id === id).name}
           />
           <TextField label="Item" value={ingredient ? ingredient.name : search} onChangeText={(t) => { setIngredient(null); setSearch(t); }} placeholder="Search, e.g. Coke" />
           {!ingredient && matches.length ? (

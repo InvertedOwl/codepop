@@ -6,10 +6,21 @@ import { StyleSheet, View } from 'react-native';
 import * as forecastingApi from '../../../api/forecasting';
 import Button from '../../../components/Button';
 import { Muted } from '../../../components/Card';
-import { ChipRow } from '../../../components/Choice';
 import { ErrorBanner, Loading, Notice } from '../../../components/Feedback';
 import { spacing } from '../../../theme';
-import { Badge, Cell, Table, localDate, qty, shortDate, shortDateTime, sortRows, useLoad, useSort } from './shared';
+import {
+  Badge,
+  Cell,
+  Picker,
+  Table,
+  localDate,
+  qty,
+  shortDate,
+  shortDateTime,
+  sortRows,
+  useLoad,
+  useSort,
+} from './shared';
 
 const SOON_DAYS = 7; // flag items expected to run out within a week; the Shortfall column covers the 30 days
 
@@ -24,11 +35,11 @@ export default function ForecastTab({ locations }) {
   if (!storeId) return <Muted>No stores are assigned to you yet.</Muted>;
   return (
     <View style={styles.wrap}>
-      <ChipRow
-        options={locations.stores.map((s) => s.id)}
+      <Picker
+        label="Store"
+        options={locations.stores.map((s) => ({ key: s.id, label: s.name }))}
         value={storeId}
         onChange={setStoreId}
-        format={(id) => locations.stores.find((s) => s.id === id).name}
       />
       <StoreForecast key={storeId} storeId={storeId} />
     </View>

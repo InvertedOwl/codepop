@@ -7,7 +7,7 @@ import { StyleSheet } from 'react-native';
 import Button from '../../../components/Button';
 import { Muted } from '../../../components/Card';
 import { EmptyState } from '../../../components/Feedback';
-import { Badge, Cell, Table, qty, shortDate, shortDateTime, sortRows, useSort } from './shared';
+import { Badge, Cell, Table, qty, shortDate, shortDateTime, sortRows, useNarrow, useSort } from './shared';
 
 const styles = StyleSheet.create({ small: { fontSize: 12 } });
 
@@ -18,7 +18,8 @@ const VALUE = {
   available: (row) => Number(row.available),
 };
 
-export default function StockTable({ items, hub = false, label = 'Stock levels', limit = 15 }) {
+export default function StockTable({ items, hub = false, label = 'Stock levels' }) {
+  const limit = useNarrow() ? 5 : 15; // phones show rows as tall cards, so fewer before "Show all"
   const [sort, onSort] = useSort('quantity');
   const [showAll, setShowAll] = useState(false);
   if (!items.length) {

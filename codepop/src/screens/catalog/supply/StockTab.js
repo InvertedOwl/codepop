@@ -4,11 +4,10 @@ import { StyleSheet, View } from 'react-native';
 
 import * as catalogApi from '../../../api/catalog';
 import { Muted } from '../../../components/Card';
-import { ChipRow } from '../../../components/Choice';
 import { ErrorBanner, Loading } from '../../../components/Feedback';
 import { spacing } from '../../../theme';
 import StockTable from './StockTable';
-import { useLoad } from './shared';
+import { Picker, useLoad } from './shared';
 
 export default function StockTab({ locations }) {
   const options = [
@@ -20,12 +19,7 @@ export default function StockTab({ locations }) {
   const [kind, id] = (selected || options[0].key).split(':');
   return (
     <View style={styles.wrap}>
-      <ChipRow
-        options={options.map((o) => o.key)}
-        value={selected}
-        onChange={setSelected}
-        format={(key) => options.find((o) => o.key === key).label}
-      />
+      <Picker label="Location" options={options} value={selected} onChange={setSelected} />
       <LocationStock key={selected} kind={kind} id={id} />
     </View>
   );

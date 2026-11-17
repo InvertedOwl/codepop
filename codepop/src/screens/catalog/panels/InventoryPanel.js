@@ -11,14 +11,13 @@ import { StyleSheet, View } from 'react-native';
 import * as catalogApi from '../../../api/catalog';
 import Button from '../../../components/Button';
 import { Muted, SectionTitle } from '../../../components/Card';
-import { ChipRow } from '../../../components/Choice';
 import { EmptyState, ErrorBanner, Loading, Notice } from '../../../components/Feedback';
 import TextField from '../../../components/TextField';
 import { spacing } from '../../../theme';
 import ItemLines, { flattenIngredients, itemsForApi } from '../supply/ItemLines';
 import ShipmentList from '../supply/ShipmentList';
 import StockTable from '../supply/StockTable';
-import { localDate, qty, shortDate, useLoad } from '../supply/shared';
+import { Picker, localDate, qty, shortDate, useLoad } from '../supply/shared';
 
 export default function InventoryPanel() {
   const locations = useLoad(() => catalogApi.getSupplyLocations(), []);
@@ -34,12 +33,7 @@ export default function InventoryPanel() {
   return (
     <View style={styles.wrap}>
       {stores.length > 1 ? (
-        <ChipRow
-          options={stores.map((s) => s.id)}
-          value={store.id}
-          onChange={setStoreId}
-          format={(id) => stores.find((s) => s.id === id).name}
-        />
+        <Picker label="Store" options={stores.map((s) => ({ key: s.id, label: s.name }))} value={store.id} onChange={setStoreId} />
       ) : null}
       <StoreInventory key={store.id} store={store} canRequest={locations.data.role === 'manager'} />
     </View>

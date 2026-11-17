@@ -1,9 +1,52 @@
 // Small pieces shared by the Inventory panel and the Supply dashboard. Owner: Dev D.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
+import Button from '../../../components/Button';
+import { ChipRow } from '../../../components/Choice';
 import { Text } from '../../../components/Text';
 import { colors, radius, spacing } from '../../../theme';
+
+// Below this window width, tables become a list of cards and long pickers collapse (phones).
+export const NARROW = 600;
+const COLLAPSE_PICKER_AFTER = 6;
+
+export function useNarrow() {
+  return useWindowDimensions().width < NARROW;
+}
+
+// Choose one store or hub. On a phone, a long list collapses to the current choice and a Change
+// button, so the page's content isn't pushed below a wall of chips. options: [{ key, label }].
+export function Picker({ label, options, value, onChange }) {
+  const narrow = useNarrow();
+  const [open, setOpen] = useState(false);
+  const selected = options.find((o) => o.key === value);
+  if (narrow && options.length > COLLAPSE_PICKER_AFTER && !open) {
+    return (
+      <View style={styles.pickerClosed}>
+        <Text style={styles.pickerText}>
+          <Text style={styles.strong}>{label}: </Text>
+          {selected ? selected.label : 'None chosen'}
+        </Text>
+        <Button title="Change" variant="link" onPress={() => setOpen(true)} accessibilityLabel={`Change ${label.toLowerCase()}`} />
+      </View>
+    );
+  }
+  return (
+    <View style={styles.pickerOpen}>
+      <Text style={styles.th}>{label}</Text>
+      <ChipRow
+        options={options.map((o) => o.key)}
+        value={value}
+        onChange={(key) => {
+          onChange(key);
+          setOpen(false);
+        }}
+        format={(key) => options.find((o) => o.key === key).label}
+      />
+    </View>
+  );
+}
 
 // Load data when `deps` change. Returns { data, error, loading, reload }. A failed load keeps the error
 // apart from an empty answer, so screens never show "no stock" when the request failed.
@@ -74,8 +117,67 @@ export function Badge({ children, tone = 'neutral' }) {
   );
 }
 
-// A simple table. columns: [{ key, title, flex, render(row), sortable }]. sort: { key, direction }.
-export function Table({ columns, rows, rowKey, sort, onSort, label }) {
+// A simple table. columns: [{ key, title, flex, render(row), sortable, cardLabel }]. sort: { key, direction }.
+// cardLabel: false hides the column's title on phone cards (e.g. a column of buttons).
+// On a phone each row becomes a card: the first column as its heading, the rest as "title  value" lines.
+export function Table(props) {
+  const narrow = useNarrow();
+  return narrow ? <CardList {...props} /> : <WideTable {...props} />;
+}
+
+function arrowFor(sort, key) {
+  return sort && sort.key === key ? (sort.direction === 'asc' ? ' ↑' : ' ↓') : '';
+}
+
+function CardList({ columns, rows, rowKey, sort, onSort, label }) {
+  const [first, ...rest] = columns;
+  const sortable = onSort ? columns.filter((c) => c.sortable) : [];
+  return (
+    <View style={styles.cards} accessibilityLabel={label}>
+      {sortable.length ? (
+        <View style={styles.sortRow}>
+          <Text style={styles.sortLabel}>Sort by</Text>
+          {sortable.map((col) => {
+            const active = sort && sort.key === col.key;
+            return (
+              <Pressable
+                key={col.key}
+                accessibilityRole="button"
+                accessibilityState={{ selected: Boolean(active) }}
+                accessibilityLabel={`Sort by ${col.title}${active ? (sort.direction === 'asc' ? ', lowest first' : ', highest first') : ''}`}
+                onPress={() => onSort(col.key)}
+                style={[styles.sortButton, active && styles.sortButtonActive]}
+              >
+                <Text style={[styles.sortText, active && styles.strong]}>
+                  {active ? '✓ ' : ''}
+                  {col.title}
+                  {arrowFor(sort, col.key)}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : null}
+      {rows.map((row) => (
+        <View key={rowKey(row)} style={styles.card}>
+          <View style={styles.cardHeading}>
+            {first.render ? first.render(row) : <Text style={[styles.td, styles.strong]}>{String(row[first.key] ?? '—')}</Text>}
+          </View>
+          {rest.map((col) => (
+            <View key={col.key} style={[styles.cardLine, col.cardLabel === false && styles.cardLineEnd]}>
+              {col.cardLabel === false ? null : <Text style={styles.cardLabel}>{col.title}</Text>}
+              <View style={styles.cardValue}>
+                {col.render ? col.render(row) : <Text style={styles.td}>{String(row[col.key] ?? '—')}</Text>}
+              </View>
+            </View>
+          ))}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function WideTable({ columns, rows, rowKey, sort, onSort, label }) {
   return (
     <View style={styles.table} accessibilityLabel={label}>
       <View style={[styles.tr, styles.thead]} accessibilityRole="header">
@@ -166,4 +268,26 @@ const styles = StyleSheet.create({
   th: { fontSize: 13, fontWeight: '700', color: colors.text },
   td: { fontSize: 14, color: colors.text },
   strong: { fontWeight: '700' },
+  cards: { gap: spacing.sm },
+  card: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.sm, padding: spacing.sm, gap: spacing.xs },
+  cardHeading: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm, marginBottom: 2 },
+  cardLine: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: spacing.md },
+  cardLineEnd: { justifyContent: 'flex-end' },
+  cardLabel: { fontSize: 13, color: colors.muted, flexShrink: 0 },
+  cardValue: { flexShrink: 1, alignItems: 'flex-end' },
+  sortRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm },
+  sortLabel: { fontSize: 13, color: colors.muted },
+  sortButton: {
+    minHeight: 36,
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.pill,
+    paddingHorizontal: spacing.md,
+  },
+  sortButtonActive: { borderColor: colors.pink, backgroundColor: colors.pinkLight },
+  sortText: { fontSize: 13, color: colors.text },
+  pickerClosed: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
+  pickerText: { fontSize: 15, color: colors.text, flexShrink: 1 },
+  pickerOpen: { gap: spacing.xs },
 });

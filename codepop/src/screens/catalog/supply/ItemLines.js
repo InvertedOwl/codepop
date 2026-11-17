@@ -9,10 +9,12 @@ import { Chip } from '../../../components/Choice';
 import { Text } from '../../../components/Text';
 import TextField from '../../../components/TextField';
 import { colors, spacing } from '../../../theme';
+import { useNarrow } from './shared';
 
 const SHOW = 8;
 
 export default function ItemLines({ ingredients, lines, onChange, note }) {
+  const narrow = useNarrow();
   const [search, setSearch] = useState('');
   const chosen = new Set(lines.map((l) => l.ingredientId));
   const term = search.trim().toLowerCase();
@@ -40,21 +42,42 @@ export default function ItemLines({ ingredients, lines, onChange, note }) {
         <Muted>No items match “{search}”.</Muted>
       ) : null}
       {lines.length === 0 ? <Muted>No items yet.{note ? ` ${note}` : ''}</Muted> : null}
-      {lines.map((line) => (
-        <View key={line.ingredientId} style={styles.line}>
-          <Text style={styles.name}>{line.name}</Text>
-          <View style={styles.amount}>
-            <TextField
-              label={`Quantity of ${line.name} (${line.unit})`}
-              value={line.quantity}
-              onChangeText={(text) => setQuantity(line.ingredientId, text)}
-              keyboardType="decimal-pad"
-              placeholder="0"
-            />
+      {lines.map((line) => {
+        const removeButton = (
+          <Button
+            title="Remove"
+            variant="link"
+            onPress={() => remove(line.ingredientId)}
+            accessibilityLabel={`Remove ${line.name}`}
+          />
+        );
+        const field = (
+          <TextField
+            label={narrow ? `Quantity (${line.unit})` : `Quantity of ${line.name} (${line.unit})`}
+            accessibilityLabel={`Quantity of ${line.name} (${line.unit})`}
+            value={line.quantity}
+            onChangeText={(text) => setQuantity(line.ingredientId, text)}
+            keyboardType="decimal-pad"
+            placeholder="0"
+          />
+        );
+        // Phones: name and Remove on one line, the quantity field full width below it.
+        return narrow ? (
+          <View key={line.ingredientId} style={styles.narrowLine}>
+            <View style={styles.narrowHeader}>
+              <Text style={styles.narrowName}>{line.name}</Text>
+              {removeButton}
+            </View>
+            {field}
           </View>
-          <Button title="Remove" variant="link" onPress={() => remove(line.ingredientId)} accessibilityLabel={`Remove ${line.name}`} />
-        </View>
-      ))}
+        ) : (
+          <View key={line.ingredientId} style={styles.line}>
+            <Text style={styles.name}>{line.name}</Text>
+            <View style={styles.amount}>{field}</View>
+            {removeButton}
+          </View>
+        );
+      })}
     </View>
   );
 }
@@ -90,4 +113,7 @@ const styles = StyleSheet.create({
   },
   name: { flex: 1, minWidth: 120, fontWeight: '700', paddingBottom: spacing.md },
   amount: { width: 180 },
+  narrowLine: { borderTopWidth: 1, borderTopColor: colors.border, paddingTop: spacing.sm, gap: spacing.xs },
+  narrowHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
+  narrowName: { flex: 1, fontWeight: '700' },
 });

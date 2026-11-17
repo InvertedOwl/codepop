@@ -10,11 +10,12 @@ import { Muted, SectionTitle } from '../../../components/Card';
 import { ErrorBanner, Notice } from '../../../components/Feedback';
 import TextField from '../../../components/TextField';
 import { spacing } from '../../../theme';
-import { Cell, Table, shortDate } from './shared';
+import { Cell, Table, shortDate, useNarrow } from './shared';
 
-const HEADER = 'store_address,supply_item,date,quantity_used';
+const COLUMNS = ['store_address', 'supply_item', 'date', 'quantity_used']; // spaces after the commas are fine
 
 export default function ImportTab() {
+  const narrow = useNarrow();
   const [file, setFile] = useState(null); // { name, content }
   const [pasted, setPasted] = useState('');
   const [state, setState] = useState({ result: null, error: null, sending: false });
@@ -34,7 +35,9 @@ export default function ImportTab() {
   return (
     <View style={styles.wrap}>
       <SectionTitle>Import supply usage</SectionTitle>
-      <Muted>A CSV of up to 10,000 rows. The first line must be: {HEADER}</Muted>
+      <Muted>
+        A CSV of up to 10,000 rows. The first line names the columns, in this order: {COLUMNS.join(', ')}.
+      </Muted>
       {Platform.OS === 'web' ? (
         <WebFilePicker
           onPick={(name, content) => {
@@ -66,7 +69,7 @@ export default function ImportTab() {
             rowKey={(e) => `${e.line}:${e.field}:${e.message}`}
             rows={result.errors.slice(0, 200)}
             columns={[
-              { key: 'line', title: 'Line', render: (e) => <Cell strong>{e.line}</Cell> },
+              { key: 'line', title: 'Line', render: (e) => <Cell strong>{narrow ? `Line ${e.line}` : e.line}</Cell> },
               { key: 'field', title: 'Column', flex: 2, render: (e) => <Cell>{e.field || 'whole row'}</Cell> },
               { key: 'message', title: 'Problem', flex: 4, render: (e) => <Cell>{e.message}</Cell> },
             ]}
