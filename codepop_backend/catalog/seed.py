@@ -1,5 +1,6 @@
 """Seed data for the catalog app: ingredients from the CSVs, the menu, and store stock (step 20),
-supply hub stock (step 25), and sample shipments (step 65)."""
+supply hub stock (step 64), and sample shipments (step 65). Steps 64-65 run after accounts (30)
+and keep the first three steps as Phase 0 reserved them (common/tests/test_phase0_contracts.py)."""
 
 import csv
 import string
@@ -117,7 +118,7 @@ HUB_STOCK_MULTIPLE = 20  # a hub holds about 20 stores' starting stock of every 
 
 
 def seed_hub_stock(ctx):
-    """Step 25: every supply hub stocks every ingredient, so shipments have stock to move."""
+    """Step 64: every supply hub stocks every ingredient, so shipments have stock to move."""
     for hub in ctx["hubs"].values():
         for ing in ctx["ingredients"].values():
             inv, created = Inventory.objects.get_or_create(
@@ -159,4 +160,4 @@ def seed_shipments(ctx):
     update_shipment_status(logistics, canceled, Shipment.CANCELED)
 
 
-SEED_STEPS = [(20, seed_catalog), (25, seed_hub_stock), (65, seed_shipments)]
+SEED_STEPS = [(20, seed_catalog), (64, seed_hub_stock), (65, seed_shipments)]
