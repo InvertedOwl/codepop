@@ -43,3 +43,32 @@ class InventoryQuerySerializer(serializers.Serializer):
 
     def validate_drinkIds(self, value):  # noqa: N802
         return self._ids(value)
+
+
+class UpdateInventorySerializer(serializers.Serializer):
+    ingredientId = serializers.UUIDField()
+    changeAmount = serializers.DecimalField(max_digits=10, decimal_places=2)
+    reason = serializers.CharField(max_length=12)
+
+
+class SupplyItemInSerializer(serializers.Serializer):
+    ingredientId = serializers.UUIDField()
+    quantity = serializers.DecimalField(max_digits=10, decimal_places=2)
+
+
+class CreateShipmentSerializer(serializers.Serializer):
+    storeId = serializers.UUIDField()
+    scheduledDate = serializers.DateField()
+    items = SupplyItemInSerializer(many=True)
+    supplyHubId = serializers.UUIDField(required=False, allow_null=True)
+    localSupplierName = serializers.CharField(required=False, allow_blank=True, allow_null=True)
+
+
+class ShipmentStatusSerializer(serializers.Serializer):
+    status = serializers.CharField(max_length=10)
+
+
+class RequestSuppliesSerializer(serializers.Serializer):
+    items = SupplyItemInSerializer(many=True)
+    neededBy = serializers.DateField(required=False, allow_null=True)
+    notes = serializers.CharField(required=False, allow_blank=True, allow_null=True)

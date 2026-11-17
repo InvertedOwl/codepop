@@ -8,4 +8,7 @@ urlpatterns = [
     path("catalog/drinks/", views.DrinksView.as_view(), name="catalog-drinks"),
     path("catalog/drinks/<uuid:drink_id>/", views.DrinkDetailView.as_view(), name="catalog-drink-detail"),
     path("stores/<uuid:store_id>/inventory/", views.StoreInventoryView.as_view(), name="store-inventory"),
+    path("stores/<uuid:store_id>/supply-requests/", views.SupplyRequestsView.as_view(), name="store-supply-requests"),
+    path("shipments/", views.ShipmentsView.as_view(), name="shipments"),
+    path("shipments/<uuid:shipment_id>/status/", views.ShipmentStatusView.as_view(), name="shipment-status"),
 ]

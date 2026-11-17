@@ -5,7 +5,8 @@ from django.test import TestCase
 from rest_framework.test import APIClient
 
 from catalog.models import Inventory
-from catalog.services import record_inventory_change
+from catalog.services import record_inventory_change, store_today
+from catalog.tests.factories import NEW_YORK, hub_stock, make_hub, make_logistics, make_region, make_staff
 from common.testing import make_user, make_world
 from users import roles
 
@@ -82,3 +83,69 @@ class CatalogApiTests(TestCase):
         )
         self.assertEqual([d["id"] for d in res.data["drinks"]], [custom["id"]])
         self.assertTrue(res.data["drinks"][0]["isAvailable"])
+
+
+class InventoryAndShipmentApiTests(TestCase):
+    def setUp(self):
+        self.world = make_world()
+        self.store = self.world.store
+        self.coke = self.world.ingredients["coke"]
+        self.hub = make_hub(self.world.region)
+        hub_stock(self.hub, self.coke, 100)
+        self.manager = make_staff(self.store, "mgr", roles.MANAGER)
+        self.logistics = make_logistics(self.store, self.world.region)
+        self.client = APIClient()
+
+    def as_user(self, user):
+        self.client.force_authenticate(user)
+        return self.client
+
+    def test_manager_records_waste(self):
+        url = f"/api/v1/stores/{self.store.id}/inventory/"
+        body = {"ingredientId": str(self.coke.id), "changeAmount": "-4.5", "reason": "waste"}
+        res = self.as_user(self.manager).post(url, body, format="json")
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertEqual(res.json()["quantity"], "95.50")  # quantities are strings, like money
+
+    def test_guests_cannot_change_stock(self):
+        url = f"/api/v1/stores/{self.store.id}/inventory/"
+        res = self.client.post(url, {"ingredientId": str(self.coke.id), "changeAmount": "5", "reason": "restock"})
+        self.assertEqual((res.status_code, res.data["error"]["code"]), (403, "not_permitted"))
+
+    def test_shipment_from_plan_to_delivery(self):
+        body = {
+            "storeId": str(self.store.id),
+            "supplyHubId": str(self.hub.id),
+            "scheduledDate": store_today(self.store).isoformat(),
+            "items": [{"ingredientId": str(self.coke.id), "quantity": "25"}],
+        }
+        created = self.as_user(self.logistics).post("/api/v1/shipments/", body, format="json")
+        self.assertEqual(created.status_code, 201, created.data)
+        status_url = f"/api/v1/shipments/{created.data['id']}/status/"
+        sent = self.client.post(status_url, {"status": "in_transit"}, format="json")
+        self.assertEqual(sent.data["status"], "in_transit")
+        refused = self.client.post(status_url, {"status": "delivered"}, format="json")
+        self.assertEqual(refused.status_code, 403)
+        delivered = self.as_user(self.manager).post(status_url, {"status": "delivered"}, format="json")
+        self.assertEqual(delivered.data["status"], "delivered")
+        stock = self.client.get(f"/api/v1/stores/{self.store.id}/inventory/", {"ingredientIds": str(self.coke.id)})
+        self.assertEqual(stock.data["ingredients"][0]["quantity"], Decimal("125"))
+
+    def test_shipment_too_far_is_a_400_with_a_code(self):
+        far = make_hub(make_region("B"), "New York Supply Hub", NEW_YORK)
+        body = {
+            "storeId": str(self.store.id),
+            "supplyHubId": str(far.id),
+            "scheduledDate": "2099-01-01",
+            "items": [{"ingredientId": str(self.coke.id), "quantity": "1"}],
+        }
+        res = self.as_user(self.logistics).post("/api/v1/shipments/", body, format="json")
+        self.assertEqual((res.status_code, res.data["error"]["code"]), (400, "hub_too_far"))
+
+    def test_manager_requests_supplies(self):
+        url = f"/api/v1/stores/{self.store.id}/supply-requests/"
+        body = {"items": [{"ingredientId": str(self.coke.id), "quantity": "40"}], "notes": "Weekend rush"}
+        res = self.as_user(self.manager).post(url, body, format="json")
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual(res.data["logisticsManagersNotified"], 1)
+        self.assertEqual(self.as_user(self.logistics).post(url, body, format="json").status_code, 403)
