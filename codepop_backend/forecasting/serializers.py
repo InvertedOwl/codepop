@@ -43,6 +43,13 @@ class SupplyUsageRowSerializer(serializers.Serializer):
         return attrs
 
 
+class CsvTextSerializer(serializers.Serializer):
+    """A CSV file sent as text in JSON (ImportSupplyUsageCSV from the app)."""
+
+    fileName = serializers.CharField(max_length=255)
+    content = serializers.CharField(allow_blank=True, trim_whitespace=False)
+
+
 def _ids(value):
     field = serializers.UUIDField()
     return [field.to_internal_value(v.strip()) for v in value.split(",") if v.strip()]

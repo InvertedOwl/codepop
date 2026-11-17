@@ -1,9 +1,10 @@
 """Supply Forecasting API."""
 
+from django.core.files.uploadedfile import SimpleUploadedFile
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
-from rest_framework.parsers import FormParser, MultiPartParser
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -14,18 +15,25 @@ from . import services
 
 
 class SupplyUsageImportsView(APIView):
-    """ImportSupplyUsageCSV. Upload the CSV as multipart form data in the `file` field."""
+    """ImportSupplyUsageCSV. Send the CSV as multipart form data in the `file` field, or as JSON
+    {"fileName": "usage.csv", "content": "<the file's text>"} (what the app sends: its API client
+    only speaks JSON). Both go through the same checks, including the .csv name and the 5 MB limit."""
 
-    parser_classes = [MultiPartParser, FormParser]
+    parser_classes = [JSONParser, MultiPartParser, FormParser]
 
     @extend_schema(
         request={
-            "multipart/form-data": {"type": "object", "properties": {"file": {"type": "string", "format": "binary"}}}
+            "multipart/form-data": {"type": "object", "properties": {"file": {"type": "string", "format": "binary"}}},
+            "application/json": s.CsvTextSerializer,
         },
         responses={201: OpenApiTypes.OBJECT},
     )
     def post(self, request):
-        result = services.import_supply_usage_csv(caller_of(request), request.FILES.get("file"))
+        upload = request.FILES.get("file")
+        if upload is None and "content" in request.data:
+            data = valid(s.CsvTextSerializer, request)
+            upload = SimpleUploadedFile(data["fileName"], data["content"].encode("utf-8"), content_type="text/csv")
+        result = services.import_supply_usage_csv(caller_of(request), upload)
         return Response(result, status=status.HTTP_201_CREATED)
 
 

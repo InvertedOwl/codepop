@@ -34,6 +34,13 @@ class SupplyUsageImportApiTests(TestCase):
         )
         self.assertEqual(res.data["status"], "failed")
 
+    def test_the_app_sends_the_file_as_text(self):
+        content = f'store_address,supply_item,date,quantity_used\n"{self.world.store.address}",Coke,{self.day},18\n'
+        res = self.client.post(URL, {"fileName": "usage.csv", "content": content}, format="json")
+        self.assertEqual((res.status_code, res.data["rowsWritten"]), (201, 1))
+        res = self.client.post(URL, {"fileName": "usage.txt", "content": content}, format="json")
+        self.assertEqual((res.status_code, res.data["error"]["code"]), (400, "not_csv"))
+
     def test_missing_file_is_a_400(self):
         res = self.client.post(URL, {}, format="multipart")
         self.assertEqual((res.status_code, res.data["error"]["code"]), (400, "no_file"))
