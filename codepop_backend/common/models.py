@@ -10,14 +10,16 @@ Field naming rule for the whole codebase: the LLD's camelCase names become
 snake_case model fields (homeStoreId -> home_store, a ForeignKey whose column is
 home_store_id). Table names are the LLD's exactly (`userTable`, `orderTable`, ...).
 
-Sprint 2 adds the sync engine. It will hook into `save()`/`delete()` below to
-write `syncOutbox` rows in the same transaction (see common/events.py).
+Every save() writes a `syncOutbox` row in the same transaction (common/outbox.py), and
+delete() goes through common.sync.delete_synced() so the delete gets a tombstone and an
+outbox row. QuerySet.update(), QuerySet.delete() and bulk_create() skip both: use
+common.sync.delete_synced() and common.outbox.record_changes() on those paths.
 """
 
 import uuid
 
 from django.conf import settings
-from django.db import models
+from django.db import models, transaction
 from django.db.models import Q
 from django.utils import timezone
 
@@ -39,14 +41,37 @@ class SyncedModel(models.Model):
         abstract = True
 
     def save(self, *args, **kwargs):
-        if self._state.adding and self.deterministic_id_fields:
-            self.id = self.deterministic_id_for(*(getattr(self, f) for f in self.deterministic_id_fields))
-        self.stamp_sync_fields()
+        from .outbox import CREATE, UPDATE, is_applying_remote, record_change
+
+        adding = self._state.adding
         update_fields = kwargs.get("update_fields")
+        if not adding and update_fields is not None and set(update_fields) <= self._local_only_fields():
+            # Only a local cache changed (e.g. inventory.quantity): not a synced change, nothing to send.
+            return super().save(*args, **kwargs)
+        if adding and self.deterministic_id_fields:
+            self.id = self.deterministic_id_for(*(getattr(self, f) for f in self.deterministic_id_fields))
+        if not is_applying_remote():  # a peer's change keeps the peer's sync fields (LLD Conventions)
+            self.stamp_sync_fields()
         if update_fields is not None:
             kwargs["update_fields"] = set(update_fields) | {"updated_at", "version", "origin_node"}
-        super().save(*args, **kwargs)
-        # TODO(Sprint 2, sync engine): write a syncOutbox row here, inside the caller's transaction.
+        with transaction.atomic():
+            super().save(*args, **kwargs)
+            record_change(self, CREATE if adding else UPDATE)
+
+    def delete(self, *args, **kwargs):
+        """Deletes go through delete_synced(): a tombstone plus an outbox row (LLD Tombstones)."""
+        from .sync import delete_synced
+
+        return delete_synced(self)
+
+    def _delete_without_sync(self, *args, **kwargs):
+        return super().delete(*args, **kwargs)
+
+    @classmethod
+    def _local_only_fields(cls) -> set:
+        from .sync_tiers import LOCAL_ONLY_FIELDS
+
+        return LOCAL_ONLY_FIELDS.get(cls._meta.db_table, set())
 
     @classmethod
     def deterministic_id_for(cls, *values) -> uuid.UUID:
@@ -130,3 +155,98 @@ class CsvImport(SyncedModel):
 
     def __str__(self):
         return f"{self.file_name} ({self.status})"
+
+
+# ---------------------------------------------------------------------------
+# Sync engine tables (LLD > System). Not synced themselves, so plain models.
+# ---------------------------------------------------------------------------
+class SyncOutbox(models.Model):
+    """One change made on (or relayed through) this node, waiting to be sent to peers.
+
+    `sequence` is a database identity column (see migration 0003): the order rows were added to
+    this outbox. Peers' progress is tracked by sequence in SyncPeerState, not by version.
+    """
+
+    OPERATIONS = [("create", "create"), ("update", "update"), ("delete", "delete")]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    sequence = models.BigIntegerField(unique=True, editable=False, db_default=0)  # identity, see migration
+    entity_type = models.CharField(max_length=64)
+    entity_id = models.UUIDField()
+    operation = models.CharField(max_length=6, choices=OPERATIONS)
+    payload = models.JSONField()
+    version = models.BigIntegerField()
+    origin_node = models.ForeignKey("users.Node", on_delete=models.PROTECT, related_name="+")
+    signature = models.TextField()
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        db_table = "syncOutbox"
+        ordering = ["sequence"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(operation__in=["create", "update", "delete"]), name="outbox_operation_valid"
+            )
+        ]
+
+    def __str__(self):
+        return f"#{self.sequence} {self.operation} {self.entity_type} {self.entity_id}"
+
+
+class SyncTombstone(models.Model):
+    """A deleted row, so a late change to it is ignored instead of bringing it back."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    entity_type = models.CharField(max_length=64)
+    entity_id = models.UUIDField()
+    version = models.BigIntegerField()  # version of the delete
+    deleted_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        db_table = "syncTombstone"
+        constraints = [models.UniqueConstraint(fields=["entity_type", "entity_id"], name="tombstone_entity_unique")]
+
+    def __str__(self):
+        return f"tombstone {self.entity_type} {self.entity_id} v{self.version}"
+
+
+class SyncPeerState(models.Model):
+    """How far one peer has acknowledged this node's outbox."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    peer_node = models.OneToOneField("users.Node", on_delete=models.PROTECT, related_name="+")
+    last_acked_sequence = models.BigIntegerField(default=0)
+    last_contact_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "syncPeerState"
+
+    def __str__(self):
+        return f"peer {self.peer_node_id} acked #{self.last_acked_sequence}"
+
+
+class AuditLog(SyncedModel):
+    """LLD auditLog: append-only record of sensitive actions. Write it with common.events.audit().
+
+    A database trigger (migration 0003) rejects UPDATE, DELETE and TRUNCATE, and `details` never
+    holds personal data (events.audit strips it).
+    """
+
+    user = models.ForeignKey("users.User", on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    store = models.ForeignKey("users.Store", on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    action = models.CharField(max_length=64)
+    entity_type = models.CharField(max_length=64)
+    entity_id = models.UUIDField()
+    details = models.JSONField(null=True, blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        db_table = "auditLog"
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["entity_type", "entity_id"], name="audit_entity")]
+
+    def __str__(self):
+        return f"{self.action} {self.entity_type} {self.entity_id}"
+
+    def delete(self, *args, **kwargs):
+        raise PermissionError("auditLog is append-only.")
