@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Order, OrderItem, Payment, Refund
+from .models import Order, OrderItem, Payment, PickupCooler, Refund
 
 
 class OrderItemInline(admin.TabularInline):
@@ -17,9 +17,15 @@ class PaymentInline(admin.TabularInline):
 
 @admin.register(Order)
 class OrderAdmin(admin.ModelAdmin):
-    list_display = ("id", "store", "user", "status", "start_method", "total_price", "created_at")
+    list_display = ("id", "store", "user", "status", "start_method", "cooler", "total_price", "created_at")
     list_filter = ("status", "store")
     inlines = [OrderItemInline, PaymentInline]
 
 
 admin.site.register(Refund)
+
+
+@admin.register(PickupCooler)
+class PickupCoolerAdmin(admin.ModelAdmin):
+    list_display = ("store", "cooler_number", "status", "current_order", "occupied_since", "is_active")
+    list_filter = ("status", "is_active", "store")
