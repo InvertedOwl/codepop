@@ -1,8 +1,10 @@
-from django.test import SimpleTestCase
+from uuid import uuid4
+
+from django.test import TestCase
 
 from maintenance.services import store_can_fill_orders
 
 
-class StoreCanFillOrdersContractTests(SimpleTestCase):
+class StoreCanFillOrdersContractTests(TestCase):
     def test_every_store_can_fill_orders_until_machines_exist(self):
-        self.assertTrue(store_can_fill_orders("any-store-id"))
+        self.assertTrue(store_can_fill_orders(uuid4()))

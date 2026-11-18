@@ -6,6 +6,10 @@ from django.utils import timezone
 
 from maintenance.models import DEFAULT_MAX_SERVICE_INTERVAL, Machine, MachineStatusLog, MaintenanceSchedule
 
+from common.testing import make_user
+from users import roles
+from users.models import StaffAssignment
+
 
 def make_machine(store, machine_type="soda_dispenser", status=Machine.NORMAL, **extra):
     """Make a machine at the store. Any field can be changed with extra."""
@@ -31,3 +35,10 @@ def make_status_log(machine, new_status=Machine.NORMAL, source=MachineStatusLog.
     log = MachineStatusLog(machine=machine, new_status=new_status, source=source, **extra)
     log.save()
     return log
+
+
+def make_staff(store, username="repair", role=roles.REPAIR_STAFF):
+    """Make a staff user assigned to the store (repair staff by default)."""
+    user = make_user(store, username=username, role=role)
+    StaffAssignment(user=user, store=store).save()
+    return user
