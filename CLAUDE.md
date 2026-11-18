@@ -52,8 +52,17 @@ Inside each app:
 - **Notifications:** an order update → `common.events.order_updated()`. Any other Notification →
   `notifications.services.notify(recipients, type, message, ...)` with recipients from
   `users.scope.managers_for/admins_for/repair_staff_for`, as the LLD function names them.
-  "Writes an AuditLog entry" → `common.events.audit()`. Mark unfinished LLD behavior with `TODO(Sprint N): ...`.
-- **Deleting a synced row** (preference, favorite, order item): `common.sync.delete_synced(obj)`, never `.delete()`.
+  "Writes an AuditLog entry" → `common.events.audit(actor, action, target, details)`; pass the model
+  instance as `target` (a bare id needs `entity_type=`). Details never hold personal values; known personal
+  keys (`email`, `name`, ...) are stored as "(changed)". `auditLog` is append-only, so `manage.py flush`
+  fails; use `reset_db`. Mark unfinished LLD behavior with `TODO(Sprint N): ...`.
+- **Deleting a synced row** (preference, favorite, order item): `obj.delete()` or `common.sync.delete_synced(obj)`;
+  both record a tombstone and an outbox row. Never `queryset.delete()`: it skips both, so other nodes never
+  hear about the delete. Loop over the rows and delete each one instead.
+- **Every `save()` of a synced row writes a `syncOutbox` row** in the same transaction (`common/outbox.py`).
+  `bulk_create()` and `queryset.update()` skip it: call `stamp_sync_fields()` on each object first and
+  `common.outbox.record_changes(objs, "create" | "update")` after, or the change never leaves this node.
+  A new synced table also needs a row in `common/sync_tiers.py` (a test fails until it has one).
 - **Another slice's data:** call its contract function (table below), never its models or tables.
 - **CSV imports:** `common.csv` (`start_import`, `read_csv`, `validate_rows`, `finish_import`), errors as `{line, field, message}`.
 
