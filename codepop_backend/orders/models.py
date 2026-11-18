@@ -48,8 +48,8 @@ class Order(SyncedModel):
     start_method = models.CharField(max_length=14, choices=[(s, s) for s in StartMethod.ALL])
     scheduled_ready_time = models.DateTimeField(null=True, blank=True)
     pickup_code = models.CharField(max_length=8)
-    # TODO(Sprint 2): ForeignKey to pickupCooler + composite (storeId, coolerId) FK via raw SQL migration.
-    cooler_id = models.UUIDField(null=True, blank=True)
+    # Kept after pickup as history. The composite (store_id, cooler_id) FK is raw SQL (migration 0003).
+    cooler = models.ForeignKey("PickupCooler", on_delete=models.PROTECT, null=True, blank=True, related_name="orders")
     tax_amount = MoneyField(default=0)
     total_price = MoneyField()
     original_order = models.ForeignKey("self", on_delete=models.PROTECT, null=True, blank=True, related_name="remakes")
@@ -222,6 +222,51 @@ class Revenue(SyncedModel):
                 name="revenue_amounts_nonnegative",
             ),
         ]
+
+
+class CoolerStatus:
+    EMPTY = "empty"
+    IN_USE = "in_use"
+    OUT_OF_SERVICE = "out_of_service"
+    ALL = [EMPTY, IN_USE, OUT_OF_SERVICE]
+
+
+class PickupCooler(SyncedModel):
+    """LLD pickupCooler. `current_order` and `Order.cooler` reference each other; both are set in one
+    transaction. The composite (store_id, current_order_id) FK is raw SQL (migration 0003)."""
+
+    store = models.ForeignKey("users.Store", on_delete=models.PROTECT, related_name="coolers")
+    cooler_number = models.SmallIntegerField()
+    status = models.CharField(max_length=14, choices=[(s, s) for s in CoolerStatus.ALL], default=CoolerStatus.EMPTY)
+    # LLD: RESTRICT, since SET NULL would break the status check. Cleared by the application on pickup.
+    current_order = models.OneToOneField(
+        Order, on_delete=models.PROTECT, null=True, blank=True, related_name="current_cooler"
+    )
+    occupied_since = models.DateTimeField(null=True, blank=True)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        db_table = "pickupCooler"
+        ordering = ["store", "cooler_number"]
+        constraints = [
+            models.CheckConstraint(condition=Q(cooler_number__gt=0), name="cooler_number_positive"),
+            models.CheckConstraint(condition=Q(status__in=CoolerStatus.ALL), name="cooler_status_valid"),
+            models.CheckConstraint(
+                condition=(Q(status="in_use") & Q(current_order__isnull=False))
+                | (~Q(status="in_use") & Q(current_order__isnull=True)),
+                name="cooler_in_use_iff_has_order",
+            ),
+            models.CheckConstraint(
+                condition=(Q(current_order__isnull=True) & Q(occupied_since__isnull=True))
+                | (Q(current_order__isnull=False) & Q(occupied_since__isnull=False)),
+                name="cooler_occupied_since_iff_has_order",
+            ),
+            models.UniqueConstraint(fields=["store", "cooler_number"], name="cooler_store_number_unique"),
+            models.UniqueConstraint(fields=["store", "id"], name="cooler_store_id_unique"),
+        ]
+
+    def __str__(self):
+        return f"Cooler {self.cooler_number} ({self.status})"
 
 
 class QRCode(SyncedModel):
