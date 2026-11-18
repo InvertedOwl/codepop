@@ -1,17 +1,22 @@
-"""Background and scheduled jobs for the `catalog` app. Owned by the app's owner.
+"""Background and scheduled jobs for the `catalog` app. Each job only calls a service."""
 
-Write each job as a `@shared_task` that calls a function in `services.py` (the job holds no logic
-of its own), and declare its schedule here. `common.scheduling` picks it up; nothing else to edit.
+from celery import shared_task
+from celery.schedules import crontab
 
-    from celery import shared_task
+from . import services
 
-    @shared_task
-    def example_job():
-        services.example_job()
 
-    PERIODIC_TASKS = {
-        "catalog.example_job": {"task": "catalog.tasks.example_job", "schedule": 60},  # seconds or crontab
-    }
-"""
+@shared_task
+def check_forecasted_shortages():
+    """LLD CheckForecastedShortages: "Run once a day by the store node for each of its stores"."""
+    services.check_all_forecasted_shortages()
 
-PERIODIC_TASKS: dict = {}
+
+# Times are UTC (CELERY_TIMEZONE). 13:00 UTC is early morning in every US time zone, after the
+# supply hubs' nightly forecast (forecasting.tasks), so managers see warnings when they start the day.
+PERIODIC_TASKS = {
+    "catalog.check_forecasted_shortages": {
+        "task": "catalog.tasks.check_forecasted_shortages",
+        "schedule": crontab(hour=13, minute=0),
+    },
+}

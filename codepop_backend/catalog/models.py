@@ -170,8 +170,7 @@ class InventoryUsage(SyncedModel):
 
     inventory = models.ForeignKey(Inventory, on_delete=models.PROTECT, related_name="usage")
     order = models.ForeignKey("orders.Order", on_delete=models.PROTECT, null=True, blank=True, related_name="+")
-    # TODO(Sprint 2): becomes a ForeignKey to the shipment table when it is added.
-    shipment_id = models.UUIDField(null=True, blank=True)
+    shipment = models.ForeignKey("Shipment", on_delete=models.PROTECT, null=True, blank=True, related_name="usage")
     change_amount = models.DecimalField(**QTY)
     reason = models.CharField(max_length=12, choices=REASON_CHOICES)
     created_at = models.DateTimeField(default=timezone.now)
@@ -186,8 +185,8 @@ class InventoryUsage(SyncedModel):
                 name="inv_usage_order_iff_reason_order",
             ),
             models.CheckConstraint(
-                condition=(Q(reason__in=["shipment_in", "shipment_out"]) & Q(shipment_id__isnull=False))
-                | (~Q(reason__in=["shipment_in", "shipment_out"]) & Q(shipment_id__isnull=True)),
+                condition=(Q(reason__in=["shipment_in", "shipment_out"]) & Q(shipment__isnull=False))
+                | (~Q(reason__in=["shipment_in", "shipment_out"]) & Q(shipment__isnull=True)),
                 name="inv_usage_shipment_iff_reason_shipment",
             ),
             models.CheckConstraint(
@@ -202,4 +201,67 @@ class InventoryUsage(SyncedModel):
                 condition=Q(reason__in=["order", "shipment_in", "shipment_out", "restock", "waste", "correction"]),
                 name="inv_usage_reason_valid",
             ),
+        ]
+
+
+class Shipment(SyncedModel):
+    """Supplies moving from a supply hub (or a local supplier) to a store.
+
+    No stock moves while a shipment is `planned`. `in_transit` takes the stock out of the hub
+    (`shipment_out`) and `delivered` adds it to the store (`shipment_in`); see
+    catalog.services.update_shipment_status().
+    """
+
+    PLANNED, IN_TRANSIT, DELIVERED, CANCELED = "planned", "in_transit", "delivered", "canceled"
+    STATUS_CHOICES = [
+        (PLANNED, "Planned"),
+        (IN_TRANSIT, "In transit"),
+        (DELIVERED, "Delivered"),
+        (CANCELED, "Canceled"),
+    ]
+
+    supply_hub = models.ForeignKey(
+        "users.SupplyHub", on_delete=models.PROTECT, null=True, blank=True, related_name="shipments"
+    )
+    local_supplier_name = models.CharField(max_length=100, null=True, blank=True)
+    store = models.ForeignKey("users.Store", on_delete=models.PROTECT, related_name="shipments")
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default=PLANNED)
+    scheduled_date = models.DateField()  # the store's local date
+    delivered_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        db_table = "shipment"
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(status__in=["planned", "in_transit", "delivered", "canceled"]),
+                name="shipment_status_valid",
+            ),
+            models.CheckConstraint(
+                condition=(Q(status="delivered") & Q(delivered_at__isnull=False))
+                | (~Q(status="delivered") & Q(delivered_at__isnull=True)),
+                name="shipment_delivered_at_iff_delivered",
+            ),
+            models.CheckConstraint(
+                condition=(Q(supply_hub__isnull=False) & Q(local_supplier_name__isnull=True))
+                | (Q(supply_hub__isnull=True) & Q(local_supplier_name__isnull=False)),
+                name="shipment_hub_xor_local_supplier",
+            ),
+        ]
+
+    def __str__(self):
+        source = self.supply_hub.name if self.supply_hub_id else self.local_supplier_name
+        return f"{source} to {self.store.name} on {self.scheduled_date} ({self.status})"
+
+
+class ShipmentItem(SyncedModel):
+    shipment = models.ForeignKey(Shipment, on_delete=models.CASCADE, related_name="items")
+    ingredient = models.ForeignKey(Ingredient, on_delete=models.PROTECT, related_name="+")
+    quantity = models.DecimalField(**QTY)
+
+    class Meta:
+        db_table = "shipmentItem"
+        constraints = [
+            models.UniqueConstraint(fields=["shipment", "ingredient"], name="shipment_item_unique"),
+            models.CheckConstraint(condition=Q(quantity__gt=0), name="shipment_item_quantity_positive"),
         ]

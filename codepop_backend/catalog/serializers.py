@@ -43,3 +43,46 @@ class InventoryQuerySerializer(serializers.Serializer):
 
     def validate_drinkIds(self, value):  # noqa: N802
         return self._ids(value)
+
+
+class UpdateInventorySerializer(serializers.Serializer):
+    ingredientId = serializers.UUIDField()
+    changeAmount = serializers.DecimalField(max_digits=10, decimal_places=2)
+    reason = serializers.CharField(max_length=12)
+
+
+class SupplyItemInSerializer(serializers.Serializer):
+    ingredientId = serializers.UUIDField()
+    quantity = serializers.DecimalField(max_digits=10, decimal_places=2)
+
+
+class CreateShipmentSerializer(serializers.Serializer):
+    storeId = serializers.UUIDField()
+    scheduledDate = serializers.DateField()
+    items = SupplyItemInSerializer(many=True)
+    supplyHubId = serializers.UUIDField(required=False, allow_null=True)
+    localSupplierName = serializers.CharField(required=False, allow_blank=True, allow_null=True)
+    preview = serializers.BooleanField(required=False, default=False, help_text="Check only; save nothing")
+
+
+class ShipmentStatusSerializer(serializers.Serializer):
+    status = serializers.CharField(max_length=10)
+
+
+class ShipmentQuerySerializer(serializers.Serializer):
+    storeId = serializers.UUIDField(required=False)
+    supplyHubId = serializers.UUIDField(required=False)
+    status = serializers.CharField(required=False, help_text="Comma-separated statuses")
+
+    def validate_status(self, value):
+        return [v.strip() for v in value.split(",") if v.strip()]
+
+
+class ShortageCheckSerializer(serializers.Serializer):
+    daysAhead = serializers.IntegerField(required=False, default=2)
+
+
+class RequestSuppliesSerializer(serializers.Serializer):
+    items = SupplyItemInSerializer(many=True)
+    neededBy = serializers.DateField(required=False, allow_null=True)
+    notes = serializers.CharField(required=False, allow_blank=True, allow_null=True)

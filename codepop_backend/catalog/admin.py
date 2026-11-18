@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Drink, DrinkIngredient, Ingredient, IngredientFlavorTag, Inventory
+from .models import Drink, DrinkIngredient, Ingredient, IngredientFlavorTag, Inventory, Shipment, ShipmentItem
 
 
 class FlavorTagInline(admin.TabularInline):
@@ -33,7 +33,22 @@ class DrinkAdmin(admin.ModelAdmin):
 
 @admin.register(Inventory)
 class InventoryAdmin(admin.ModelAdmin):
-    list_display = ("ingredient", "store", "quantity", "threshold_level", "last_updated")
-    list_filter = ("store",)
+    list_display = ("ingredient", "store", "supply_hub", "quantity", "threshold_level", "last_updated")
+    list_filter = ("store", "supply_hub")
     search_fields = ("ingredient__name",)
     readonly_fields = ("quantity", "last_updated")  # change stock with record_inventory_change()
+
+
+class ShipmentItemInline(admin.TabularInline):
+    model = ShipmentItem
+    fields = ("ingredient", "quantity")
+    extra = 0
+
+
+@admin.register(Shipment)
+class ShipmentAdmin(admin.ModelAdmin):
+    list_display = ("store", "supply_hub", "local_supplier_name", "status", "scheduled_date", "delivered_at")
+    list_filter = ("status", "supply_hub")
+    # Change status with catalog.services.update_shipment_status(), which moves the stock.
+    readonly_fields = ("status", "delivered_at")
+    inlines = [ShipmentItemInline]
