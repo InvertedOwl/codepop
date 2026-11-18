@@ -4,9 +4,8 @@ from datetime import date
 
 from django.utils import timezone
 
-from maintenance.models import DEFAULT_MAX_SERVICE_INTERVAL, Machine, MachineStatusLog, MaintenanceSchedule
-
 from common.testing import make_user
+from maintenance.models import DEFAULT_MAX_SERVICE_INTERVAL, Machine, MachineStatusLog, MaintenanceSchedule
 from users import roles
 from users.models import StaffAssignment
 
