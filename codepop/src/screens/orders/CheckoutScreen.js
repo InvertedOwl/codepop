@@ -1,6 +1,7 @@
 // Requirements "Order Time": start now (only while the store is open long enough) or schedule a
 // ready time when the store is open. Then CreateOrder -> StartCardPayment.
-// TODO(Sprint 2): "geolocation" start method (start when the customer is 500 yards away).
+// Or "Start when I'm close" (geolocation): the order screen sends the phone's location until it's ~500 yards away.
+import * as Location from 'expo-location';
 import React, { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -21,10 +22,12 @@ import { formatTime, money } from '../../utils/format';
 import { scheduleSlots } from '../../utils/hours';
 import { KEYS, loadJSON, saveJSON } from '../../utils/storage';
 
+const START_METHODS = { now: 'start_button', later: 'scheduled_time', close: 'geolocation' };
+
 export default function CheckoutScreen({ navigation }) {
   const { lines, estimatedSubtotal, clear } = useCart();
   const { store, refreshStore } = useSelectedStore();
-  const { isSignedIn } = useAuth();
+  const { isSignedIn, user } = useAuth();
   const [timing, setTiming] = useState('now');
   const [slot, setSlot] = useState(null);
   const [showAllSlots, setShowAllSlots] = useState(false);
@@ -40,6 +43,10 @@ export default function CheckoutScreen({ navigation }) {
     if (store && !store.isOpenNow) setTiming('later');
   }, [store]);
 
+  // LLD CreateOrder: a signed-in customer needs location turned on in their settings; a guest only needs
+  // the phone's permission, asked for when they place the order.
+  const locationOff = isSignedIn && !user?.locationOptIn;
+
   const placeOrder = async () => {
     if (timing === 'later' && !slot) {
       setError('Pick a time for your order to be ready.');
@@ -48,10 +55,17 @@ export default function CheckoutScreen({ navigation }) {
     setBusy(true);
     setError(null);
     try {
+      if (timing === 'close') {
+        const permission = await Location.requestForegroundPermissionsAsync();
+        if (permission.status !== 'granted') {
+          setError('Allow location access to use “Start when I’m close”, or pick another option.');
+          return;
+        }
+      }
       const order = await ordersApi.createOrder({
         storeId: store.id,
         items: lines.map((l) => ({ drinkId: l.drink.id, quantity: l.quantity })),
-        startMethod: timing === 'now' ? 'start_button' : 'scheduled_time',
+        startMethod: START_METHODS[timing],
         scheduledReadyTime: timing === 'later' ? slot.toISOString() : undefined,
       });
       clear();
@@ -101,6 +115,17 @@ export default function CheckoutScreen({ navigation }) {
           selected={timing === 'now'}
           disabled={!store.isOpenNow}
           onPress={() => setTiming('now')}
+        />
+        <Chip
+          label="Start when I’m close"
+          note={
+            locationOff
+              ? 'Turn on “Use my location to suggest stores” in Account to use this.'
+              : 'We’ll start your drinks when you’re about 500 yards from the store.'
+          }
+          selected={timing === 'close'}
+          disabled={locationOff}
+          onPress={() => setTiming('close')}
         />
         <Chip label="Schedule a time" selected={timing === 'later'} onPress={() => setTiming('later')} />
         {timing === 'later' ? (

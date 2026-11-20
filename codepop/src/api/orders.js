@@ -9,9 +9,20 @@ export const createOrder = (body) => api.post('/orders/', body);
 export const getOrderInfo = (orderId, pickupCode) => api.get(`/orders/${orderId}/`, { pickupCode });
 export const updateOrder = (orderId, changes) => api.patch(`/orders/${orderId}/`, changes);
 export const getMyOrders = () => api.get('/me/orders/');
+export const reportUserLocation = (orderId, latitude, longitude, pickupCode) =>
+  api.post(`/orders/${orderId}/location/`, pickupCode ? { latitude, longitude, pickupCode } : { latitude, longitude });
 export const startCardPayment = (orderId, pickupCode) =>
   api.post(`/orders/${orderId}/payments/`, pickupCode ? { pickupCode } : {});
 export const confirmCardPayment = (processorPaymentId) => api.post('/payments/confirm/', { processorPaymentId });
+
+// Manager dashboard (GetStoreOrders, GetOrderStats, GetRevenueReport, GetStoreExpenses, AddStoreExpense).
+// `statuses` is a list; the backend takes it comma-separated.
+export const getStoreOrders = (storeId, { statuses, ...query } = {}) =>
+  api.get(`/stores/${storeId}/orders/`, { ...query, statuses: statuses?.join(',') });
+export const getOrderStats = (query) => api.get('/order-stats/', query);
+export const getRevenueReport = (query) => api.get('/revenue/', query);
+export const getStoreExpenses = (storeId, query) => api.get(`/stores/${storeId}/expenses/`, query);
+export const addStoreExpense = (storeId, expense) => api.post(`/stores/${storeId}/expenses/`, expense);
 
 // Development only: plays the customer on the fake checkout screen (PAYMENT_PROVIDER=fake).
 export const simulateFakePayment = (processorPaymentId, outcome) =>

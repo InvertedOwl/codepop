@@ -6,9 +6,12 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from catalog.models import Inventory
+from common.models import SyncOutbox, SyncTombstone
 from common.providers.payments import FakePaymentProvider
 from common.testing import make_store, make_user, make_world
-from orders.models import Order, Payment, Refund
+from orders import services
+from orders.models import Order, OrderItem, Payment, Refund
+from orders.tests.factories import make_cooler
 
 
 @override_settings(STORE_TAX_RATE=0.10, PAYMENT_PROVIDER="fake")
@@ -16,6 +19,7 @@ class OrderFlowTests(TestCase):
     def setUp(self):
         self.world = make_world()
         self.store = self.world.store
+        make_cooler(self.store)
         self.client = APIClient()
         self.drink = self.world.drinks["dirty_coke"]  # $3.50
 
@@ -175,3 +179,24 @@ class NearbyStoresTests(TestCase):
     def test_half_a_location_is_invalid(self):
         res = APIClient().get("/api/v1/stores/", {"latitude": 40.7})
         self.assertEqual(res.data["error"]["code"], "location_invalid")
+
+
+class RemoveItemsSyncTests(TestCase):
+    """Removing drinks from an order deletes each OrderItem through sync, so peers delete it too."""
+
+    def test_each_removed_item_gets_a_tombstone_and_outbox_row(self):
+        world = make_world()
+        alice = make_user(world.store, "alice")
+        coke, sprite = world.drinks["dirty_coke"], world.drinks["cherry_sprite"]
+        order = services.create_order(
+            alice, store_id=world.store.id, items=[(coke.id, 1), (sprite.id, 1)], start_method="start_button"
+        )
+        removed = OrderItem.objects.get(order=order, drink=sprite)
+
+        services.update_order(alice, order.id, remove_items=[sprite.id])
+
+        self.assertEqual(list(OrderItem.objects.filter(order=order).values_list("drink", flat=True)), [coke.id])
+        self.assertTrue(SyncTombstone.objects.filter(entity_type="orderItem", entity_id=removed.id).exists())
+        self.assertTrue(
+            SyncOutbox.objects.filter(entity_type="orderItem", entity_id=removed.id, operation="delete").exists()
+        )
