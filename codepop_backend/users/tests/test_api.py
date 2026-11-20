@@ -6,7 +6,7 @@ from rest_framework.test import APIClient
 from common.errors import NotPermitted
 from common.testing import TEST_PASSWORD, make_store, make_user, make_world
 from users import roles, services
-from users.models import Preference, RevokedToken, User
+from users.models import Preference, Rating, RevokedToken, StaffAssignment, User
 
 REGISTER = "/api/v1/auth/register/"
 LOGIN = "/api/v1/auth/login/"
@@ -175,3 +175,244 @@ class StaffAccountTests(TestCase):
                 role=roles.MANAGER,
                 store_ids=[self.store.id],
             )
+
+
+RATINGS = "/api/v1/me/ratings/"
+
+
+class RateDrinkApiTests(TestCase):
+    """LLD RateDrink over HTTP: POST /api/v1/me/ratings/."""
+
+    def setUp(self):
+        from orders import services as orders_services
+
+        self.world = make_world()
+        self.alice = make_user(self.world.store, "alice")
+        self.coke = self.world.drinks["dirty_coke"]
+        self.order = orders_services.create_order(
+            self.alice, store_id=self.world.store.id, items=[(self.coke.id, 1)], start_method="start_button"
+        )
+        self.client = APIClient()
+        self.client.force_authenticate(self.alice)
+
+    def body(self, **overrides):
+        body = {"drinkId": str(self.coke.id), "orderId": str(self.order.id), "rating": 4, "comment": "Nice"}
+        body.update(overrides)
+        return body
+
+    def test_first_rating_is_created_and_returned_in_camel_case(self):
+        res = self.client.post(RATINGS, self.body(), format="json")
+        self.assertEqual(res.status_code, 201, res.data)
+        rating = res.data["rating"]
+        self.assertEqual(
+            (rating["drinkId"], rating["orderId"], rating["rating"], rating["comment"]),
+            (self.coke.id, self.order.id, 4, "Nice"),
+        )
+        self.assertIn("id", rating)
+        self.assertIn("createdAt", rating)
+        self.assertIsNone(res.data["ticketId"])
+
+    def test_rating_again_updates_and_returns_200(self):
+        self.client.post(RATINGS, self.body(), format="json")
+        res = self.client.post(RATINGS, self.body(rating=5, comment=None), format="json")
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertEqual(res.data["rating"]["rating"], 5)
+        self.assertEqual(Rating.objects.count(), 1)
+
+    def test_comment_is_optional(self):
+        body = self.body()
+        del body["comment"]
+        self.assertEqual(self.client.post(RATINGS, body, format="json").status_code, 201)
+
+    def test_out_of_range_rating_is_a_400_with_a_stable_code(self):
+        for stars in (0, 6):
+            with self.subTest(stars=stars):
+                res = self.client.post(RATINGS, self.body(rating=stars), format="json")
+                self.assertEqual((res.status_code, res.data["error"]["code"]), (400, "rating_out_of_range"))
+
+    def test_someone_elses_order_is_a_404(self):
+        bob = make_user(self.world.store, "bob")
+        self.client.force_authenticate(bob)
+        res = self.client.post(RATINGS, self.body(), format="json")
+        self.assertEqual((res.status_code, res.data["error"]["code"]), (404, "order_not_found"))
+
+    def test_signed_out_users_cannot_rate(self):
+        self.client.force_authenticate(None)
+        self.assertEqual(self.client.post(RATINGS, self.body(), format="json").status_code, 401)
+
+
+class EditUserApiTests(TestCase):
+    """LLD EditUser over HTTP: PATCH /api/v1/users/<id>/."""
+
+    def setUp(self):
+        self.world = make_world(stocked=False)
+        self.store = self.world.store
+        self.alice = make_user(self.store, "alice")
+        self.client = APIClient()
+
+    def url(self, user=None):
+        return f"/api/v1/users/{(user or self.alice).id}/"
+
+    def as_user(self, user):
+        self.client.force_authenticate(user)
+
+    def test_an_admin_edits_a_user_and_gets_the_user_back_in_camel_case(self):
+        admin = make_user(self.store, "adam", role=roles.ADMIN)
+        StaffAssignment(user=admin, store=self.store).save()
+        self.as_user(admin)
+        res = self.client.patch(self.url(), {"username": "alice_b"}, format="json")
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertEqual((res.data["id"], res.data["username"]), (self.alice.id, "alice_b"))
+        self.assertIn("homeStoreId", res.data)
+
+    def test_a_super_admin_changes_a_role_with_store_ids(self):
+        self.as_user(make_user(self.store, "sue", role=roles.SUPER_ADMIN))
+        res = self.client.patch(self.url(), {"role": "manager", "storeIds": [str(self.store.id)]}, format="json")
+        self.assertEqual((res.status_code, res.data["role"]), (200, "manager"))
+
+    def test_a_user_updates_their_own_preferences_and_opt_ins(self):
+        self.as_user(self.alice)
+        vanilla = self.world.ingredients["vanilla"]
+        body = {
+            "preferences": [{"ingredientId": str(vanilla.id), "preferenceType": "like"}],
+            "notificationsOptIn": True,
+        }
+        res = self.client.patch(self.url(), body, format="json")
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertTrue(res.data["notificationsOptIn"])
+        self.assertTrue(Preference.objects.filter(user=self.alice, ingredient=vanilla).exists())
+
+    def test_changing_your_own_role_is_a_403(self):
+        self.as_user(self.alice)
+        res = self.client.patch(self.url(), {"role": "super_admin"}, format="json")
+        self.assertEqual((res.status_code, res.data["error"]["code"]), (403, "role_change_not_permitted"))
+
+    def test_an_unknown_user_is_a_404(self):
+        self.as_user(make_user(self.store, "sue", role=roles.SUPER_ADMIN))
+        res = self.client.patch("/api/v1/users/00000000-0000-4000-8000-0000000000ff/", {"username": "x"}, format="json")
+        self.assertEqual((res.status_code, res.data["error"]["code"]), (404, "user_not_found"))
+
+    def test_signed_out_users_cannot_edit(self):
+        self.assertEqual(self.client.patch(self.url(), {"username": "x"}, format="json").status_code, 401)
+
+    def test_name_can_be_changed(self):
+        self.as_user(self.alice)
+        res = self.client.patch(self.url(), {"name": "Alice Anders"}, format="json")
+        self.assertEqual((res.status_code, res.data["name"]), (200, "Alice Anders"))
+
+
+class SetUserFrozenApiTests(TestCase):
+    """LLD SetUserFrozen over HTTP: PUT /api/v1/users/<id>/frozen/."""
+
+    def setUp(self):
+        self.world = make_world(stocked=False)
+        self.store = self.world.store
+        self.alice = make_user(self.store, "alice")
+        self.url = f"/api/v1/users/{self.alice.id}/frozen/"
+        self.client = APIClient()
+        self.client.force_authenticate(make_user(self.store, "sue", role=roles.SUPER_ADMIN))
+
+    def test_freezing_signs_the_user_out_and_blocks_their_existing_token(self):
+        alice_client = APIClient()
+        token = self.client.post(LOGIN, {"usernameOrEmail": "alice", "password": TEST_PASSWORD}).data["token"]
+        alice_client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+        self.assertEqual(alice_client.get("/api/v1/me/").status_code, 200)
+
+        res = self.client.put(self.url, {"frozen": True}, format="json")
+        self.assertEqual(res.status_code, 204)
+        res = alice_client.get("/api/v1/me/")
+        self.assertEqual((res.status_code, res.data["error"]["code"]), (401, "account_frozen"))
+
+    def test_unfreezing_lets_the_user_sign_in_again(self):
+        self.client.put(self.url, {"frozen": True}, format="json")
+        self.client.put(self.url, {"frozen": False}, format="json")
+        res = APIClient().post(LOGIN, {"usernameOrEmail": "alice", "password": TEST_PASSWORD})
+        self.assertEqual(res.status_code, 200, res.data)
+
+    def test_frozen_is_required(self):
+        self.assertEqual(self.client.put(self.url, {}, format="json").status_code, 400)
+
+    def test_an_unknown_user_is_a_404(self):
+        res = self.client.put("/api/v1/users/00000000-0000-4000-8000-0000000000ff/frozen/", {"frozen": True})
+        self.assertEqual((res.status_code, res.data["error"]["code"]), (404, "user_not_found"))
+
+    def test_a_customer_gets_a_403(self):
+        self.client.force_authenticate(make_user(self.store, "bob"))
+        self.assertEqual(self.client.put(self.url, {"frozen": True}, format="json").status_code, 403)
+
+    def test_signed_out_users_get_a_401(self):
+        self.client.force_authenticate(None)
+        self.assertEqual(self.client.put(self.url, {"frozen": True}, format="json").status_code, 401)
+
+
+class DeleteUserApiTests(TestCase):
+    """LLD DeleteUser over HTTP: DELETE /api/v1/users/<id>/."""
+
+    def setUp(self):
+        self.world = make_world(stocked=False)
+        self.store = self.world.store
+        self.alice = make_user(self.store, "alice")
+        self.client = APIClient()
+
+    def url(self, user=None):
+        return f"/api/v1/users/{(user or self.alice).id}/"
+
+    def test_a_user_deletes_their_own_account_and_can_no_longer_sign_in(self):
+        self.client.force_authenticate(self.alice)
+        res = self.client.delete(self.url())
+        self.assertEqual(res.status_code, 204)
+        self.assertIsNotNone(User.objects.get(id=self.alice.id).deleted_at)
+        self.client.force_authenticate(None)
+        res = self.client.post(LOGIN, {"usernameOrEmail": "alice", "password": TEST_PASSWORD}, format="json")
+        self.assertEqual(res.status_code, 400)
+
+    def test_deleting_twice_is_a_409_with_a_stable_code(self):
+        self.client.force_authenticate(make_user(self.store, "sue", role=roles.SUPER_ADMIN))
+        self.client.delete(self.url())
+        res = self.client.delete(self.url())
+        self.assertEqual((res.status_code, res.data["error"]["code"]), (409, "user_already_deleted"))
+
+    def test_an_unknown_user_is_a_404(self):
+        self.client.force_authenticate(make_user(self.store, "sue", role=roles.SUPER_ADMIN))
+        res = self.client.delete("/api/v1/users/00000000-0000-4000-8000-0000000000ff/")
+        self.assertEqual((res.status_code, res.data["error"]["code"]), (404, "user_not_found"))
+
+    def test_another_customer_gets_a_403(self):
+        self.client.force_authenticate(make_user(self.store, "bob"))
+        self.assertEqual(self.client.delete(self.url()).status_code, 403)
+        self.assertIsNone(User.objects.get(id=self.alice.id).deleted_at)
+
+    def test_signed_out_users_get_a_401(self):
+        self.assertEqual(self.client.delete(self.url()).status_code, 401)
+
+
+class UpdateStaffAssignmentsApiTests(TestCase):
+    """LLD UpdateStaffAssignments over HTTP: PUT /api/v1/users/<id>/assignments/."""
+
+    def setUp(self):
+        self.world = make_world(stocked=False)
+        self.store = self.world.store
+        self.ogden = make_store("Ogden")
+        self.manny = make_user(self.store, "manny", role=roles.MANAGER)
+        StaffAssignment(user=self.manny, store=self.store).save()
+        self.url = f"/api/v1/users/{self.manny.id}/assignments/"
+        self.client = APIClient()
+        self.client.force_authenticate(make_user(self.store, "sue", role=roles.SUPER_ADMIN))
+
+    def test_a_super_admin_replaces_the_stores(self):
+        res = self.client.put(self.url, {"storeIds": [str(self.ogden.id)]}, format="json")
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertEqual(res.data, {"storeIds": [self.ogden.id], "regionId": None})
+
+    def test_a_scope_error_is_a_400_with_a_stable_code(self):
+        res = self.client.put(self.url, {"storeIds": [str(self.store.id), str(self.ogden.id)]}, format="json")
+        self.assertEqual((res.status_code, res.data["error"]["code"]), (400, "one_store_required"))
+
+    def test_anyone_else_gets_a_403(self):
+        self.client.force_authenticate(self.manny)
+        res = self.client.put(self.url, {"storeIds": [str(self.ogden.id)]}, format="json")
+        self.assertEqual(res.status_code, 403)
+
+    def test_signed_out_users_get_a_401(self):
+        self.client.force_authenticate(None)
+        self.assertEqual(self.client.put(self.url, {"storeIds": []}, format="json").status_code, 401)

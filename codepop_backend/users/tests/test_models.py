@@ -1,10 +1,15 @@
+import uuid
+
+from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.test import TestCase
 
+from common.clock import clock
 from common.encryption import email_hash
-from common.testing import make_store, make_user
+from common.testing import make_store, make_user, make_world
 from users import roles
-from users.models import Preference, Region, StoreHours, User
+from users.models import Preference, Rating, Region, StoreHours, User
+from users.tests.factories import make_rating
 
 
 class UserModelTests(TestCase):
@@ -62,3 +67,73 @@ class DeterministicIdTests(TestCase):
         pref = Preference(user=user, ingredient=ing, preference_type="like")
         pref.save()
         self.assertEqual(pref.id, Preference.deterministic_id_for(user.id, ing.id))
+
+
+class RatingModelTests(TestCase):
+    """LLD > Database tables > Rating Table (`rating`)."""
+
+    def setUp(self):
+        world = make_world(stocked=False)
+        self.user = make_user(world.store)
+        self.drink = world.drinks["dirty_coke"]
+
+    def test_uses_the_lld_table_name(self):
+        self.assertEqual(Rating._meta.db_table, "rating")
+
+    def test_rating_can_be_1_to_5_stars(self):
+        other = make_world_drink("Plain Coke")
+        self.assertEqual(make_rating(self.user, self.drink, 1).rating, 1)
+        self.assertEqual(make_rating(self.user, other, 5).rating, 5)
+
+    def test_rating_of_0_is_rejected(self):
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            make_rating(self.user, self.drink, 0)
+
+    def test_rating_above_5_is_rejected(self):
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            make_rating(self.user, self.drink, 6)
+
+    def test_one_rating_per_user_and_drink(self):
+        make_rating(self.user, self.drink, 4)
+        # bulk_create skips save(), so the row gets a random id and only the unique
+        # constraint on (user, drink) can stop it.
+        duplicate = Rating(
+            id=uuid.uuid4(),
+            user=self.user,
+            drink=self.drink,
+            order_id=uuid.uuid4(),
+            rating=2,
+            origin_node_id=settings.NODE_ID,
+            version=clock.now(),
+        )
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Rating.objects.bulk_create([duplicate])
+
+    def test_id_is_deterministic_from_user_and_drink(self):
+        rating = make_rating(self.user, self.drink)
+        self.assertEqual(rating.id, Rating.deterministic_id_for(self.user.id, self.drink.id))
+
+    def test_order_id_has_no_database_foreign_key(self):
+        # The order lives on its store's node, so any id is accepted here; RateDrink checks it.
+        rating = make_rating(self.user, self.drink, order_id=uuid.uuid4())
+        rating.refresh_from_db()
+        self.assertIsInstance(rating.order_id, uuid.UUID)
+        self.assertFalse(Rating._meta.get_field("order_id").is_relation)
+
+    def test_comment_is_optional_and_created_at_is_set(self):
+        rating = make_rating(self.user, self.drink)
+        self.assertIsNone(rating.comment)
+        self.assertIsNotNone(rating.created_at)
+        commented = make_rating(self.user, make_world_drink("Plain Coke"), 1, comment="Too sweet")
+        self.assertEqual(commented.comment, "Too sweet")
+
+    def test_sync_fields_are_stamped(self):
+        rating = make_rating(self.user, self.drink)
+        self.assertIsNotNone(rating.version)
+        self.assertEqual(str(rating.origin_node_id), settings.NODE_ID)
+
+
+def make_world_drink(name):
+    from common.testing import make_drink, make_ingredient
+
+    return make_drink(name, [(make_ingredient(f"{name} soda", "soda"), 12)])

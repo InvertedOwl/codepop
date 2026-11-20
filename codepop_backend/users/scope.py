@@ -7,6 +7,8 @@ Who to notify about a store (contract used by Orders, Inventory, Maintenance, No
 managers_for(store), admins_for(store), repair_staff_for(store) -> QuerySet of active Users
 """
 
+import uuid
+
 from . import roles
 from .models import Store, User
 
@@ -25,8 +27,14 @@ def stores_for(user: User | None):
 
 
 def is_staff_for_store(user: User | None, store_id) -> bool:
+    """Whether `user` covers the store. `store_id` may be a UUID or its string; anything else is no store."""
     scope = stores_for(user)
-    return scope is None or store_id in scope
+    if scope is None:
+        return True
+    try:
+        return uuid.UUID(str(store_id)) in scope
+    except ValueError:
+        return False
 
 
 def _staff_of(store, role):
