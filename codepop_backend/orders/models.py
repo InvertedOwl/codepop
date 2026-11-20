@@ -18,6 +18,7 @@ class OrderStatus:
     CANCELED = "canceled"
     ALL = [SCHEDULED, WAITING_TO_START, IN_PROGRESS, READY, PICKED_UP, THROWN_OUT, CANCELED]
     STARTED = [IN_PROGRESS, READY, PICKED_UP, THROWN_OUT]
+    ACTIVE = [SCHEDULED, WAITING_TO_START, IN_PROGRESS, READY]  # GetStoreOrders' default
     FINISHED = [PICKED_UP, THROWN_OUT, CANCELED]
 
     # LLD Order Management Module status table. No other transitions are allowed.
@@ -220,6 +221,29 @@ class Revenue(SyncedModel):
             models.CheckConstraint(
                 condition=Q(gross_amount__gte=0) & Q(refund_amount__gte=0) & Q(expense_amount__gte=0),
                 name="revenue_amounts_nonnegative",
+            ),
+        ]
+
+
+class StoreExpense(SyncedModel):
+    """LLD storeExpense. Never edited or deleted: a mistake is fixed with a correcting (negative) expense."""
+
+    SUPPLIES, REPAIR, OTHER = "supplies", "repair", "other"
+    CATEGORIES = [SUPPLIES, REPAIR, OTHER]
+
+    store = models.ForeignKey("users.Store", on_delete=models.PROTECT, related_name="+")
+    category = models.CharField(max_length=8, choices=[(c, c) for c in CATEGORIES])
+    amount = MoneyField()  # negative only for a correction
+    description = models.TextField()
+    date = models.DateField()  # store-local date, like revenue.date
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        db_table = "storeExpense"
+        indexes = [models.Index(fields=["store", "date"], name="store_expense_store_date")]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(category__in=["supplies", "repair", "other"]), name="expense_category_valid"
             ),
         ]
 

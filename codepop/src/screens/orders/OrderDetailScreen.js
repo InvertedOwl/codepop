@@ -12,6 +12,7 @@ import { Text } from '../../components/Text';
 import { startPayment } from '../../payments/checkout';
 import { colors, fonts, spacing } from '../../theme';
 import { STATUS_LABELS, formatTime, money } from '../../utils/format';
+import LocationStart from './LocationStart';
 
 export default function OrderDetailScreen({ navigation, route }) {
   const { orderId, pickupCode, notice: initialNotice } = route.params;
@@ -48,6 +49,11 @@ export default function OrderDetailScreen({ navigation, route }) {
     }
   };
 
+  const onLocationStart = useCallback(() => {
+    setNotice('You’re close, so the store started making your drinks!');
+    load();
+  }, [load]);
+
   const update = (status, message) =>
     act(status, async () => {
       setOrder(await ordersApi.updateOrder(orderId, { status, pickupCode }));
@@ -74,6 +80,7 @@ export default function OrderDetailScreen({ navigation, route }) {
   const open = ['scheduled', 'waiting_to_start'].includes(order.status);
   const owed = Number(order.payment.amountOwed) > 0;
   const canStart = order.status === 'waiting_to_start' && order.startMethod === 'start_button' && !owed;
+  const inCooler = order.status === 'ready' && order.coolerNumber;
 
   return (
     <Screen onRefresh={load} refreshing={false}>
@@ -85,7 +92,11 @@ export default function OrderDetailScreen({ navigation, route }) {
         <Text style={styles.code} accessibilityLabel={`Pickup code ${order.pickupCode.split('').join(' ')}`}>
           {order.pickupCode}
         </Text>
-        <Muted>Enter this at the pickup cooler at {order.storeName}.</Muted>
+        <Muted>
+          {inCooler
+            ? `Enter this at cooler ${order.coolerNumber} at ${order.storeName}.`
+            : `Enter this at the pickup cooler at ${order.storeName}.`}
+        </Muted>
       </Card>
 
       <Card>
@@ -97,6 +108,12 @@ export default function OrderDetailScreen({ navigation, route }) {
           <Row>
             <Text style={styles.label}>Ready at</Text>
             <Text>{formatTime(order.scheduledReadyTime, tz)}</Text>
+          </Row>
+        ) : null}
+        {inCooler ? (
+          <Row>
+            <Text style={styles.label}>Cooler</Text>
+            <Text>{order.coolerNumber}</Text>
           </Row>
         ) : null}
         {order.estimatedReadyTime && order.status === 'in_progress' ? (
@@ -136,6 +153,9 @@ export default function OrderDetailScreen({ navigation, route }) {
           />
         ) : null}
       </View>
+      {order.status === 'waiting_to_start' && order.startMethod === 'geolocation' && !owed ? (
+        <LocationStart orderId={orderId} pickupCode={pickupCode} onStarted={onLocationStart} />
+      ) : null}
       {order.status === 'waiting_to_start' && order.startMethod === 'start_button' ? (
         <Muted>Press Start when you’re on your way. Once the store starts making your drinks, the order can’t be canceled.</Muted>
       ) : null}

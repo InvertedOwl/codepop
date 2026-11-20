@@ -27,6 +27,13 @@ class UpdateOrderSerializer(serializers.Serializer):
     removeItems = serializers.ListField(child=serializers.UUIDField(), required=False)
     startMethod = serializers.ChoiceField(choices=StartMethod.ALL, required=False)
     scheduledReadyTime = serializers.DateTimeField(required=False, allow_null=True)
+    coolerId = serializers.UUIDField(required=False)
+    pickupCode = serializers.CharField(required=False, max_length=8)
+
+
+class ReportLocationSerializer(serializers.Serializer):
+    latitude = serializers.FloatField(min_value=-90, max_value=90)
+    longitude = serializers.FloatField(min_value=-180, max_value=180)
     pickupCode = serializers.CharField(required=False, max_length=8)
 
 
@@ -53,3 +60,38 @@ def payment_to_dict(payment):
         "processorPaymentId": payment.processor_payment_id,
         "createdAt": payment.created_at,
     }
+
+
+class RevenueQuerySerializer(serializers.Serializer):
+    storeId = serializers.UUIDField(required=False)
+    startDate = serializers.DateField()
+    endDate = serializers.DateField()
+    groupBy = serializers.CharField(required=False, default="day")
+
+
+class ExpenseQuerySerializer(serializers.Serializer):
+    startDate = serializers.DateField()
+    endDate = serializers.DateField()
+    category = serializers.CharField(required=False)
+
+
+class AddExpenseSerializer(serializers.Serializer):
+    category = serializers.CharField()
+    amount = serializers.DecimalField(max_digits=10, decimal_places=2)
+    description = serializers.CharField(allow_blank=True, max_length=1000)
+    date = serializers.DateField()
+
+
+class StoreOrdersQuerySerializer(serializers.Serializer):
+    statuses = serializers.CharField(required=False, help_text="Comma-separated, e.g. picked_up,thrown_out")
+    startDate = serializers.DateField(required=False)
+    endDate = serializers.DateField(required=False)
+    before = serializers.DateTimeField(required=False)
+    limit = serializers.IntegerField(required=False, default=50)
+
+    def validate_statuses(self, value):
+        return [s.strip() for s in value.split(",") if s.strip()]
+
+
+class OrderStatsQuerySerializer(RevenueQuerySerializer):
+    pass
