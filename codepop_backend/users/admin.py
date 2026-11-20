@@ -2,7 +2,7 @@
 
 from django.contrib import admin
 
-from .models import FavoriteDrink, Node, Preference, Region, StaffAssignment, Store, StoreHours, SupplyHub, User
+from .models import FavoriteDrink, Node, Preference, Rating, Region, StaffAssignment, Store, StoreHours, SupplyHub, User
 
 
 class StoreHoursInline(admin.TabularInline):
@@ -29,3 +29,9 @@ class UserAdmin(admin.ModelAdmin):
 
 
 admin.site.register([Region, SupplyHub, Node, StaffAssignment, Preference, FavoriteDrink])
+
+
+@admin.register(Rating)
+class RatingAdmin(admin.ModelAdmin):
+    list_display = ("user", "drink", "rating", "order_id", "created_at")
+    list_filter = ("rating",)

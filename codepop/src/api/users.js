@@ -16,6 +16,24 @@ export const setPreferences = (preferences) => api.put('/me/preferences/', { pre
 export const getFavoriteDrinks = () => api.get('/me/favorites/');
 export const addFavoriteDrink = (drinkId) => api.post('/me/favorites/', { drinkId });
 export const removeFavoriteDrink = (drinkId) => api.delete(`/me/favorites/${drinkId}/`);
+// LLD EditUser for any account the caller may change. Send only the fields to change:
+// { name, username, password, email, role, preferences: [{ ingredientId, preferenceType }], storeIds, regionId,
+//   notificationsOptIn, locationOptIn }. Returns the updated user (same shape as getMe()).
+export const editUser = (userId, changes) => api.patch(`/users/${userId}/`, changes);
+// LLD DeleteUser: anonymizes the account (yourself, an account at an admin's store, or any as super_admin).
+// Resolves with nothing (204). Deleting your own account signs you out everywhere.
+export const deleteUser = (userId) => api.delete(`/users/${userId}/`);
+// LLD SetUserFrozen (an admin for the user's store, or a super_admin). frozen: true freezes the account and
+// signs the user out everywhere; false unfreezes it. Resolves with nothing (204).
+export const setUserFrozen = (userId, frozen) => api.put(`/users/${userId}/frozen/`, { frozen });
+// LLD UpdateStaffAssignments (super_admin only). storeIds is the complete new list; regionId is for a
+// logistics_manager. Returns { storeIds, regionId }. The staff member is signed out and signs in again.
+export const updateStaffAssignments = (userId, { storeIds = [], regionId = null } = {}) =>
+  api.put(`/users/${userId}/assignments/`, { storeIds, regionId });
+// Saves or updates the signed-in user's 1-5 star rating of a drink from one of their orders.
+// Returns { rating: { id, drinkId, orderId, rating, comment, createdAt }, ticketId: string | null }.
+export const rateDrink = (drinkId, orderId, rating, comment = null) =>
+  api.post('/me/ratings/', { drinkId, orderId, rating, comment });
 
 // PLANNED ENDPOINTS: the app already calls these, but the backend doesn't serve them yet. Each one
 // returns dummy data shaped like the planned response, so screens are built against the real

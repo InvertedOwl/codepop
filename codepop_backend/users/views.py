@@ -153,3 +153,87 @@ class FavoriteDetailView(APIView):
     def delete(self, request, drink_id):
         services.remove_favorite_drink(caller_of(request), drink_id)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class RatingsView(APIView):
+    """RateDrink. Rating a drink again updates the caller's rating (200); a new one is 201."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(request=s.RateDrinkSerializer, responses=OpenApiTypes.OBJECT)
+    def post(self, request):
+        data = valid(s.RateDrinkSerializer, request)
+        caller = caller_of(request)
+        is_new = not caller.ratings.filter(drink_id=data["drinkId"]).exists()
+        rating, ticket_id = services.rate_drink(
+            caller,
+            drink_id=data["drinkId"],
+            order_id=data["orderId"],
+            rating=data["rating"],
+            comment=data.get("comment"),
+        )
+        return Response(
+            {"rating": s.rating_to_dict(rating), "ticketId": ticket_id},
+            status=status.HTTP_201_CREATED if is_new else status.HTTP_200_OK,
+        )
+
+
+class UserDetailView(APIView):
+    """EditUser and DeleteUser for any account the caller may change (themselves, an admin's store, or a
+    super_admin)."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(request=s.EditUserSerializer, responses=OpenApiTypes.OBJECT)
+    def patch(self, request, user_id):
+        data = valid(s.EditUserSerializer, request)
+        preferences = data.get("preferences")
+        user = services.edit_user(
+            caller_of(request),
+            user_id,
+            name=data.get("name"),
+            username=data.get("username"),
+            password=data.get("password"),
+            email=data.get("email"),
+            role=data.get("role"),
+            preferences=(
+                None if preferences is None else [(p["ingredientId"], p["preferenceType"]) for p in preferences]
+            ),
+            store_ids=data.get("storeIds"),
+            region_id=data.get("regionId"),
+            notifications_opt_in=data.get("notificationsOptIn"),
+            location_opt_in=data.get("locationOptIn"),
+        )
+        return Response(s.user_to_dict(user))
+
+    @extend_schema(responses={204: None})
+    def delete(self, request, user_id):
+        """DeleteUser: anonymizes the account."""
+        services.delete_user(caller_of(request), user_id)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class UserFrozenView(APIView):
+    """SetUserFrozen (an admin for the user's store, or a super_admin). Freezing signs the user out."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(request=s.SetUserFrozenSerializer, responses={204: None})
+    def put(self, request, user_id):
+        data = valid(s.SetUserFrozenSerializer, request)
+        services.set_user_frozen(caller_of(request), user_id, data["frozen"])
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class StaffAssignmentsView(APIView):
+    """UpdateStaffAssignments (super_admin): replaces the stores or region a staff account covers."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(request=s.StaffAssignmentsSerializer, responses=OpenApiTypes.OBJECT)
+    def put(self, request, user_id):
+        data = valid(s.StaffAssignmentsSerializer, request)
+        scope = services.update_staff_assignments(
+            caller_of(request), user_id, store_ids=data["storeIds"], region_id=data["regionId"]
+        )
+        return Response(scope)

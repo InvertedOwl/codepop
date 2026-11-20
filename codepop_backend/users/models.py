@@ -268,3 +268,25 @@ class FavoriteDrink(SyncedModel):
     class Meta:
         db_table = "favoriteDrink"
         constraints = [models.UniqueConstraint(fields=["user", "drink"], name="favorite_drink_unique")]
+
+
+class Rating(SyncedModel):
+    """LLD rating: a user's 1-5 star rating of a drink they ordered, at most one per drink."""
+
+    user = models.ForeignKey(User, on_delete=models.PROTECT, related_name="ratings")
+    drink = models.ForeignKey("catalog.Drink", on_delete=models.PROTECT, related_name="+")
+    # The order is store-local data on another node, so no database FK (LLD Conventions).
+    # RateDrink checks that the order belongs to the user and contains the drink.
+    order_id = models.UUIDField()
+    rating = models.SmallIntegerField()
+    comment = models.TextField(null=True, blank=True)  # set to null when the user is deleted
+    created_at = models.DateTimeField(default=timezone.now)
+
+    deterministic_id_fields = ("user_id", "drink_id")
+
+    class Meta:
+        db_table = "rating"
+        constraints = [
+            models.UniqueConstraint(fields=["user", "drink"], name="rating_one_per_user_drink"),
+            models.CheckConstraint(condition=Q(rating__gte=1, rating__lte=5), name="rating_1_to_5"),
+        ]

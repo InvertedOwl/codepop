@@ -18,6 +18,8 @@ ROLE_CHOICES = [
 
 # Roles whose store scope comes from staffAssignment rows.
 STORE_SCOPED_ROLES = {MANAGER, ADMIN, REPAIR_STAFF}
+# Roles that cover exactly one store (LLD staff scope table under UpdateStaffAssignments).
+SINGLE_STORE_ROLES = {MANAGER, ADMIN}
 STAFF_ROLES = STORE_SCOPED_ROLES | {LOGISTICS_MANAGER, SUPER_ADMIN}
 
 # Who may see and manage a store's orders (LLD GetOrderInfo / UpdateOrder: manager, admin, super_admin).
