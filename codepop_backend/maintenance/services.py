@@ -427,14 +427,21 @@ def machine_to_dict(machine, now=None, open_visit=False):
 
 
 def _priority(machine, now):
-    """Sort key: shut down or out_of_order first, then overdue, then by serviceDueBy."""
+    """Sort key: shut down or out_of_order first, then overdue, then by the machine's next deadline.
+
+    The LLD sorts the last group by serviceDueBy. A warning does not move serviceDueBy, so the next
+    deadline is the earlier of serviceDueBy and the shutdown deadline. That keeps a machine that is
+    about to shut down near the top.
+    """
     if machine.is_shut_down or machine.status == Machine.OUT_OF_ORDER:
         group = 0
     elif machine.service_due_by is not None and machine.service_due_by < now:
         group = 1
     else:
         group = 2
-    return (group, machine.service_due_by is None, machine.service_due_by or now)
+    deadlines = [machine.service_due_by, shutdown_deadline(machine) if can_fill_orders(machine, now) else None]
+    deadlines = [deadline for deadline in deadlines if deadline is not None]
+    return (group, not deadlines, min(deadlines, default=now))
 
 
 # ---------------------------------------------------------------------------

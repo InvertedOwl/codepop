@@ -40,6 +40,11 @@ class GetMachineStatusesTests(TestCase):
         broken = make_machine(self.store, status=Machine.OUT_OF_ORDER, service_due_by=self.now + 80 * DAY)
         self.assertEqual(self.ids(), [broken.id, overdue.id, sooner.id, later.id])
 
+    def test_a_machine_about_to_shut_down_comes_before_later_service_dates(self):
+        routine = make_machine(self.store, service_due_by=self.now + 20 * DAY)
+        expiring = warning_machine(self.store, 85, service_due_by=self.now + 100 * DAY)  # shuts down in 5 days
+        self.assertEqual(self.ids(), [expiring.id, routine.id])
+
     def test_machine_details(self):
         machine = warning_machine(self.store, 80, service_due_by=self.now - DAY)
         visit = make_visit(machine, assigned_to=self.repair)
