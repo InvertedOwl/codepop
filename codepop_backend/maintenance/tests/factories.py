@@ -1,11 +1,15 @@
 """Test helpers for maintenance. common/testing.py is frozen, so they go here."""
 
+import csv
+import io
 from datetime import date
 
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.utils import timezone
 
 from common.testing import make_user
 from maintenance.models import DEFAULT_MAX_SERVICE_INTERVAL, Machine, MachineStatusLog, MaintenanceSchedule
+from maintenance.services import MAINTENANCE_CSV_HEADER
 from users import roles
 from users.models import StaffAssignment
 
@@ -41,3 +45,12 @@ def make_staff(store, username="repair", role=roles.REPAIR_STAFF):
     user = make_user(store, username=username, role=role)
     StaffAssignment(user=user, store=store).save()
     return user
+
+
+def maintenance_csv(rows, *, header=MAINTENANCE_CSV_HEADER, name="machines.csv"):
+    """An uploaded maintenance CSV. `rows` are (store_address, machine_type, operational_date, status_date, status)."""
+    out = io.StringIO()
+    writer = csv.writer(out, lineterminator="\n")
+    writer.writerow(header)
+    writer.writerows(rows)
+    return SimpleUploadedFile(name, out.getvalue().encode(), content_type="text/csv")
