@@ -37,6 +37,13 @@ class StatusRuleTests(TestCase):
         machine = self.record(Machine.SCHEDULE_SERVICE)
         self.assertEqual(machine.service_due_by, machine.status_recorded_at + timedelta(days=30))
 
+    def test_open_visit_moves_up_when_the_due_date_moves_earlier(self):
+        visit = make_visit(self.machine, scheduled_date=timezone.localdate() + timedelta(days=90))
+        machine = self.record(Machine.ERROR)  # due in 7 days now
+        visit.refresh_from_db()
+        self.assertEqual(visit.scheduled_date, services._local_date(self.store, machine.service_due_by))
+        self.assertEqual(machine.visits.count(), 1)
+
     def test_repair_end_needs_repair_start(self):
         with self.assertRaises(Conflict):
             self.record(Machine.REPAIR_END)
@@ -98,7 +105,7 @@ class AddMachineTests(TestCase):
         self.assertEqual(machine.status, Machine.NORMAL)
         self.assertEqual(machine.status_log.get().changed_by, self.repair)
         self.assertEqual(visit.assigned_to, self.repair)
-        self.assertEqual(visit.scheduled_date, timezone.localdate(machine.service_due_by))
+        self.assertEqual(visit.scheduled_date, services._local_date(self.store, machine.service_due_by))
 
     def test_only_repair_staff_can_add(self):
         manager = make_staff(self.store, username="boss", role=roles.MANAGER)
