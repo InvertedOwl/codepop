@@ -1,9 +1,14 @@
 """Contracts the users app provides to other slices (Phase 0)."""
 
+import shutil
+import tempfile
+import uuid
 from decimal import Decimal
+from pathlib import Path
 
+from django.conf import settings
 from django.contrib.auth.models import AnonymousUser
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from common.testing import make_store, make_user, make_world
@@ -11,7 +16,7 @@ from users import keys, roles
 from users.models import Node, Region, StaffAssignment, User
 from users.scope import admins_for, is_staff_for_store, managers_for, repair_staff_for, stores_for
 from users.services import get_ratings_for
-from users.tests.factories import make_rating
+from users.tests.factories import make_key_pair, make_public_key, make_rating, sign_as
 
 
 def assign(user, *stores):
@@ -178,12 +183,85 @@ class RatingsContractTests(TestCase):
 
 
 class NodeKeyContractTests(TestCase):
+    """users.keys: each node signs with its own Ed25519 private key; any node verifies with Node.publicKey."""
+
+    def setUp(self):
+        self.world = make_world()
+        self.this_node = Node.objects.get(store=self.world.store)  # settings.NODE_ID, placeholder key
+        self.other_store = make_store("Ogden", self.world.region, lat="41.22", lng="-111.97")
+        self.other_node = Node.objects.get(store=self.other_store)
+        self.other_private, other_public = make_key_pair()
+        self.other_node.public_key = other_public
+        self.other_node.save()
+
     def test_signatures_verify_and_revoked_keys_do_not(self):
-        world = make_world()
-        node = Node.objects.get(store=world.store)
         signature = keys.sign(b"batch")
-        self.assertTrue(keys.verify(node.id, b"batch", signature))
-        self.assertFalse(keys.verify(node.id, b"other batch", signature))
-        node.key_revoked_at = timezone.now()
+        self.assertTrue(keys.verify(self.this_node.id, b"batch", signature))
+        self.assertFalse(keys.verify(self.this_node.id, b"other batch", signature))
+        self.this_node.key_revoked_at = timezone.now()
+        self.this_node.save()
+        self.assertFalse(keys.verify(self.this_node.id, b"batch", signature))
+
+    def test_this_nodes_signature_verifies_against_its_real_public_key(self):
+        self.this_node.public_key = keys.public_key_pem()
+        self.this_node.save()
+        self.assertTrue(keys.verify(self.this_node.id, b"batch", keys.sign(b"batch")))
+
+    def test_another_nodes_signature_verifies_with_its_public_key(self):
+        signature = sign_as(self.other_private, b"batch")
+        self.assertTrue(keys.verify(self.other_node.id, b"batch", signature))
+        self.assertFalse(keys.verify(self.this_node.id, b"batch", signature))
+
+    def test_this_node_cannot_sign_for_another_node(self):
+        self.assertFalse(keys.verify(self.other_node.id, b"batch", keys.sign(b"batch")))
+
+    def test_a_placeholder_key_only_counts_for_this_node(self):
+        self.other_node.public_key = "dev-placeholder-key"
+        self.other_node.save()
+        self.assertFalse(keys.verify(self.other_node.id, b"batch", keys.sign(b"batch")))
+
+    def test_this_nodes_row_with_a_different_real_key_rejects_its_signatures(self):
+        self.this_node.public_key = make_public_key()
+        self.this_node.save()
+        self.assertFalse(keys.verify(self.this_node.id, b"batch", keys.sign(b"batch")))
+
+    def test_unknown_nodes_and_malformed_signatures_never_verify(self):
+        self.assertFalse(keys.verify(uuid.uuid4(), b"batch", keys.sign(b"batch")))
+        self.assertFalse(keys.verify("not-a-uuid", b"batch", keys.sign(b"batch")))
+        for signature in ("", None, "not base64!", sign_as(self.other_private, b"batch")[:-8]):
+            with self.subTest(signature=signature):
+                self.assertFalse(keys.verify(self.other_node.id, b"batch", signature))
+
+    def test_the_public_key_is_a_valid_node_key(self):
+        self.assertEqual(keys.normalize_public_key(keys.public_key_pem()), keys.public_key_pem())
+
+
+class NodeKeyFileTests(TestCase):
+    """The private key is created once, in a file next to a .gitignore, and reused after that."""
+
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir, ignore_errors=True)
+        self.path = self.dir / "keys" / "node.pem"
+        override = override_settings(NODE_PRIVATE_KEY_FILE=str(self.path))
+        override.enable()
+        self.addCleanup(override.disable)
+        keys.forget_cached_key()
+        self.addCleanup(keys.forget_cached_key)
+
+    def test_the_key_file_is_created_on_first_use_and_reused(self):
+        first = keys.public_key_pem()
+        self.assertTrue(self.path.exists())
+        self.assertIn("PRIVATE KEY", self.path.read_text())
+        self.assertEqual((self.path.parent / ".gitignore").read_text().strip(), "*")
+        keys.forget_cached_key()
+        self.assertEqual(keys.public_key_pem(), first)
+
+    def test_a_signature_from_a_new_key_file_does_not_verify_against_the_old_key(self):
+        make_world()
+        node = Node.objects.get(id=settings.NODE_ID)
+        node.public_key = keys.public_key_pem()
         node.save()
-        self.assertFalse(keys.verify(node.id, b"batch", signature))
+        self.path.unlink()
+        keys.forget_cached_key()
+        self.assertFalse(keys.verify(node.id, b"batch", keys.sign(b"batch")))

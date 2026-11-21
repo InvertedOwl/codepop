@@ -112,6 +112,17 @@ class MeView(APIView):
         return Response(s.user_to_dict(user))
 
 
+class AccessibleInterfacesView(APIView):
+    """GetAccessibleInterfaces: the staff dashboards the signed-in account may open, and what each covers."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    def get(self, request):
+        interfaces = services.get_accessible_interfaces(caller_of(request))
+        return Response({"interfaces": [s.interface_to_dict(i) for i in interfaces]})
+
+
 class PreferencesView(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -178,11 +189,64 @@ class RatingsView(APIView):
         )
 
 
+class UsersView(APIView):
+    """SearchUsers (an admin's store, or any account for a super_admin) and CreateUserAccount for staff
+    accounts (an admin adds managers to their store; a super_admin adds any staff account)."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(parameters=[s.SearchUsersSerializer], responses=OpenApiTypes.OBJECT)
+    def get(self, request):
+        query = s.SearchUsersSerializer(data=request.query_params)
+        query.is_valid(raise_exception=True)
+        users, has_more = services.search_users(
+            caller_of(request), query.validated_data["q"], store_id=query.validated_data["storeId"]
+        )
+        return Response({"users": [s.account_to_dict(user) for user in users], "hasMore": has_more})
+
+    @extend_schema(request=s.CreateStaffAccountSerializer, responses={201: OpenApiTypes.OBJECT})
+    def post(self, request):
+        data = valid(s.CreateStaffAccountSerializer, request)
+        user = services.create_user_account(
+            caller_of(request),
+            name=data["name"],
+            username=data["username"],
+            password=data["password"],
+            email=data["email"],
+            role=data["role"],
+            store_ids=data["storeIds"],
+            region_id=data["regionId"],
+        )
+        return Response(s.user_to_dict(user), status=status.HTTP_201_CREATED)
+
+
+class StoreDirectoryView(APIView):
+    """GetStoreDirectory (super_admin): every store and hub, turned on or off."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(parameters=[s.StoreDirectorySerializer], responses=OpenApiTypes.OBJECT)
+    def get(self, request):
+        query = s.StoreDirectorySerializer(data=request.query_params)
+        query.is_valid(raise_exception=True)
+        directory = services.get_store_directory(
+            caller_of(request), query=query.validated_data["q"], region_id=query.validated_data["regionId"]
+        )
+        return Response(
+            {kind: [s.directory_entry_to_dict(place) for place in places] for kind, places in directory.items()}
+        )
+
+
 class UserDetailView(APIView):
     """EditUser and DeleteUser for any account the caller may change (themselves, an admin's store, or a
     super_admin)."""
 
     permission_classes = [IsAuthenticated]
+
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    def get(self, request, user_id):
+        """RequestUserInfo: the account and its preferences."""
+        return Response(s.user_info_to_dict(services.request_user_info(caller_of(request), user_id)))
 
     @extend_schema(request=s.EditUserSerializer, responses=OpenApiTypes.OBJECT)
     def patch(self, request, user_id):
@@ -223,6 +287,98 @@ class UserFrozenView(APIView):
         data = valid(s.SetUserFrozenSerializer, request)
         services.set_user_frozen(caller_of(request), user_id, data["frozen"])
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class RegisterStoreView(APIView):
+    """RegisterStore (super_admin). The new store starts turned off."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(request=s.RegisterStoreSerializer, responses={201: OpenApiTypes.OBJECT})
+    def post(self, request):
+        data = valid(s.RegisterStoreSerializer, request)
+        result = services.register_store(
+            caller_of(request),
+            name=data["name"],
+            region_id=data["regionId"],
+            address=data["address"],
+            latitude=data["latitude"],
+            longitude=data["longitude"],
+            time_zone=data["timeZone"],
+            opening_hours=s.opening_hours_in(data["openingHours"]),
+            public_key=data["publicKey"],
+        )
+        body = {
+            "store": s.store_to_dict(result.store),
+            "nearestHub": s.hub_distance_to_dict(result.nearest_hub, result.hub_distance_miles),
+            "warnings": result.warnings,
+        }
+        return Response(body, status=status.HTTP_201_CREATED)
+
+
+class RegisterSupplyHubView(APIView):
+    """RegisterSupplyHub (super_admin). One hub per region."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(request=s.RegisterSupplyHubSerializer, responses={201: OpenApiTypes.OBJECT})
+    def post(self, request):
+        data = valid(s.RegisterSupplyHubSerializer, request)
+        result = services.register_supply_hub(
+            caller_of(request),
+            name=data["name"],
+            region_id=data["regionId"],
+            address=data["address"],
+            latitude=data["latitude"],
+            longitude=data["longitude"],
+            time_zone=data["timeZone"],
+            public_key=data["publicKey"],
+        )
+        body = {
+            "hub": s.hub_to_dict(result.hub),
+            "unreachableStores": [
+                {"id": str(store.id), "name": store.name, "distanceMiles": miles}
+                for store, miles in result.unreachable_stores
+            ],
+        }
+        return Response(body, status=status.HTTP_201_CREATED)
+
+
+class RevokeNodeKeyView(APIView):
+    """RevokeNodeKey (super_admin): revokes a store's or hub's key, and optionally sets its new one."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(request=s.RevokeNodeKeySerializer, responses=OpenApiTypes.OBJECT)
+    def post(self, request, node_id):
+        data = valid(s.RevokeNodeKeySerializer, request)
+        node = services.revoke_node_key(
+            caller_of(request), node_id, reason=data["reason"], new_public_key=data.get("newPublicKey")
+        )
+        return Response(s.node_to_dict(node))
+
+
+class StoreDetailView(APIView):
+    """UpdateStore: a super_admin changes any field; an admin for the store changes its opening hours."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(request=s.UpdateStoreSerializer, responses=OpenApiTypes.OBJECT)
+    def patch(self, request, store_id):
+        data = valid(s.UpdateStoreSerializer, request)
+        hours = data.get("openingHours")
+        store, warnings = services.update_store(
+            caller_of(request),
+            store_id,
+            name=data.get("name"),
+            address=data.get("address"),
+            latitude=data.get("latitude"),
+            longitude=data.get("longitude"),
+            time_zone=data.get("timeZone"),
+            opening_hours=None if hours is None else s.opening_hours_in(hours),
+            is_active=data.get("isActive"),
+        )
+        return Response({"store": s.store_to_dict(store), "warnings": warnings})
 
 
 class StaffAssignmentsView(APIView):

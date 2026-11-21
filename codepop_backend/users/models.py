@@ -91,7 +91,7 @@ class Node(SyncedModel):
 
     store = models.OneToOneField(Store, on_delete=models.PROTECT, null=True, blank=True, related_name="node")
     supply_hub = models.OneToOneField(SupplyHub, on_delete=models.PROTECT, null=True, blank=True, related_name="node")
-    public_key = models.TextField()  # TODO(Sprint 2): real keypair for signing sync batches and JWTs
+    public_key = models.TextField()  # Ed25519 PEM; checks this node's sync batches and login tokens (users.keys)
     key_revoked_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
