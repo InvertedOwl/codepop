@@ -114,6 +114,25 @@ class CancelVisitView(APIView):
         return Response(services.cancel_maintenance(caller_of(request), visit_id, data["reason"]))
 
 
+class RepairRouteView(APIView):
+    """PlanRepairRoute. A POST because `save` moves the visits to the planned day."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(request=s.PlanRepairRouteSerializer, responses=OpenApiTypes.OBJECT)
+    def post(self, request):
+        data = valid(s.PlanRepairRouteSerializer, request)
+        route = services.plan_repair_route(
+            caller_of(request),
+            data["date"],
+            start_latitude=data.get("startLatitude"),
+            start_longitude=data.get("startLongitude"),
+            visit_ids=data.get("visitIds"),
+            save=data["save"],
+        )
+        return Response(route)
+
+
 class MaintenanceImportsView(APIView):
     """ImportMaintenanceCSV. Send the CSV as multipart form data in the `file` field, or as JSON
     {"fileName": "machines.csv", "content": "<the file's text>"} (what the app sends: its API client

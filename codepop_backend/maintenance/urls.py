@@ -13,4 +13,5 @@ urlpatterns = [
         "maintenance/visits/<uuid:visit_id>/cancel/", views.CancelVisitView.as_view(), name="maintenance-visit-cancel"
     ),
     path("maintenance/imports/", views.MaintenanceImportsView.as_view(), name="maintenance-imports"),
+    path("maintenance/repair-route/", views.RepairRouteView.as_view(), name="maintenance-repair-route"),
 ]

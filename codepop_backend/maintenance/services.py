@@ -2,7 +2,8 @@
 
 Status rules:         record_status, can_fill_orders, shutdown_deadline, ensure_open_visit
 Status service:       get_machine_statuses, set_machine_status, enforce_status_shutdowns, add_machine, retire_machine
-Schedule service:     get_maintenance_schedule, schedule_maintenance, cancel_maintenance, import_maintenance_csv
+Schedule service:     get_maintenance_schedule, schedule_maintenance, cancel_maintenance, import_maintenance_csv,
+                      plan_repair_route
 Notification service: send_maintenance_alerts
 
 Contract for other apps:
@@ -29,6 +30,7 @@ from users import roles
 from users.models import Store
 from users.scope import is_staff_for_store, managers_for, repair_staff_for, stores_for
 
+from . import routing
 from .models import MACHINE_STATUSES, MACHINE_TYPES, Machine, MachineStatusLog, MaintenanceSchedule
 
 logger = logging.getLogger("codepop.maintenance")
@@ -47,6 +49,8 @@ MAX_NOTES_LENGTH = 1000
 # SendMaintenanceAlerts: how far ahead a due date counts as upcoming, and how long before an alert repeats.
 ALERT_WINDOW = timedelta(days=7)
 ALERT_REPEAT = timedelta(hours=24)
+# PlanRepairRoute: visits due this many days after the planned day are added if the day has room.
+ROUTE_LOOKAHEAD = timedelta(days=7)
 MAINTENANCE_CSV_HEADER = ["store_address", "machine_type", "operational_date", "status_date", "status"]
 BULK_BATCH_SIZE = 1000
 # A shutdown task is only queued when the deadline is this close. Redis re-delivers a task that
@@ -869,6 +873,157 @@ def import_maintenance_csv(caller, upload) -> dict:
         counts = _write_maintenance_rows(csv_import, by_machine, existing)
         finish_import(csv_import, [])
     return import_to_dict(csv_import, rows_read=rows_read, counts=counts)
+
+
+# --- PlanRepairRoute -----------------------------------------------------------------------------
+
+
+class _Stop:
+    """One store on a repair route, with the caller's visits there."""
+
+    def __init__(self, store):
+        self.store = store
+        self.point = (float(store.latitude), float(store.longitude))
+        self.visits = []
+
+    @property
+    def machines(self):
+        return list({visit.machine_id: visit.machine for visit in self.visits}.values())
+
+    @property
+    def minutes_on_site(self):
+        return routing.MINUTES_PER_MACHINE * len(self.machines)
+
+    def is_required(self, date, now) -> bool:
+        """A stop has to be made if any machine there is shut down, out of order, overdue, or due by `date`."""
+        for machine in self.machines:
+            due = machine.service_due_by
+            if machine.is_shut_down or machine.status == Machine.OUT_OF_ORDER:
+                return True
+            if due is not None and (due < now or _local_date(self.store, due) <= date):
+                return True
+        return False
+
+    def priority(self, now):
+        return min(_priority(machine, now) for machine in self.machines)
+
+
+def _visits_to_plan(caller, date, visit_ids, now) -> list:
+    """The caller's open visits for the route: the ones asked for, or everything due around `date`."""
+    visits = MaintenanceSchedule.objects.select_related("machine__store", "assigned_to")
+    if visit_ids:
+        found = {visit.id: visit for visit in visits.filter(id__in=visit_ids, assigned_to=caller)}
+        for visit_id in visit_ids:
+            visit = found.get(visit_id)
+            if visit is None:
+                raise NotFound("One of those visits was not found.", code="visit_not_found")
+            if visit.completed_at or visit.canceled_at:
+                raise Conflict("One of those visits is already completed or canceled.", code="visit_closed")
+        return [found[visit_id] for visit_id in dict.fromkeys(visit_ids)]
+    # Not in the LLD: a machine that can't run is a required stop, so its visit is planned however far off it is.
+    down = Q(machine__is_shut_down=True) | Q(machine__status=Machine.OUT_OF_ORDER)
+    return list(
+        visits.filter(
+            Q(scheduled_date__lte=date + ROUTE_LOOKAHEAD) | Q(machine__service_due_by__lt=now) | down,
+            assigned_to=caller,
+            completed_at__isnull=True,
+            canceled_at__isnull=True,
+            machine__is_active=True,
+        )
+    )
+
+
+def plan_repair_route(caller, date, start_latitude=None, start_longitude=None, visit_ids=None, save=False):
+    """LLD PlanRepairRoute: the caller's stops for one workday, in the order that cuts driving time.
+
+    Required stops are always kept. Optional stops are added, most urgent first, while the day stays
+    within 8 hours. With `save`, the visits on the route are moved to `date`.
+    """
+    if caller is None or caller.role != roles.REPAIR_STAFF:
+        raise NotPermitted("Only repair staff can plan a repair route.", code="not_permitted")
+    start = None
+    if (start_latitude is None) != (start_longitude is None):
+        raise InvalidInput("Send both latitude and longitude, or neither.", code="start_invalid")
+    if start_latitude is not None:
+        if not (-90 <= start_latitude <= 90 and -180 <= start_longitude <= 180):
+            raise InvalidInput("That starting location is not valid.", code="start_invalid")
+        start = (start_latitude, start_longitude)
+
+    now = timezone.now()
+    visits = _visits_to_plan(caller, date, visit_ids, now)
+    if not visits:
+        raise InvalidInput("You have no visits to plan for that day.", code="no_visits")
+
+    stops = {}
+    for visit in visits:
+        store = visit.machine.store
+        stops.setdefault(store.id, _Stop(store)).visits.append(visit)
+    if date < min(store_today(stop.store) for stop in stops.values()):
+        raise InvalidInput("The day to plan can't be in the past.", code="date_in_past")
+
+    by_urgency = sorted(stops.values(), key=lambda stop: stop.priority(now))
+    required = [stop for stop in by_urgency if stop.is_required(date, now)]
+    optional = [stop for stop in by_urgency if stop not in required]
+
+    route = routing.two_opt(start, routing.nearest_neighbor(start, required))
+    left_out = []
+    for stop in optional:
+        longer = routing.cheapest_insertion(start, route, stop)
+        if routing.working_minutes(start, longer) <= routing.WORKDAY_MINUTES:
+            route = longer
+        else:
+            left_out.append(stop)
+
+    if save:
+        with transaction.atomic():
+            for stop in route:
+                today = store_today(stop.store)
+                for visit in stop.visits:
+                    due = visit.machine.service_due_by
+                    due = _local_date(stop.store, due) if due is not None else None
+                    past_deadline = due is not None and due >= today and date > due
+                    if visit.scheduled_date != date and not past_deadline:  # never moved past its deadline
+                        visit.scheduled_date = date
+                        visit.save()
+
+    result_stops, clock, here = [], 0.0, start
+    for stop in route:
+        drive = routing.travel_minutes(here, stop.point) if here else 0.0
+        clock += drive
+        result_stops.append(
+            {
+                "store": {
+                    "id": stop.store.id,
+                    "name": stop.store.name,
+                    "address": stop.store.address,
+                    "latitude": stop.store.latitude,
+                    "longitude": stop.store.longitude,
+                },
+                "isRequired": stop in required,
+                "travelMinutes": round(drive),
+                "arrivalAfterMinutes": round(clock),
+                "minutesOnSite": stop.minutes_on_site,
+                "visits": [visit_to_dict(visit, now) for visit in stop.visits],
+            }
+        )
+        clock += stop.minutes_on_site
+        here = stop.point
+
+    travel = routing.route_travel_minutes(start, route)
+    working = routing.working_minutes(start, route)
+    return {
+        "date": date,
+        "stops": result_stops,
+        "totalTravelMinutes": round(travel),
+        "totalWorkingMinutes": round(working),
+        "visitsLeftOut": [visit_to_dict(visit, now) for stop in left_out for visit in stop.visits],
+        "warning": (
+            "The stops that have to be made today take more than 8 hours."
+            if working > routing.WORKDAY_MINUTES
+            else None
+        ),
+        "saved": bool(save),
+    }
 
 
 # ---------------------------------------------------------------------------

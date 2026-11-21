@@ -54,6 +54,14 @@ class CancelMaintenanceSerializer(serializers.Serializer):
     reason = serializers.CharField(required=False, allow_blank=True, default="")
 
 
+class PlanRepairRouteSerializer(serializers.Serializer):
+    date = serializers.DateField()
+    startLatitude = serializers.FloatField(required=False, allow_null=True)
+    startLongitude = serializers.FloatField(required=False, allow_null=True)
+    visitIds = serializers.ListField(child=serializers.UUIDField(), required=False)
+    save = serializers.BooleanField(required=False, default=False)
+
+
 class CsvTextSerializer(serializers.Serializer):
     """A CSV file sent as text in JSON (ImportMaintenanceCSV from the app)."""
 
