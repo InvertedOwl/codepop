@@ -1,7 +1,8 @@
 """Service tests for the users app, one class per LLD function."""
 
 import uuid
-from datetime import timedelta
+from datetime import time, timedelta
+from decimal import Decimal
 from unittest import mock
 
 from django.conf import settings
@@ -9,13 +10,24 @@ from django.test import TestCase
 from django.utils import timezone
 
 from common.errors import Conflict, InvalidInput, NotFound, NotPermitted
-from common.models import AuditLog, SyncTombstone
+from common.models import AuditLog, SyncOutbox, SyncTombstone
 from common.testing import make_store, make_user, make_world
 from orders import services as orders_services
 from orders.models import Order
-from users import roles, services
-from users.models import FavoriteDrink, Preference, Rating, Region, StaffAssignment, Store, User
-from users.tests.factories import make_rating
+from users import keys, roles, services
+from users.models import (
+    FavoriteDrink,
+    Node,
+    Preference,
+    Rating,
+    Region,
+    StaffAssignment,
+    Store,
+    StoreHours,
+    SupplyHub,
+    User,
+)
+from users.tests.factories import make_hub, make_key_pair, make_public_key, make_rating, sign_as
 
 COMPLAINT = "chatbot.services.open_rating_complaint"
 AUDIT = "common.events.audit"
@@ -785,3 +797,810 @@ class RemoveFavoriteDrinkTests(TestCase):
 
     def test_removing_a_drink_that_is_not_a_favorite_is_not_an_error(self):
         self.assertTrue(services.remove_favorite_drink(self.alice, self.drink.id))
+
+
+class RequestUserInfoTests(TestCase):
+    """LLD RequestUserInfo: the user themselves, an admin for the user's store, or a super_admin."""
+
+    def setUp(self):
+        self.world = make_world(stocked=False)
+        self.store = self.world.store
+        self.ogden = make_store("Ogden", self.world.region, lat="41.22", lng="-111.97")
+        self.alice = make_user(self.store, "alice")
+        self.admin = make_user(self.store, "ada", role=roles.ADMIN)
+        StaffAssignment(user=self.admin, store=self.store).save()
+        self.root = make_user(self.ogden, "root", role=roles.SUPER_ADMIN)
+
+    def read(self, caller, user=None):
+        return services.request_user_info(caller, (user or self.alice).id)
+
+    def assert_refused(self, error, code, caller, user=None):
+        with self.assertRaises(error) as ctx:
+            self.read(caller, user)
+        self.assertEqual(ctx.exception.code, code)
+
+    def test_a_user_reads_their_own_account(self):
+        self.assertEqual(self.read(self.alice), self.alice)
+
+    def test_an_admin_reads_accounts_whose_home_store_is_theirs(self):
+        manager = make_user(self.store, "max", role=roles.MANAGER)
+        self.assertEqual(self.read(self.admin), self.alice)
+        self.assertEqual(self.read(self.admin, manager), manager)
+
+    def test_a_super_admin_reads_any_account(self):
+        self.assertEqual(self.read(self.root), self.alice)
+
+    def test_an_admin_for_another_store_is_not_permitted(self):
+        olga = make_user(self.ogden, "olga")
+        self.assert_refused(NotPermitted, "not_permitted", self.admin, olga)
+
+    def test_customers_and_other_staff_cannot_read_someone_else(self):
+        manager = make_user(self.store, "max", role=roles.MANAGER)
+        StaffAssignment(user=manager, store=self.store).save()
+        bob = make_user(self.store, "bob")
+        for caller in (bob, manager):
+            with self.subTest(role=caller.role):
+                self.assert_refused(NotPermitted, "not_permitted", caller)
+
+    def test_a_guest_is_not_permitted(self):
+        self.assert_refused(NotPermitted, "sign_in_required", None)
+
+    def test_user_not_found(self):
+        with self.assertRaises(NotFound) as ctx:
+            services.request_user_info(self.root, uuid.uuid4())
+        self.assertEqual(ctx.exception.code, "user_not_found")
+
+    def test_a_deleted_user_is_not_found(self):
+        services.delete_user(self.root, self.alice.id)
+        self.assert_refused(NotFound, "user_not_found", self.root)
+
+
+class SearchUsersTests(TestCase):
+    """SearchUsers (LLD addition for the Admin Dashboard's account search): admins search accounts at their
+    store, super admins search every account. Matches part of a username, or a whole email address."""
+
+    def setUp(self):
+        self.world = make_world(stocked=False)
+        self.store = self.world.store
+        self.ogden = make_store("Ogden", self.world.region, lat="41.22", lng="-111.97")
+        self.admin = make_user(self.store, "ada", role=roles.ADMIN)
+        StaffAssignment(user=self.admin, store=self.store).save()
+        self.root = make_user(self.store, "root", role=roles.SUPER_ADMIN)
+        self.alice = make_user(self.store, "alice")
+        self.alan = make_user(self.store, "alan")
+        self.olga = make_user(self.ogden, "olga")  # a customer at another store
+        self.rae = make_user(self.ogden, "rae", role=roles.REPAIR_STAFF)  # works at both stores
+        for store in (self.store, self.ogden):
+            StaffAssignment(user=self.rae, store=store).save()
+
+    def search(self, caller=None, query="", **kwargs):
+        users, has_more = services.search_users(caller or self.admin, query, **kwargs)
+        return [user.username for user in users], has_more
+
+    def test_an_admin_sees_accounts_at_their_store_only(self):
+        usernames, has_more = self.search()
+        self.assertEqual(usernames, ["ada", "alan", "alice", "rae", "root"])
+        self.assertFalse(has_more)
+
+    def test_matches_part_of_a_username_ignoring_case(self):
+        self.assertEqual(self.search(query="AL")[0], ["alan", "alice"])
+
+    def test_matches_a_whole_email_address(self):
+        self.assertEqual(self.search(query=" Alice@Example.com ")[0], ["alice"])
+        self.assertEqual(self.search(query="example.com")[0], [])
+
+    def test_deleted_accounts_are_not_listed(self):
+        services.delete_user(self.root, self.alan.id)
+        self.assertNotIn("alan", self.search()[0])
+        self.assertEqual(self.search(self.root, query="deleted-")[0], [])
+
+    def test_a_super_admin_searches_every_account_or_one_store(self):
+        self.assertEqual(self.search(self.root, query="o")[0], ["olga", "root"])
+        self.assertEqual(self.search(self.root, store_id=self.ogden.id)[0], ["olga", "rae"])
+
+    def test_an_admin_may_name_their_own_store(self):
+        self.assertEqual(self.search(query="ali", store_id=self.store.id)[0], ["alice"])
+
+    def test_results_are_capped_and_say_so(self):
+        usernames, has_more = self.search(self.root, limit=2)
+        self.assertEqual((usernames, has_more), (["ada", "alan"], True))
+
+    def test_store_not_found(self):
+        with self.assertRaises(NotFound) as ctx:
+            self.search(self.root, store_id=uuid.uuid4())
+        self.assertEqual(ctx.exception.code, "store_not_found")
+
+    def test_an_admin_cannot_search_another_store(self):
+        with self.assertRaises(NotPermitted):
+            self.search(store_id=self.ogden.id)
+
+    def test_other_roles_cannot_search(self):
+        manager = make_user(self.store, "max", role=roles.MANAGER)
+        StaffAssignment(user=manager, store=self.store).save()
+        for caller in (manager, self.alice):
+            with self.subTest(role=caller.role), self.assertRaises(NotPermitted):
+                self.search(caller)
+        with self.assertRaises(NotPermitted) as ctx:
+            services.search_users(None, "")
+        self.assertEqual(ctx.exception.code, "sign_in_required")
+
+
+class GetStoreDirectoryTests(TestCase):
+    """GetStoreDirectory (LLD addition for the Super Admin Dashboard): every store and hub, including ones
+    that are turned off, for a nationwide view."""
+
+    def setUp(self):
+        self.world = make_world(stocked=False)
+        self.region_c = self.world.region
+        self.region_a = Region.objects.create(name="A")
+        self.logan = self.world.store
+        self.ogden = make_store("Ogden", self.region_c, lat="41.22", lng="-111.97")
+        self.boise = make_store("Boise", self.region_a, lat="43.6", lng="-116.2")
+        self.ogden.is_active = False
+        self.ogden.save()
+        self.hub = make_hub(self.region_c)
+        self.root = make_user(self.logan, "root", role=roles.SUPER_ADMIN)
+
+    def directory(self, caller=None, **kwargs):
+        return services.get_store_directory(caller or self.root, **kwargs)
+
+    def test_lists_every_store_and_hub_by_region_then_name(self):
+        result = self.directory()
+        self.assertEqual([s.name for s in result["stores"]], ["Boise", "Logan Main", "Ogden"])
+        self.assertEqual([h.name for h in result["hubs"]], ["Region C Hub"])
+
+    def test_filters_by_words_in_the_name_or_address_and_by_region(self):
+        self.assertEqual([s.name for s in self.directory(query="ogd")["stores"]], ["Ogden"])
+        self.assertEqual([s.name for s in self.directory(query="1 main st, boise")["stores"]], ["Boise"])
+        self.assertEqual(
+            [s.name for s in self.directory(region_id=self.region_c.id)["stores"]], ["Logan Main", "Ogden"]
+        )
+        self.assertEqual(self.directory(region_id=self.region_a.id)["hubs"], [])
+
+    def test_only_a_super_admin_sees_the_directory(self):
+        admin = make_user(self.logan, "ada", role=roles.ADMIN)
+        StaffAssignment(user=admin, store=self.logan).save()
+        with self.assertRaises(NotPermitted):
+            self.directory(admin)
+        with self.assertRaises(NotPermitted):
+            services.get_store_directory(None)
+
+
+class GetAccessibleInterfacesTests(TestCase):
+    """LLD GetAccessibleInterfaces: one test per row of its role table."""
+
+    def setUp(self):
+        self.world = make_world(stocked=False)
+        self.store = self.world.store
+        self.ogden = make_store("Ogden", self.world.region, lat="41.22", lng="-111.97")
+
+    def staff(self, username, role, stores=(), **extra):
+        user = make_user(self.store, username, role=role, **extra)
+        for store in stores:
+            StaffAssignment(user=user, store=store).save()
+        return user
+
+    def interfaces(self, user):
+        return services.get_accessible_interfaces(user)
+
+    def test_an_account_user_gets_only_the_customer_app(self):
+        self.assertEqual(self.interfaces(make_user(self.store, "cara")), [])
+
+    def test_a_manager_gets_the_manager_dashboard_for_their_store(self):
+        manager = self.staff("max", roles.MANAGER, [self.store])
+        self.assertEqual(
+            self.interfaces(manager),
+            [
+                {
+                    "key": "manager_dashboard",
+                    "covers": {
+                        "stores": [{"id": self.store.id, "name": "Logan Main"}],
+                        "region": None,
+                        "allStores": False,
+                    },
+                }
+            ],
+        )
+
+    def test_an_admin_gets_the_admin_dashboard_for_their_store(self):
+        admin = self.staff("ada", roles.ADMIN, [self.ogden])
+        [interface] = self.interfaces(admin)
+        self.assertEqual(interface["key"], "admin_dashboard")
+        self.assertEqual(interface["covers"]["stores"], [{"id": self.ogden.id, "name": "Ogden"}])
+
+    def test_repair_staff_get_the_repair_dashboard_for_every_assigned_store(self):
+        repair = self.staff("rae", roles.REPAIR_STAFF, [self.store, self.ogden])
+        [interface] = self.interfaces(repair)
+        self.assertEqual(interface["key"], "repair_dashboard")
+        self.assertEqual([s["name"] for s in interface["covers"]["stores"]], ["Logan Main", "Ogden"])
+
+    def test_a_logistics_manager_gets_the_supply_dashboard_for_their_region(self):
+        region = self.world.region
+        logistics = self.staff("lou", roles.LOGISTICS_MANAGER, region=region)
+        self.assertEqual(
+            self.interfaces(logistics),
+            [
+                {
+                    "key": "supply_dashboard",
+                    "covers": {"stores": [], "region": {"id": region.id, "name": "C"}, "allStores": False},
+                }
+            ],
+        )
+
+    def test_a_super_admin_gets_three_dashboards_covering_everything(self):
+        root = self.staff("root", roles.SUPER_ADMIN)
+        result = self.interfaces(root)
+        self.assertEqual([i["key"] for i in result], ["super_admin_dashboard", "repair_dashboard", "supply_dashboard"])
+        for interface in result:
+            self.assertEqual(interface["covers"], {"stores": [], "region": None, "allStores": True})
+
+    def test_staff_with_no_stores_assigned_still_get_their_dashboard(self):
+        # A logistics_manager always has a region (database constraint), so only store roles can have none.
+        cases = [
+            (self.staff("max", roles.MANAGER), "manager_dashboard"),
+            (self.staff("rae", roles.REPAIR_STAFF), "repair_dashboard"),
+        ]
+        for user, key in cases:
+            with self.subTest(role=user.role):
+                self.assertEqual(
+                    self.interfaces(user),
+                    [{"key": key, "covers": {"stores": [], "region": None, "allStores": False}}],
+                )
+
+    def test_a_guest_is_not_permitted(self):
+        with self.assertRaises(NotPermitted) as ctx:
+            self.interfaces(None)
+        self.assertEqual(ctx.exception.code, "sign_in_required")
+
+    def test_a_deleted_account_is_not_found(self):
+        user = self.staff("max", roles.MANAGER, [self.store])
+        services.delete_user(self.staff("root", roles.SUPER_ADMIN), user.id)
+        user.refresh_from_db()
+        with self.assertRaises(NotFound) as ctx:
+            self.interfaces(user)
+        self.assertEqual(ctx.exception.code, "user_not_found")
+
+
+WEEKDAYS_9_TO_5 = [{"day_of_week": day, "open_time": time(9), "close_time": time(17)} for day in range(5)]
+MIAMI = ("25.761", "-80.192")  # over 1,000 miles from the Salt Lake City hub
+
+
+class StoreServiceTestCase(TestCase):
+    """Shared setup for RegisterStore and UpdateStore: a region with a hub, and staff of each kind."""
+
+    def setUp(self):
+        self.world = make_world(stocked=False)
+        self.region = self.world.region
+        self.hub = make_hub(self.region)
+        self.root = make_user(self.world.store, "root", role=roles.SUPER_ADMIN)
+        self.admin = make_user(self.world.store, "ada", role=roles.ADMIN)
+        self.manager = make_user(self.world.store, "max", role=roles.MANAGER)
+        for staff in (self.admin, self.manager):
+            StaffAssignment(user=staff, store=self.world.store).save()
+
+    def store_fields(self, **overrides):
+        fields = {
+            "name": "Ogden North",
+            "region_id": self.region.id,
+            "address": "200 Washington Blvd, Ogden",
+            "latitude": 41.223,
+            "longitude": -111.973,
+            "time_zone": "America/Denver",
+            "opening_hours": WEEKDAYS_9_TO_5,
+            "public_key": make_public_key(),
+        }
+        fields.update(overrides)
+        return fields
+
+    def register(self, caller=None, **overrides):
+        return services.register_store(caller or self.root, **self.store_fields(**overrides))
+
+    def assert_error(self, exc_type, code, func, *args, **kwargs):
+        with self.assertRaises(exc_type) as ctx:
+            func(*args, **kwargs)
+        self.assertEqual(ctx.exception.code, code)
+
+
+class RegisterStoreTests(StoreServiceTestCase):
+    """LLD RegisterStore."""
+
+    # --- behavior ------------------------------------------------------------------
+    def test_registers_an_inactive_store_with_its_node_and_hours(self):
+        key = make_public_key()
+        result = self.register(public_key=key)
+        store = Store.objects.get(id=result.store.id)
+        self.assertEqual((store.name, store.region, store.time_zone), ("Ogden North", self.region, "America/Denver"))
+        self.assertEqual((store.latitude, store.longitude), (Decimal("41.223000"), Decimal("-111.973000")))
+        self.assertFalse(store.is_active)
+        self.assertEqual(Node.objects.get(store=store).public_key, key)
+        self.assertEqual(result.node.store_id, store.id)
+        hours = list(StoreHours.objects.filter(store=store).order_by("day_of_week"))
+        self.assertEqual([h.day_of_week for h in hours], [0, 1, 2, 3, 4])
+        self.assertEqual((hours[0].open_time, hours[0].close_time), (time(9), time(17)))
+
+    def test_a_day_that_is_not_listed_is_closed(self):
+        result = self.register(opening_hours=[{"day_of_week": 5, "open_time": "10:00", "close_time": "14:00"}])
+        self.assertEqual(list(result.store.hours.values_list("day_of_week", flat=True)), [5])
+
+    def test_a_store_can_close_after_midnight(self):
+        result = self.register(opening_hours=[{"day_of_week": 4, "open_time": "18:00", "close_time": "02:00"}])
+        row = result.store.hours.get()
+        self.assertEqual((row.open_time, row.close_time), (time(18), time(2)))
+
+    def test_a_store_can_have_no_opening_hours_yet(self):
+        result = self.register(opening_hours=[])
+        self.assertFalse(result.store.hours.exists())
+
+    def test_returns_the_nearest_hub_and_its_distance(self):
+        far_region = Region.objects.create(name="A")
+        make_hub(far_region, "Region A Hub", lat=MIAMI[0], lng=MIAMI[1])
+        result = self.register()
+        self.assertEqual(result.nearest_hub, self.hub)
+        self.assertAlmostEqual(result.hub_distance_miles, 32.8, delta=2)
+        self.assertEqual(result.warnings, [])
+
+    def test_a_store_with_no_hub_within_1000_miles_is_registered_with_a_warning(self):
+        result = self.register(latitude=MIAMI[0], longitude=MIAMI[1], address="1 Ocean Dr, Miami")
+        self.assertTrue(Store.objects.filter(id=result.store.id).exists())
+        self.assertEqual(result.nearest_hub, self.hub)
+        self.assertGreater(result.hub_distance_miles, 1000)
+        self.assertEqual([w["code"] for w in result.warnings], ["no_hub_in_range"])
+
+    def test_inactive_hubs_do_not_count(self):
+        self.hub.is_active = False
+        self.hub.save()
+        result = self.register()
+        self.assertIsNone(result.nearest_hub)
+        self.assertIsNone(result.hub_distance_miles)
+        self.assertEqual([w["code"] for w in result.warnings], ["no_hub_in_range"])
+
+    def test_the_store_node_and_hours_are_queued_for_sync(self):
+        result = self.register()
+        entity_ids = set(SyncOutbox.objects.values_list("entity_id", flat=True))
+        self.assertIn(result.store.id, entity_ids)
+        self.assertIn(result.node.id, entity_ids)
+        self.assertTrue(set(result.store.hours.values_list("id", flat=True)) <= entity_ids)
+
+    def test_writes_an_audit_entry_for_the_store(self):
+        result = self.register()
+        entry = AuditLog.objects.get(action="register_store")
+        self.assertEqual((entry.user, entry.entity_type, entry.entity_id), (self.root, "store", result.store.id))
+
+    def test_the_key_is_stored_in_a_standard_form(self):
+        key = make_public_key()
+        result = self.register(public_key="\n  " + key.replace("\n", "\r\n") + "  \n")
+        self.assertEqual(result.node.public_key, key)
+
+    # --- errors ----------------------------------------------------------------------
+    def test_region_not_found(self):
+        self.assert_error(InvalidInput, "region_not_found", self.register, region_id=uuid.uuid4())
+
+    def test_name_missing_or_too_long(self):
+        self.assert_error(InvalidInput, "store_name_invalid", self.register, name="  ")
+        self.assert_error(InvalidInput, "store_name_invalid", self.register, name="x" * 101)
+
+    def test_name_already_used_by_another_store(self):
+        self.assert_error(Conflict, "store_name_taken", self.register, name=self.world.store.name.upper())
+
+    def test_address_missing(self):
+        self.assert_error(InvalidInput, "address_required", self.register, address=" ")
+
+    def test_address_already_used_by_another_store(self):
+        taken = "  " + self.world.store.address.upper() + " "
+        self.assert_error(Conflict, "address_in_use", self.register, address=taken)
+
+    def test_coordinates_out_of_range(self):
+        for lat, lng in ((90.5, 0), (-91, 0), (0, 180.1), (0, -181)):
+            with self.subTest(lat=lat, lng=lng):
+                self.assert_error(InvalidInput, "coordinates_out_of_range", self.register, latitude=lat, longitude=lng)
+
+    def test_time_zone_invalid(self):
+        for tz in ("Mountain Time", "Mars/Olympus", "", "america/denver"):
+            with self.subTest(tz=tz):
+                self.assert_error(InvalidInput, "time_zone_invalid", self.register, time_zone=tz)
+
+    def test_opening_hours_invalid(self):
+        cases = {
+            "day listed twice": [
+                {"day_of_week": 0, "open_time": "09:00", "close_time": "17:00"},
+                {"day_of_week": 0, "open_time": "18:00", "close_time": "20:00"},
+            ],
+            "open equals close": [{"day_of_week": 1, "open_time": "09:00", "close_time": "09:00"}],
+            "day out of range": [{"day_of_week": 7, "open_time": "09:00", "close_time": "17:00"}],
+            "bad time": [{"day_of_week": 2, "open_time": "25:00", "close_time": "17:00"}],
+            "missing time": [{"day_of_week": 3, "open_time": "09:00"}],
+        }
+        for label, hours in cases.items():
+            with self.subTest(label):
+                self.assert_error(InvalidInput, "opening_hours_invalid", self.register, opening_hours=hours)
+
+    def test_public_key_invalid(self):
+        for key in ("", "not a key", "dev-placeholder-key", make_public_key("rsa")):
+            with self.subTest(key=key[:20]):
+                self.assert_error(InvalidInput, "public_key_invalid", self.register, public_key=key)
+
+    def test_public_key_already_used_by_another_node(self):
+        hub_key = Node.objects.get(supply_hub=self.hub).public_key
+        self.assert_error(Conflict, "public_key_in_use", self.register, public_key=hub_key)
+
+    def test_nothing_is_saved_when_a_check_fails(self):
+        hub_key = Node.objects.get(supply_hub=self.hub).public_key
+        stores_before = Store.objects.count()
+        with self.assertRaises(Conflict):
+            self.register(public_key=hub_key)
+        self.assertEqual(Store.objects.count(), stores_before)
+        self.assertFalse(AuditLog.objects.filter(action="register_store").exists())
+
+    # --- permissions -------------------------------------------------------------------
+    def test_only_a_super_admin_registers_stores(self):
+        for caller in (self.admin, self.manager, make_user(self.world.store, "cara")):
+            with self.subTest(role=caller.role):
+                self.assert_error(NotPermitted, "not_permitted", self.register, caller)
+        self.assert_error(NotPermitted, "sign_in_required", services.register_store, None, **self.store_fields())
+
+
+class RegisterSupplyHubTests(StoreServiceTestCase):
+    """LLD RegisterSupplyHub. Region C already has a hub (setUp), so new hubs go in Region B."""
+
+    def setUp(self):
+        super().setUp()
+        self.region_b = Region.objects.create(name="B")
+        self.near = make_store("Ogden North", self.region_b, lat="41.223", lng="-111.973")
+        self.far = make_store("Miami Beach", self.region_b, lat=MIAMI[0], lng=MIAMI[1])
+
+    def hub_fields(self, **overrides):
+        fields = {
+            "name": "Region B Hub",
+            "region_id": self.region_b.id,
+            "address": "9 Freight Way, Ogden",
+            "latitude": 41.19,
+            "longitude": -112.0,
+            "time_zone": "America/Denver",
+            "public_key": make_public_key(),
+        }
+        fields.update(overrides)
+        return fields
+
+    def register_hub(self, caller=None, **overrides):
+        return services.register_supply_hub(caller or self.root, **self.hub_fields(**overrides))
+
+    # --- behavior ------------------------------------------------------------------
+    def test_registers_the_hub_and_its_node(self):
+        key = make_public_key()
+        result = self.register_hub(public_key=key)
+        hub = SupplyHub.objects.get(id=result.hub.id)
+        self.assertEqual((hub.name, hub.region, hub.time_zone), ("Region B Hub", self.region_b, "America/Denver"))
+        self.assertEqual((hub.latitude, hub.longitude), (Decimal("41.190000"), Decimal("-112.000000")))
+        self.assertEqual(hub.address, "9 Freight Way, Ogden")
+        self.assertTrue(hub.is_active)
+        self.assertEqual(Node.objects.get(supply_hub=hub).public_key, key)
+        self.assertEqual(result.node.supply_hub_id, hub.id)
+
+    def test_lists_the_regions_stores_more_than_1000_miles_away(self):
+        result = self.register_hub()
+        self.assertEqual([store for store, _ in result.unreachable_stores], [self.far])
+        self.assertGreater(result.unreachable_stores[0][1], 1000)
+
+    def test_stores_in_other_regions_are_not_listed(self):
+        make_store("Key West", self.region, lat="24.555", lng="-81.780")  # Region C, far away
+        result = self.register_hub()
+        self.assertEqual([store.name for store, _ in result.unreachable_stores], ["Miami Beach"])
+
+    def test_the_hub_and_node_are_queued_for_sync(self):
+        result = self.register_hub()
+        entity_ids = set(SyncOutbox.objects.values_list("entity_id", flat=True))
+        self.assertIn(result.hub.id, entity_ids)
+        self.assertIn(result.node.id, entity_ids)
+
+    def test_writes_an_audit_entry_for_the_hub(self):
+        result = self.register_hub()
+        entry = AuditLog.objects.get(action="register_supply_hub")
+        self.assertEqual((entry.user, entry.entity_type, entry.entity_id), (self.root, "supplyHub", result.hub.id))
+
+    # --- errors ----------------------------------------------------------------------
+    def test_region_not_found(self):
+        self.assert_error(InvalidInput, "region_not_found", self.register_hub, region_id=uuid.uuid4())
+
+    def test_the_region_already_has_a_hub(self):
+        self.assert_error(Conflict, "region_has_hub", self.register_hub, region_id=self.region.id)
+
+    def test_name_missing_or_already_used_by_another_hub(self):
+        self.assert_error(InvalidInput, "hub_name_invalid", self.register_hub, name=" ")
+        self.assert_error(Conflict, "hub_name_taken", self.register_hub, name=self.hub.name.lower())
+
+    def test_address_missing_or_already_used_by_another_hub(self):
+        self.assert_error(InvalidInput, "address_required", self.register_hub, address="")
+        self.assert_error(Conflict, "address_in_use", self.register_hub, address=self.hub.address.upper())
+
+    def test_a_hub_may_share_an_address_with_a_store(self):
+        self.register_hub(address=self.near.address)
+
+    def test_coordinates_out_of_range(self):
+        self.assert_error(InvalidInput, "coordinates_out_of_range", self.register_hub, latitude=-90.01)
+        self.assert_error(InvalidInput, "coordinates_out_of_range", self.register_hub, longitude=181)
+
+    def test_time_zone_invalid(self):
+        self.assert_error(InvalidInput, "time_zone_invalid", self.register_hub, time_zone="Utah")
+
+    def test_public_key_invalid_or_already_used_by_another_node(self):
+        self.assert_error(InvalidInput, "public_key_invalid", self.register_hub, public_key="nope")
+        store_key = make_public_key()
+        store_node = Node.objects.get(store=self.near)
+        store_node.public_key = store_key
+        store_node.save()
+        self.assert_error(Conflict, "public_key_in_use", self.register_hub, public_key=store_key)
+
+    def test_nothing_is_saved_when_a_check_fails(self):
+        with self.assertRaises(InvalidInput):
+            self.register_hub(time_zone="Utah")
+        self.assertFalse(SupplyHub.objects.filter(region=self.region_b).exists())
+
+    # --- permissions -------------------------------------------------------------------
+    def test_only_a_super_admin_registers_hubs(self):
+        logistics = make_user(self.world.store, "lou", role=roles.LOGISTICS_MANAGER, region=self.region_b)
+        for caller in (self.admin, self.manager, logistics):
+            with self.subTest(role=caller.role):
+                self.assert_error(NotPermitted, "not_permitted", self.register_hub, caller)
+        self.assert_error(NotPermitted, "sign_in_required", services.register_supply_hub, None, **self.hub_fields())
+
+
+NOTIFY = "notifications.services.notify"
+REASON = "The store's server was stolen from the back office."
+
+
+class RevokeNodeKeyTests(StoreServiceTestCase):
+    """LLD RevokeNodeKey. The store node gets a real key first, so replacing it can be checked."""
+
+    def setUp(self):
+        super().setUp()
+        self.store_node = Node.objects.get(store=self.world.store)
+        self.old_key = make_public_key()
+        self.store_node.public_key = self.old_key
+        self.store_node.save()
+        self.hub_node = Node.objects.get(supply_hub=self.hub)
+        self.other_root = make_user(self.world.store, "rhea", role=roles.SUPER_ADMIN)
+
+    def revoke(self, caller=None, node=None, reason=REASON, new_public_key=None):
+        return services.revoke_node_key(
+            caller or self.root, (node or self.store_node).id, reason=reason, new_public_key=new_public_key
+        )
+
+    # --- behavior ------------------------------------------------------------------
+    def test_revoking_without_a_new_key_revokes_it_and_turns_the_store_off(self):
+        node = self.revoke()
+        node.refresh_from_db()
+        self.assertIsNotNone(node.key_revoked_at)
+        self.assertEqual(node.public_key, self.old_key)
+        self.world.store.refresh_from_db()
+        self.assertFalse(self.world.store.is_active)
+
+    def test_a_new_key_replaces_the_old_one_and_the_store_stays_off(self):
+        new_key = make_public_key()
+        node = self.revoke(new_public_key=new_key)
+        node.refresh_from_db()
+        self.assertEqual(node.public_key, new_key)
+        self.assertIsNone(node.key_revoked_at)
+        self.world.store.refresh_from_db()
+        self.assertFalse(self.world.store.is_active)  # turned back on with UpdateStore
+
+    def test_a_revoked_node_gets_a_new_key_later(self):
+        self.revoke()
+        new_key = make_public_key()
+        node = self.revoke(reason="Server rebuilt with a new key pair.", new_public_key=new_key)
+        node.refresh_from_db()
+        self.assertEqual((node.public_key, node.key_revoked_at), (new_key, None))
+
+    def test_revoking_a_hub_key_turns_the_hub_off(self):
+        self.revoke(node=self.hub_node)
+        self.hub.refresh_from_db()
+        self.assertFalse(self.hub.is_active)
+
+    def test_signatures_from_the_revoked_key_stop_verifying(self):
+        private, public = make_key_pair()
+        self.store_node.public_key = public
+        self.store_node.save()
+        signature = sign_as(private, b"batch")
+        self.revoke()
+        self.assertFalse(keys.verify(self.store_node.id, b"batch", signature))
+
+    def test_the_node_and_store_are_queued_for_sync(self):
+        self.revoke()
+        changed = set(SyncOutbox.objects.filter(operation="update").values_list("entity_id", flat=True))
+        self.assertIn(self.store_node.id, changed)
+        self.assertIn(self.world.store.id, changed)
+
+    def test_writes_an_audit_entry_with_the_reason(self):
+        self.revoke()
+        self.revoke(node=self.hub_node, reason="Hub laptop was lost on the road.")
+        store_entry = AuditLog.objects.get(action="store_key_revoked")
+        self.assertEqual((store_entry.user, store_entry.entity_id), (self.root, self.store_node.id))
+        self.assertEqual(store_entry.details["reason"], REASON)
+        self.assertTrue(AuditLog.objects.filter(action="hub_key_revoked", entity_id=self.hub_node.id).exists())
+
+    def test_notifies_other_super_admins_and_the_stores_managers_and_admins(self):
+        with mock.patch(NOTIFY) as notify:
+            self.revoke()
+        notify.assert_called_once()
+        recipients = set(notify.call_args.args[0])
+        self.assertEqual(recipients, {self.other_root, self.manager, self.admin})
+        self.assertEqual(notify.call_args.kwargs["store"], self.world.store)
+
+    def test_a_hub_revocation_notifies_only_other_super_admins(self):
+        with mock.patch(NOTIFY) as notify:
+            self.revoke(node=self.hub_node)
+        self.assertEqual(set(notify.call_args.args[0]), {self.other_root})
+
+    # --- errors ----------------------------------------------------------------------
+    def test_node_not_found(self):
+        self.assert_error(NotFound, "node_not_found", services.revoke_node_key, self.root, uuid.uuid4(), reason=REASON)
+
+    def test_reason_missing_too_short_or_too_long(self):
+        for reason in ("", "   ", "too short", "x" * 1001):
+            with self.subTest(length=len(reason)):
+                self.assert_error(InvalidInput, "reason_invalid", self.revoke, reason=reason)
+
+    def test_already_revoked_without_a_new_key(self):
+        self.revoke()
+        self.assert_error(Conflict, "key_already_revoked", self.revoke)
+
+    def test_new_key_invalid_the_same_or_used_by_another_node(self):
+        self.assert_error(InvalidInput, "public_key_invalid", self.revoke, new_public_key="nope")
+        self.assert_error(InvalidInput, "public_key_unchanged", self.revoke, new_public_key=self.old_key)
+        hub_key = self.hub_node.public_key
+        self.assert_error(Conflict, "public_key_in_use", self.revoke, new_public_key=hub_key)
+
+    def test_nothing_changes_when_a_check_fails(self):
+        with self.assertRaises(InvalidInput):
+            self.revoke(new_public_key="nope")
+        self.store_node.refresh_from_db()
+        self.world.store.refresh_from_db()
+        self.assertIsNone(self.store_node.key_revoked_at)
+        self.assertTrue(self.world.store.is_active)
+
+    # --- permissions -------------------------------------------------------------------
+    def test_only_a_super_admin_revokes_keys(self):
+        for caller in (self.admin, self.manager):
+            with self.subTest(role=caller.role):
+                self.assert_error(NotPermitted, "not_permitted", self.revoke, caller)
+        self.assert_error(
+            NotPermitted, "sign_in_required", services.revoke_node_key, None, self.store_node.id, reason=REASON
+        )
+
+
+class UpdateStoreTests(StoreServiceTestCase):
+    """LLD UpdateStore."""
+
+    def setUp(self):
+        super().setUp()
+        self.store = self.world.store  # open all day, every day (make_store)
+        self.other_store = make_store("Logan South", self.region, lat="41.70", lng="-111.83")
+
+    def update(self, caller=None, store=None, **fields):
+        return services.update_store(caller or self.root, (store or self.store).id, **fields)
+
+    # --- behavior ------------------------------------------------------------------
+    def test_only_the_fields_given_are_changed(self):
+        store, warnings = self.update(name="Logan Central", time_zone="America/Boise")
+        store.refresh_from_db()
+        self.assertEqual((store.name, store.time_zone), ("Logan Central", "America/Boise"))
+        self.assertEqual(store.address, "1 Main St, Logan Main")
+        self.assertTrue(store.is_active)
+        self.assertEqual(store.hours.count(), 7)
+        self.assertEqual(warnings, [])
+
+    def test_moves_the_store(self):
+        store, _ = self.update(address="50 Center St, Logan", latitude=41.735, longitude=-111.835)
+        store.refresh_from_db()
+        self.assertEqual(
+            (store.address, store.latitude, store.longitude),
+            ("50 Center St, Logan", Decimal("41.735000"), Decimal("-111.835000")),
+        )
+
+    def test_keeping_the_stores_own_address_is_not_a_conflict(self):
+        self.update(address=self.store.address)
+
+    def test_opening_hours_replace_the_whole_week(self):
+        monday = self.store.hours.get(day_of_week=0)
+        friday = self.store.hours.get(day_of_week=4)
+        self.update(
+            opening_hours=[
+                {"day_of_week": 0, "open_time": "08:00", "close_time": "20:00"},
+                {"day_of_week": 5, "open_time": "10:00", "close_time": "14:00"},
+            ]
+        )
+        rows = {row.day_of_week: row for row in self.store.hours.all()}
+        self.assertEqual(set(rows), {0, 5})
+        self.assertEqual(rows[0].id, monday.id)  # updated in place, not replaced
+        self.assertEqual((rows[0].open_time, rows[0].close_time), (time(8), time(20)))
+        self.assertTrue(SyncTombstone.objects.filter(entity_type="storeHours", entity_id=friday.id).exists())
+
+    def test_turning_a_store_off_and_on(self):
+        store, _ = self.update(is_active=False)
+        store.refresh_from_db()
+        self.assertFalse(store.is_active)
+        store, _ = self.update(is_active=True)
+        store.refresh_from_db()
+        self.assertTrue(store.is_active)
+
+    def test_writes_an_audit_entry_with_before_and_after_values(self):
+        with mock.patch(AUDIT) as audit:
+            self.update(name="Logan Central", is_active=False)
+        audit.assert_called_once()
+        caller, action, target, details = audit.call_args.args
+        self.assertEqual((caller, action, target.id), (self.root, "update_store", self.store.id))
+        self.assertEqual(details["changes"]["name"], ["Logan Main", "Logan Central"])
+        self.assertEqual(details["changes"]["isActive"], [True, False])
+
+    def test_no_change_writes_no_audit_entry(self):
+        with mock.patch(AUDIT) as audit:
+            self.update(name=self.store.name)
+        audit.assert_not_called()
+
+    def test_the_changed_store_is_queued_for_sync(self):
+        self.update(name="Logan Central")
+        self.assertTrue(
+            SyncOutbox.objects.filter(entity_type="store", entity_id=self.store.id, operation="update").exists()
+        )
+
+    # --- errors ----------------------------------------------------------------------
+    def test_store_not_found(self):
+        self.assert_error(NotFound, "store_not_found", services.update_store, self.root, uuid.uuid4(), name="X")
+
+    def test_each_register_store_check_applies(self):
+        cases = [
+            (InvalidInput, "store_name_invalid", {"name": ""}),
+            (Conflict, "store_name_taken", {"name": "Logan South"}),
+            (InvalidInput, "address_required", {"address": " "}),
+            (Conflict, "address_in_use", {"address": self.other_store.address}),
+            (InvalidInput, "coordinates_out_of_range", {"latitude": 95}),
+            (InvalidInput, "coordinates_out_of_range", {"longitude": -200}),
+            (InvalidInput, "time_zone_invalid", {"time_zone": "Mars/Olympus"}),
+            (
+                InvalidInput,
+                "opening_hours_invalid",
+                {"opening_hours": [{"day_of_week": 0, "open_time": "09:00", "close_time": "09:00"}]},
+            ),
+        ]
+        for exc_type, code, fields in cases:
+            with self.subTest(code=code, fields=fields):
+                self.assert_error(exc_type, code, self.update, **fields)
+        self.store.refresh_from_db()
+        self.assertEqual(self.store.name, "Logan Main")
+
+    def test_a_store_cannot_be_turned_on_while_its_key_is_revoked(self):
+        self.update(is_active=False)
+        node = Node.objects.get(store=self.store)
+        node.key_revoked_at = timezone.now()
+        node.save()
+        self.assert_error(Conflict, "node_key_revoked", self.update, is_active=True)
+        self.store.refresh_from_db()
+        self.assertFalse(self.store.is_active)
+
+    def test_a_store_can_be_turned_off_while_its_key_is_revoked(self):
+        node = Node.objects.get(store=self.store)
+        node.key_revoked_at = timezone.now()
+        node.save()
+        self.update(is_active=False)
+
+    # --- permissions -------------------------------------------------------------------
+    def test_an_admin_for_the_store_changes_its_opening_hours(self):
+        self.update(self.admin, opening_hours=WEEKDAYS_9_TO_5)
+        self.assertEqual(self.store.hours.count(), 5)
+
+    def test_an_admin_cannot_change_any_other_field(self):
+        for fields in ({"name": "Mine"}, {"is_active": False}, {"time_zone": "America/Boise"}, {"latitude": 41}):
+            with self.subTest(fields=fields):
+                self.assert_error(NotPermitted, "store_fields_super_admin_only", self.update, self.admin, **fields)
+
+    def test_an_admin_for_another_store_cannot_change_its_hours(self):
+        self.assert_error(
+            NotPermitted, "not_permitted", self.update, self.admin, self.other_store, opening_hours=WEEKDAYS_9_TO_5
+        )
+
+    def test_other_roles_cannot_update_a_store(self):
+        for caller in (self.manager, make_user(self.store, "cara")):
+            with self.subTest(role=caller.role):
+                self.assert_error(NotPermitted, "not_permitted", self.update, caller, opening_hours=WEEKDAYS_9_TO_5)
+        self.assert_error(
+            NotPermitted, "sign_in_required", services.update_store, None, self.store.id, opening_hours=[]
+        )

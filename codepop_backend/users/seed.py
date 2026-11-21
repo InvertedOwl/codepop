@@ -7,9 +7,10 @@ from django.conf import settings
 from django.utils import timezone
 
 from common import seed_data as data
+from common.errors import InvalidInput
 from common.seeding import get_or_save
 
-from . import roles
+from . import keys, roles
 from .models import FavoriteDrink, Node, Preference, Region, StaffAssignment, Store, StoreHours, SupplyHub, User
 
 
@@ -62,7 +63,23 @@ def seed_locations(ctx):
                 open_time=_hhmm(open_at),
                 close_time=_hhmm(close_at),
             )
+    _write_this_node_key()
     ctx.update(regions=regions, hubs=hubs, stores=stores)
+
+
+def _write_this_node_key():
+    """Give this node's row its real public key (from its key file), replacing the placeholder. Other nodes
+    keep "dev-placeholder-key": their private keys live on their own machines, not here."""
+    node = Node.objects.filter(id=settings.NODE_ID).first()
+    if node is None:
+        return
+    public_key = keys.public_key_pem()
+    if node.public_key != public_key and keys.public_key_for(node.id) is not None:
+        try:
+            keys.normalize_public_key(node.public_key)
+        except InvalidInput:
+            node.public_key = public_key  # a placeholder: replace it
+            node.save()
 
 
 def seed_accounts(ctx):
