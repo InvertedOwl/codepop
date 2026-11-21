@@ -1,6 +1,5 @@
 // Repair Schedule Dashboard (LLD "Repair Schedule Dashboard"). Owner: Dev E.
 // The server decides which stores the signed-in repair staff member covers.
-// TODO(Sprint 3): route optimization (PlanRepairRoute).
 import React, { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -10,11 +9,13 @@ import { StaffPage } from '../../components/Dashboard';
 import { spacing } from '../../theme';
 import ImportTab from './repair/ImportTab';
 import MachinesTab from './repair/MachinesTab';
+import RouteTab from './repair/RouteTab';
 import ScheduleTab from './repair/ScheduleTab';
 
 const TABS = {
   machines: { title: 'Machines', component: MachinesTab },
   schedule: { title: 'Visits', component: ScheduleTab },
+  route: { title: 'Plan my day', component: RouteTab },
   import: { title: 'Import records', component: ImportTab },
 };
 

@@ -24,6 +24,10 @@ export const scheduleMaintenance = (visit) => api.post('/maintenance/visits/', v
 
 export const cancelMaintenance = (visitId, reason) => api.post(`/maintenance/visits/${visitId}/cancel/`, { reason });
 
+// PlanRepairRoute. plan: { date, startLatitude?, startLongitude?, visitIds?, save? }.
+// With save: true the visits on the route are moved to `date`.
+export const planRepairRoute = (plan) => api.post('/maintenance/repair-route/', plan);
+
 // ImportMaintenanceCSV. Sends the file's text (the API client only speaks JSON). Row problems come back in
 // the result's `errors` ([{ line, field, message }]) with status "failed"; file problems throw an ApiError.
 export const importMaintenanceCSV = (fileName, content) => api.post('/maintenance/imports/', { fileName, content });
