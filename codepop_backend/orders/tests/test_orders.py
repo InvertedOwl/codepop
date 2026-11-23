@@ -11,7 +11,7 @@ from common.providers.payments import FakePaymentProvider
 from common.testing import make_store, make_user, make_world
 from orders import services
 from orders.models import Order, OrderItem, Payment, Refund
-from orders.tests.factories import make_cooler
+from orders.tests.factories import make_cooler, make_working_machine
 
 
 @override_settings(STORE_TAX_RATE=0.10, PAYMENT_PROVIDER="fake")
@@ -20,6 +20,7 @@ class OrderFlowTests(TestCase):
         self.world = make_world()
         self.store = self.world.store
         make_cooler(self.store)
+        make_working_machine(self.store)
         self.client = APIClient()
         self.drink = self.world.drinks["dirty_coke"]  # $3.50
 

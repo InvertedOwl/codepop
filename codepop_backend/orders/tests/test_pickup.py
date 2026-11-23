@@ -13,7 +13,7 @@ from common.testing import make_store, make_user, make_world
 from orders import services, tasks
 from orders.models import Order, OrderItem, PickupCooler, QRCode
 from orders.services import STORE_SYSTEM, update_order, verify_pickup_code
-from orders.tests.factories import make_cooler, make_in_progress_order, make_paid_order
+from orders.tests.factories import make_cooler, make_in_progress_order, make_paid_order, make_working_machine
 from users import roles
 from users.models import StaffAssignment
 
@@ -22,6 +22,7 @@ class StartNeedsAFreeCoolerTests(TestCase):
     def setUp(self):
         self.world = make_world()
         self.store = self.world.store
+        make_working_machine(self.store)
         self.order = make_paid_order(self.store, self.world.drinks["dirty_coke"])
 
     def start(self):

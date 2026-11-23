@@ -16,19 +16,17 @@ import { Text } from '../../../components/Text';
 import TextField from '../../../components/TextField';
 import { colors, spacing } from '../../../theme';
 import { money, titleCase } from '../../../utils/format';
-import { StorePicker, localDate, minutes, percent, useLoad, useStaffStores } from './shared';
+import { StorePicker, coveredStores, localDate, minutes, percent, useLoad } from './shared';
 
 const RANGES = { 7: 'Last 7 days', 30: 'Last 30 days', 90: 'Last 90 days' };
 const CATEGORIES = ['supplies', 'repair', 'other'];
 
 export default function RevenuePanel({ covers }) {
-  const { stores, error, loading, reload } = useStaffStores(covers);
+  const stores = coveredStores(covers);
   const [storeId, setStoreId] = useState(null);
   const [days, setDays] = useState('7');
 
-  if (loading && !stores) return <Loading label="Loading your stores…" />;
-  if (error) return <ErrorBanner error={error} onRetry={reload} />;
-  if (!stores?.length) return <EmptyState title="No store assigned" message="Ask an admin to assign you to a store." />;
+  if (!stores.length) return <EmptyState title="No store assigned" message="Ask an admin to assign you to a store." />;
   const store = stores.find((s) => s.id === storeId) || stores[0];
   const range = {
     storeId: store.id,

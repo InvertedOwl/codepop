@@ -11,7 +11,7 @@ from common.testing import make_user, make_world
 from orders import services
 from orders.models import Order, Payment, Refund
 from orders.services import TooManyRequests, report_user_location
-from orders.tests.factories import make_cooler, make_in_progress_order, make_paid_order
+from orders.tests.factories import make_cooler, make_in_progress_order, make_paid_order, make_working_machine
 from users import roles
 from users.models import StaffAssignment
 
@@ -26,6 +26,7 @@ class ReportUserLocationTests(TestCase):
         self.world = make_world()
         self.store = self.world.store
         make_cooler(self.store)
+        make_working_machine(self.store)
         self.alice = make_user(self.store, "alice", location_opt_in=True)
         self.order = make_paid_order(self.store, self.world.drinks["dirty_coke"])
         Order.objects.filter(id=self.order.id).update(start_method="geolocation", user=self.alice)
@@ -112,6 +113,7 @@ class ReportUserLocationApiTests(TestCase):
         cache.clear()
         self.world = make_world()
         make_cooler(self.world.store)
+        make_working_machine(self.world.store)
         self.order = make_paid_order(self.world.store, self.world.drinks["dirty_coke"])
         Order.objects.filter(id=self.order.id).update(start_method="geolocation")
         self.url = f"/api/v1/orders/{self.order.id}/location/"

@@ -14,6 +14,11 @@ import { colors, fonts, spacing } from '../../theme';
 import { STATUS_LABELS, formatTime, money } from '../../utils/format';
 import LocationStart from './LocationStart';
 
+// While the screen is open, check for status changes this often. Push notifications (Dev F) will tell the
+// phone sooner, but the screen still has to show the change.
+const REFRESH_MS = 15000;
+const LIVE_STATUSES = ['scheduled', 'waiting_to_start', 'in_progress', 'ready'];
+
 export default function OrderDetailScreen({ navigation, route }) {
   const { orderId, pickupCode, notice: initialNotice } = route.params;
   const [order, setOrder] = useState(null);
@@ -34,6 +39,15 @@ export default function OrderDetailScreen({ navigation, route }) {
     useCallback(() => {
       load();
     }, [load]),
+  );
+
+  const live = LIVE_STATUSES.includes(order?.status);
+  useFocusEffect(
+    useCallback(() => {
+      if (!live) return undefined;
+      const timer = setInterval(load, REFRESH_MS);
+      return () => clearInterval(timer);
+    }, [live, load]),
   );
 
   const act = async (label, fn) => {
@@ -79,7 +93,9 @@ export default function OrderDetailScreen({ navigation, route }) {
   const tz = undefined; // times are shown in the phone's time zone
   const open = ['scheduled', 'waiting_to_start'].includes(order.status);
   const owed = Number(order.payment.amountOwed) > 0;
-  const canStart = order.status === 'waiting_to_start' && order.startMethod === 'start_button' && !owed;
+  const paid = order.payment.isPaidInFull;
+  const canPay = open && (owed || order.payment.canResume);
+  const canStart = order.status === 'waiting_to_start' && order.startMethod === 'start_button' && paid;
   const inCooler = order.status === 'ready' && order.coolerNumber;
 
   return (
@@ -124,7 +140,7 @@ export default function OrderDetailScreen({ navigation, route }) {
         ) : null}
         <Row>
           <Text style={styles.label}>Payment</Text>
-          <Text>{owed ? `${money(order.payment.amountOwed)} still owed` : 'Paid'}</Text>
+          <Text>{owed ? `${money(order.payment.amountOwed)} still owed` : paid ? 'Paid' : 'Payment not finished'}</Text>
         </Row>
         {Number(order.payment.amountRefunded) > 0 ? (
           <Row>
@@ -135,7 +151,13 @@ export default function OrderDetailScreen({ navigation, route }) {
       </Card>
 
       <View style={styles.actions}>
-        {open && owed ? <Button title={`Pay ${money(order.payment.amountOwed)}`} onPress={pay} loading={busy === 'pay'} /> : null}
+        {canPay ? (
+          <Button
+            title={owed ? `Pay ${money(order.payment.amountOwed)}` : 'Finish paying'}
+            onPress={pay}
+            loading={busy === 'pay'}
+          />
+        ) : null}
         {canStart ? (
           <Button
             title="Start my order"
@@ -153,7 +175,7 @@ export default function OrderDetailScreen({ navigation, route }) {
           />
         ) : null}
       </View>
-      {order.status === 'waiting_to_start' && order.startMethod === 'geolocation' && !owed ? (
+      {order.status === 'waiting_to_start' && order.startMethod === 'geolocation' && paid ? (
         <LocationStart orderId={orderId} pickupCode={pickupCode} onStarted={onLocationStart} />
       ) : null}
       {order.status === 'waiting_to_start' && order.startMethod === 'start_button' ? (
