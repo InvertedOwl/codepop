@@ -144,14 +144,14 @@ class MaintenanceImportsView(APIView):
     @extend_schema(
         request={
             "multipart/form-data": {"type": "object", "properties": {"file": {"type": "string", "format": "binary"}}},
-            "application/json": s.CsvTextSerializer,
+            "application/json": s.MaintenanceCsvTextSerializer,
         },
         responses={201: OpenApiTypes.OBJECT},
     )
     def post(self, request):
         upload = request.FILES.get("file")
         if upload is None and "content" in request.data:
-            data = valid(s.CsvTextSerializer, request)
+            data = valid(s.MaintenanceCsvTextSerializer, request)
             upload = SimpleUploadedFile(data["fileName"], data["content"].encode("utf-8"), content_type="text/csv")
         result = services.import_maintenance_csv(caller_of(request), upload)
         return Response(result, status=status.HTTP_201_CREATED)
