@@ -1,7 +1,6 @@
 // Helpers shared by the Orders and Revenue dashboard panels (Dev C).
 import { useCallback, useEffect, useState } from 'react';
 
-import * as catalogApi from '../../../api/catalog';
 import { ChipRow } from '../../../components/Choice';
 import { Muted } from '../../../components/Card';
 
@@ -22,16 +21,11 @@ export function useLoad(load, deps) {
   return { ...state, reload };
 }
 
-// The stores the signed-in manager, admin, or super_admin covers. `covers` comes from the dashboard
-// (GetAccessibleInterfaces); until that is filled in it is null, so ask the server for the list instead.
-// TODO(Sprint 2): drop the fallback once GetAccessibleInterfaces sends `covers` (Dev B).
-export function useStaffStores(covers) {
-  const fromCovers = covers?.stores?.length ? covers.stores : null;
-  const fallback = useLoad(
-    () => (fromCovers ? Promise.resolve({ stores: fromCovers }) : catalogApi.getSupplyLocations()),
-    [fromCovers],
-  );
-  return { ...fallback, stores: fallback.data?.stores || null };
+// The stores the signed-in manager, admin, or super_admin covers, from the dashboard's `covers`
+// (GetAccessibleInterfaces). StaffPage only draws the panels once it has them. There is deliberately no other
+// source: the LLD forbids silently falling back to a different store, so no stores means "No store assigned".
+export function coveredStores(covers) {
+  return covers?.stores || [];
 }
 
 export function StorePicker({ stores, value, onChange }) {

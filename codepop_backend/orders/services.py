@@ -1,8 +1,9 @@
 """Order Management Module services (LLD > Order Management Module).
 
 Order service:             create_order, get_order_info, update_order, get_store_orders
-Payment service:           start_card_payment, confirm_card_payment, refund_payment, amount_owed, is_paid_in_full,
-                           calculate_daily_revenue, get_revenue_report, add_store_expense, get_store_expenses
+Payment service:           start_card_payment, confirm_card_payment, refund_payment, confirm_processor_refund,
+                           process_queued_payments, amount_owed, is_paid_in_full, calculate_daily_revenue,
+                           get_revenue_report, add_store_expense, get_store_expenses
 Order completion service:  get_nearby_stores, report_user_location, verify_pickup_code, expire_cooler_orders,
                            advance_scheduled_orders, get_order_stats
 
@@ -561,10 +562,15 @@ def is_paid_in_full(order) -> bool:
 def get_order_info(caller, order_id, pickup_code=None):
     """LLD GetOrderInfo."""
     order, access = _find_order_for(caller, order_id, pickup_code)
-    return order_to_dict(order, include_code=access in ("owner", "staff"))
+    return order_to_dict(order, include_code=access in ("owner", "staff"), viewer=caller)
 
 
-def order_to_dict(order, include_code=False):
+_NO_VIEWER = object()
+
+
+def order_to_dict(order, include_code=False, viewer=_NO_VIEWER):
+    """The order for the app. With `viewer` (a User, or None for a guest), `payment.canResume` says whether
+    that payer has a card payment to finish, so the app shows Pay even when nothing more is owed."""
     items = list(order.items.all())
     drinks = {d["id"]: d for d in load_drinks([i.drink_id for i in items])}
     payments = list(order.payments.all())
@@ -596,6 +602,10 @@ def order_to_dict(order, include_code=False):
                 {"id": p.id, "amount": p.amount, "paymentMethod": p.payment_method, "paymentStatus": p.payment_status}
                 for p in payments
             ],
+            "canResume": viewer is not _NO_VIEWER
+            and not order.started_at
+            and order.status != OrderStatus.CANCELED
+            and _unfinished_payment(order, viewer) is not None,
         },
     }
     if include_code:
@@ -678,7 +688,7 @@ def update_order(
             )
         else:
             events.order_updated(order, f"Status changed to {order.status}")
-    return order_to_dict(order, include_code=True)
+    return order_to_dict(order, include_code=True, viewer=None if caller is STORE_SYSTEM else caller)
 
 
 def _change_items_and_timing(order, add_items, remove_items, start_method, scheduled_ready_time, now):
@@ -807,10 +817,19 @@ def _cancel_order(order, caller, staff):
 
 @transaction.atomic
 def start_card_payment(caller, order_id, amount=None, pickup_code=None):
-    """LLD StartCardPayment. The amount always comes from the order on the server."""
+    """LLD StartCardPayment. The amount always comes from the order on the server.
+
+    A payer who already has an unfinished card payment on the order (one ProcessQueuedPayments started, or a
+    checkout they closed) gets that payment back to finish instead of a new one (`resumed` is True).
+    """
     order, access = _find_order_for(caller, order_id, pickup_code, lock=True, code_may_pay_only=True)
     if order.started_at or order.status == OrderStatus.CANCELED:
         raise Conflict("This order can't be paid for anymore.", code="order_closed")
+    unfinished = _unfinished_payment(order, caller)
+    if unfinished is not None:
+        resumed = _resume_payment(order, unfinished, amount)
+        if resumed is not None:
+            return resumed
     owed = amount_owed(order)
     if owed <= 0:
         raise Conflict("Nothing is owed on this order.", code="nothing_owed")
@@ -837,8 +856,13 @@ def start_card_payment(caller, order_id, amount=None, pickup_code=None):
         # LLD step 5: keep the order alive; ProcessQueuedPayments() finishes it later.
         payment.payment_status = Payment.QUEUED
         payment.save()
-        # TODO(Sprint 2): ProcessQueuedPayments() in the Celery worker retries queued payments.
-        return {"payment": payment, "clientSecret": None, "amountOwed": amount_owed(order), "provider": provider.name}
+        return {
+            "payment": payment,
+            "clientSecret": None,
+            "amountOwed": amount_owed(order),
+            "provider": provider.name,
+            "resumed": False,
+        }
     payment.processor_payment_id = intent.id
     payment.save()
     return {
@@ -846,6 +870,48 @@ def start_card_payment(caller, order_id, amount=None, pickup_code=None):
         "clientSecret": intent.client_secret,
         "amountOwed": amount_owed(order),
         "provider": provider.name,
+        "resumed": False,
+    }
+
+
+# PaymentIntent statuses that mean Stripe is still waiting for the customer to pay.
+_INTENT_AWAITING_CUSTOMER = ("requires_payment_method", "requires_confirmation", "requires_action")
+
+
+def _unfinished_payment(order, payer):
+    """The newest pending card payment this payer started on the order (a guest's payments have no user)."""
+    payments = order.payments.filter(
+        payment_method=Payment.CARD, payment_status=Payment.PENDING, processor_payment_id__isnull=False
+    )
+    payments = payments.filter(user=payer) if payer is not None else payments.filter(user__isnull=True)
+    return payments.order_by("-created_at").first()
+
+
+def _resume_payment(order, payment, amount):
+    """StartCardPayment for a payer with an unfinished payment. Asks the processor where that payment stands:
+    still waiting for the customer, it is handed back with its client secret, so there is only ever one live
+    PaymentIntent and nothing can be charged twice. Already paid or processing, it is confirmed. Returns None
+    when the old payment turned out to have failed, so a new one is started.
+    """
+    if amount is not None and to_money(amount) != payment.amount:
+        raise Conflict(
+            f"You already started a ${payment.amount} payment for this order. Finish that one first.",
+            code="payment_in_progress",
+        )
+    provider = get_payment_provider()
+    intent = provider.retrieve_intent(payment.processor_payment_id)
+    if intent.status not in _INTENT_AWAITING_CUSTOMER:
+        # Not confirm_card_payment(): its mismatch error would roll back the failed mark and audit entry here.
+        _confirm_card_payment(payment.processor_payment_id)
+        payment.refresh_from_db()
+        if payment.payment_status == Payment.FAILED:
+            return None
+    return {
+        "payment": payment,
+        "clientSecret": intent.client_secret if intent.status in _INTENT_AWAITING_CUSTOMER else None,
+        "amountOwed": amount_owed(order),
+        "provider": provider.name,
+        "resumed": True,
     }
 
 
@@ -904,7 +970,8 @@ def _confirm_card_payment(processor_payment_id):
 
 
 def refund_payment(payment, refund=None):
-    """LLD RefundPayment. Internal only: called by update_order (cancel) and confirm_card_payment."""
+    """LLD RefundPayment. Internal only: called by update_order (cancel), confirm_card_payment and
+    process_queued_payments."""
     if payment.payment_status != Payment.SUCCESSFUL:
         raise Conflict("Only successful payments can be refunded.", code="payment_not_successful")
     if payment.order.started_at:
@@ -919,25 +986,182 @@ def refund_payment(payment, refund=None):
         refund = Refund(payment=payment, amount=remaining, status=Refund.APPROVED)
         refund.save()
     try:
-        result = get_payment_provider().create_refund(
-            intent_id=payment.processor_payment_id, amount_cents=to_cents(refund.amount), idempotency_key=str(refund.id)
-        )
+        result = _send_refund(payment, refund)
     except ProviderUnavailable:
-        return refund  # stays approved; TODO(Sprint 2): ProcessQueuedPayments() retries it
-    if result.status == "succeeded":
-        refund.status, refund.completed_at, refund.processor_refund_id = Refund.COMPLETED, timezone.now(), result.id
-        refund.save(update_fields=["status", "completed_at", "processor_refund_id"])
-        events.order_updated(payment.order, f"Refunded ${refund.amount}")
-    elif result.status == "pending":
-        refund.processor_refund_id = result.id
-        refund.status = Refund.APPROVED if refund.status == Refund.REQUESTED else refund.status
-        refund.save(update_fields=["processor_refund_id", "status"])
-        # TODO(Sprint 2): complete it from the processor's refund webhook (refund.updated).
-    else:
-        refund.status = Refund.APPROVED if refund.status == Refund.REQUESTED else refund.status
-        refund.save(update_fields=["status"])
-        # TODO(Sprint 2): ProcessQueuedPayments() retries refunds the processor rejected.
+        return refund  # stays approved; process_queued_payments() retries it
+    _record_refund_result(refund, result)
     return refund
+
+
+_PROCESSOR_REFUND_REJECTED = ("failed", "canceled")
+
+
+def _send_refund(payment, refund):
+    """Ask the processor for the Refund, or how the one it already has is going.
+
+    The Refund's id is the idempotency key, so a retry can never refund twice. Once the processor has
+    rejected a try, the next try needs a new key; it is made from the rejected refund's id, so retrying
+    that same try (e.g. after a timeout) still reuses one key.
+    """
+    provider = get_payment_provider()
+    key = str(refund.id)
+    if refund.processor_refund_id:
+        result = provider.retrieve_refund(refund.processor_refund_id)
+        if result.status not in _PROCESSOR_REFUND_REJECTED:
+            return result
+        key = f"{refund.id}:{refund.processor_refund_id}"
+    return provider.create_refund(
+        intent_id=payment.processor_payment_id, amount_cents=to_cents(refund.amount), idempotency_key=key
+    )
+
+
+def _record_refund_result(refund, result):
+    """Completes the Refund once the processor says it succeeded. Pending or rejected: stays approved."""
+    refund.processor_refund_id = result.id
+    if result.status == "succeeded":
+        refund.status, refund.completed_at = Refund.COMPLETED, timezone.now()
+    elif refund.status == Refund.REQUESTED:
+        refund.status = Refund.APPROVED
+    refund.save(update_fields=["status", "completed_at", "processor_refund_id"])
+    if refund.status == Refund.COMPLETED:
+        events.order_updated(refund.payment.order, f"Refunded ${refund.amount}")
+
+
+def confirm_processor_refund(processor_refund_id):
+    """LLD RefundPayment step 3, "when Stripe confirms it": completes an approved Refund the processor
+    reported as pending. Called from the processor's refund webhook. Like confirm_card_payment, it reads
+    the status back from the processor and never trusts the webhook's. A rejected refund stays approved
+    for process_queued_payments() to try again."""
+    with transaction.atomic():
+        refund = (
+            Refund.objects.select_for_update()
+            .select_related("payment__order")
+            .filter(processor_refund_id=processor_refund_id)
+            .first()
+        )
+        if refund is None:
+            raise NotFound("Refund not found.", code="refund_not_found")
+        if refund.status != Refund.APPROVED:
+            return refund
+        result = get_payment_provider().retrieve_refund(processor_refund_id)
+        if result.status == "succeeded":
+            _record_refund_result(refund, result)
+        return refund
+
+
+def process_queued_payments(store_id, now=None):
+    """LLD ProcessQueuedPayments, for one store's payments and refunds.
+
+    Each payment and refund is handled on its own: one that fails is logged and left for the next run.
+    """
+    now = now or timezone.now()
+    result = {"paymentsStarted": 0, "paymentsConfirmed": 0, "refundsCompleted": 0, "refundsFailing": []}
+
+    queued = Payment.objects.filter(order__store_id=store_id, payment_status=Payment.QUEUED)
+    for payment_id in queued.order_by("created_at").values_list("id", flat=True):
+        try:
+            if _start_queued_payment(payment_id, now):
+                result["paymentsStarted"] += 1
+        except Exception:  # LLD: no errors; tried again on the next run
+            logger.exception("Queued payment %s could not be started", payment_id)
+
+    stale = Payment.objects.filter(
+        order__store_id=store_id,
+        payment_status=Payment.PENDING,
+        processor_payment_id__isnull=False,
+        created_at__lte=now - config.PENDING_PAYMENT_CHECK_AFTER,
+    )
+    for processor_id in stale.order_by("created_at").values_list("processor_payment_id", flat=True):
+        try:
+            if confirm_card_payment(processor_id)["payment"].payment_status != Payment.PENDING:
+                result["paymentsConfirmed"] += 1
+        except Exception:  # a mismatch is already marked failed and audited
+            logger.exception("Pending payment %s could not be checked", processor_id)
+
+    approved = Refund.objects.filter(payment__order__store_id=store_id, status=Refund.APPROVED)
+    for refund_id in approved.order_by("created_at").values_list("id", flat=True):
+        try:
+            completed = _retry_refund(refund_id, now)
+        except Exception:
+            logger.exception("Refund %s could not be retried", refund_id)
+            completed = False
+        if completed:
+            result["refundsCompleted"] += 1
+        elif _refund_failing_too_long(refund_id, now):
+            result["refundsFailing"].append(refund_id)
+    return result
+
+
+def _start_queued_payment(payment_id, now):
+    """ProcessQueuedPayments step 1: create the PaymentIntent the store couldn't create while offline."""
+    with transaction.atomic():
+        order_id = Payment.objects.filter(id=payment_id).values_list("order_id", flat=True).first()
+        order = Order.objects.select_for_update().get(id=order_id)  # order before payment, as in a cancel
+        payment = Payment.objects.select_for_update().get(id=payment_id)
+        if payment.payment_status != Payment.QUEUED:
+            return False
+        if order.started_at or order.status == OrderStatus.CANCELED:
+            # Nothing was charged and the order doesn't need it any more.
+            payment.payment_status = Payment.FAILED
+            payment.save(update_fields=["payment_status"])
+            return False
+        intent = get_payment_provider().create_intent(
+            amount_cents=to_cents(payment.amount),
+            currency=settings.PAYMENT_CURRENCY,
+            metadata={"order_id": str(order.id), "store_id": str(order.store_id), "payment_id": str(payment.id)},
+            idempotency_key=str(payment.id),
+        )
+        # created_at restarts so the customer has the full PENDING_PAYMENT_CHECK_AFTER to pay.
+        payment.processor_payment_id, payment.payment_status, payment.created_at = intent.id, Payment.PENDING, now
+        payment.save(update_fields=["processor_payment_id", "payment_status", "created_at"])
+        events.order_updated(order, "Payments are working again. Open the app to finish paying for your order.")
+    return True
+
+
+def _refund_retry_key(refund_id):
+    return f"orders:refund-retry:{refund_id}"
+
+
+def _retry_refund(refund_id, now):
+    """ProcessQueuedPayments step 3: RefundPayment again, waiting longer after each try that doesn't complete.
+
+    The wait is kept in the cache. Losing it only means an earlier retry, which the idempotency key makes safe.
+    Returns True when the refund is now completed.
+    """
+    tries, next_try = cache.get(_refund_retry_key(refund_id), (0, None))
+    if next_try is not None and now < next_try:
+        return False
+    with transaction.atomic():
+        order_id = Refund.objects.filter(id=refund_id).values_list("payment__order_id", flat=True).first()
+        Order.objects.select_for_update().filter(id=order_id).first()  # order first, as in a cancel
+        refund = Refund.objects.select_for_update().select_related("payment__order").get(id=refund_id)
+        if refund.status == Refund.APPROVED:
+            refund = refund_payment(refund.payment, refund)
+    if refund.status == Refund.COMPLETED:
+        cache.delete(_refund_retry_key(refund_id))
+        return True
+    wait = min(config.REFUND_RETRY_FIRST_WAIT * 2**tries, config.REFUND_RETRY_MAX_WAIT)
+    cache.set(_refund_retry_key(refund_id), (tries + 1, now + wait), timeout=None)
+    return False
+
+
+def _refund_failing_too_long(refund_id, now):
+    """After REFUND_FAILING_ALERT_AFTER, tell the store's managers and write an AuditLog entry, once."""
+    from common.models import AuditLog
+
+    refund = Refund.objects.select_related("payment__order__store").get(id=refund_id)
+    if refund.status != Refund.APPROVED or now - refund.created_at < config.REFUND_FAILING_ALERT_AFTER:
+        return False
+    if not AuditLog.objects.filter(action="refund_failing", entity_id=refund.id).exists():
+        order = refund.payment.order
+        events.audit(None, "refund_failing", refund, {"amount": str(refund.amount)}, store=order.store)
+        _notify_managers(
+            order.store,
+            order,
+            f"A ${refund.amount} refund for order {order.pickup_code} has failed for a day. "
+            "Please refund it by hand in the payment processor's dashboard.",
+        )
+    return True
 
 
 def simulate_fake_payment(processor_payment_id, outcome):

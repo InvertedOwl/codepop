@@ -23,6 +23,13 @@ UNPAID_SCHEDULED_ORDER_GRACE = timedelta(minutes=30)
 # once every 15 seconds per order.
 GEOLOCATION_START_MILES = 500 / 1760
 LOCATION_REPORT_INTERVAL = timedelta(seconds=15)
+# LLD ProcessQueuedPayments: pending payments this old are checked with the processor in case the webhook was
+# missed; refunds that don't complete are retried after a wait that doubles each time; after a day the store's
+# managers are told.
+PENDING_PAYMENT_CHECK_AFTER = timedelta(minutes=10)
+REFUND_RETRY_FIRST_WAIT = timedelta(minutes=5)
+REFUND_RETRY_MAX_WAIT = timedelta(hours=2)
+REFUND_FAILING_ALERT_AFTER = timedelta(hours=24)
 # LLD GetRevenueReport / GetStoreExpenses: ranges of at most two years.
 REPORT_MAX_DAYS = 731
 # LLD GetOrderStats: at most one year; GetStoreOrders: at most 200 orders per page.

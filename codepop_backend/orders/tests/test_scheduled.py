@@ -10,7 +10,13 @@ from catalog.models import Inventory
 from common.testing import make_store, make_user, make_world
 from orders import config, services, tasks
 from orders.models import Order, Payment, Refund
-from orders.tests.factories import make_cooler, make_in_progress_order, make_paid_order, make_scheduled_order
+from orders.tests.factories import (
+    make_cooler,
+    make_in_progress_order,
+    make_paid_order,
+    make_scheduled_order,
+    make_working_machine,
+)
 from users import roles
 from users.models import StaffAssignment
 
@@ -24,6 +30,7 @@ class AdvanceScheduledOrdersTests(TestCase):
         self.drink = self.world.drinks["dirty_coke"]
         self.now = timezone.now()
         make_cooler(self.store)
+        make_working_machine(self.store)
 
     def scheduled(self, minutes_until_start, **kw):
         """An order whose start time (ready time minus the make time) is `minutes_until_start` away."""

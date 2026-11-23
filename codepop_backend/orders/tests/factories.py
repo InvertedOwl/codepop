@@ -5,7 +5,14 @@ from decimal import Decimal
 
 from django.utils import timezone
 
+from maintenance.tests.factories import make_machine
 from orders.models import CoolerStatus, Order, OrderItem, Payment, PickupCooler
+
+
+def make_working_machine(store):
+    """A machine in normal status, so the store can fill orders (maintenance.services.store_can_fill_orders:
+    the LLD says a store with no machines takes no orders)."""
+    return make_machine(store)
 
 
 def make_cooler(store, number=1, **kw):

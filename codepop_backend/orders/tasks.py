@@ -6,8 +6,10 @@ import logging
 from celery import shared_task
 from django.core.cache import cache
 from django.core.exceptions import ObjectDoesNotExist
+from django.dispatch import receiver
 
 from common.errors import NotFound
+from common.sync import node_reconnected
 from users.services import this_node_store
 
 from . import services
@@ -60,8 +62,26 @@ def close_out_revenue():
     return [str(row["date"]) for row in services.close_out_revenue(store.id)]
 
 
+@shared_task
+def process_queued_payments():
+    """LLD ProcessQueuedPayments, for this node's own store."""
+    store = _this_store()
+    if store is None:
+        return None
+    result = services.process_queued_payments(store.id)
+    result["refundsFailing"] = [str(i) for i in result["refundsFailing"]]
+    return result
+
+
+@receiver(node_reconnected)
+def _process_payments_on_reconnect(sender, **kwargs):
+    """LLD ProcessQueuedPayments: also runs as soon as the node reconnects after being offline."""
+    process_queued_payments.delay()
+
+
 PERIODIC_TASKS = {
     "orders.expire_cooler_orders": {"task": "orders.tasks.expire_cooler_orders", "schedule": 60},
     "orders.advance_scheduled_orders": {"task": "orders.tasks.advance_scheduled_orders", "schedule": 60},
     "orders.close_out_revenue": {"task": "orders.tasks.close_out_revenue", "schedule": 30 * 60},
+    "orders.process_queued_payments": {"task": "orders.tasks.process_queued_payments", "schedule": 5 * 60},
 }

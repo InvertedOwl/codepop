@@ -44,8 +44,14 @@ class PaymentProvider:
     def create_refund(self, *, intent_id, amount_cents, idempotency_key) -> RefundInfo:
         raise NotImplementedError
 
+    def retrieve_refund(self, refund_id) -> RefundInfo:
+        raise NotImplementedError
+
     def parse_webhook(self, payload: bytes, signature: str) -> dict:
-        """Verify a webhook and return {"type": ..., "intent_id": ...}."""
+        """Verify a webhook and return {"type": ..., "intent_id": ...}.
+
+        Refund events also carry "refund_id"; their `intent_id` is the refunded PaymentIntent.
+        """
         raise NotImplementedError
 
 
@@ -54,11 +60,15 @@ class FakePaymentProvider(PaymentProvider):
 
     The app (or a test) decides the outcome with `simulate_customer_action()`,
     the way a customer would succeed or fail on Stripe's checkout sheet.
-    `outage = True` makes every call behave like Stripe is unreachable.
+    `outage = True` makes every call behave like Stripe is unreachable. `refund_outcome` is the status
+    new refunds get ("succeeded", or "pending"/"failed" to test retries); `refunds` maps refund id to
+    status, and a test may change it to play the processor finishing a pending refund.
     """
 
     name = "fake"
     outage = False
+    refund_outcome = "succeeded"
+    refunds = {}
 
     def _check_outage(self):
         if self.outage:
@@ -92,19 +102,34 @@ class FakePaymentProvider(PaymentProvider):
         from common.models import FakePaymentIntent
 
         self._check_outage()
+        refund_id = "fake_re_" + str(idempotency_key).replace("-", "").replace(":", "_")
+        if refund_id in self.refunds:  # same idempotency key, same answer (as Stripe)
+            return RefundInfo(id=refund_id, status=self.refunds[refund_id])
+        status = self.refund_outcome
         with transaction.atomic():
             intent = FakePaymentIntent.objects.select_for_update().get(id=intent_id)
             if intent.refunded_cents + amount_cents > intent.amount_cents:
-                return RefundInfo(id="fake_re_" + idempotency_key[:16], status="failed")
-            intent.refunded_cents += amount_cents
-            intent.save(update_fields=["refunded_cents"])
-        return RefundInfo(id="fake_re_" + str(idempotency_key).replace("-", "")[:24], status="succeeded")
+                status = "failed"
+            elif status != "failed":
+                intent.refunded_cents += amount_cents
+                intent.save(update_fields=["refunded_cents"])
+        self.refunds[refund_id] = status
+        return RefundInfo(id=refund_id, status=status)
+
+    def retrieve_refund(self, refund_id):
+        self._check_outage()
+        if refund_id not in self.refunds:
+            raise InvalidInput("Unknown refund.", code="refund_not_found")
+        return RefundInfo(id=refund_id, status=self.refunds[refund_id])
 
     def parse_webhook(self, payload, signature):
         import json
 
         body = json.loads(payload or b"{}")
-        return {"type": body.get("type", ""), "intent_id": body.get("intent_id", "")}
+        event = {"type": body.get("type", ""), "intent_id": body.get("intent_id", "")}
+        if body.get("refund_id"):
+            event["refund_id"] = body["refund_id"]
+        return event
 
     @staticmethod
     def simulate_customer_action(intent_id, outcome: str) -> IntentInfo:
@@ -187,12 +212,18 @@ class StripePaymentProvider(PaymentProvider):
         )
         return RefundInfo(id=refund.id, status=refund.status)
 
+    def retrieve_refund(self, refund_id):
+        refund = self._call(self.client.v1.refunds.retrieve, refund_id)
+        return RefundInfo(id=refund.id, status=refund.status)
+
     def parse_webhook(self, payload, signature):
         try:
             event = self.stripe.Webhook.construct_event(payload, signature, settings.STRIPE_WEBHOOK_SECRET)
         except (ValueError, self.stripe.SignatureVerificationError) as exc:
             raise InvalidInput("Webhook signature invalid.", code="webhook_signature_invalid") from exc
         obj = event["data"]["object"]
+        if getattr(obj, "object", "") == "refund":
+            return {"type": event["type"], "intent_id": getattr(obj, "payment_intent", "") or "", "refund_id": obj.id}
         return {"type": event["type"], "intent_id": getattr(obj, "id", "")}
 
 

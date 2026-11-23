@@ -100,11 +100,12 @@ class OrderLocationView(APIView):
 
 
 class OrderPaymentsView(APIView):
-    """StartCardPayment. Returns the client secret for the checkout sheet."""
+    """StartCardPayment. Returns the client secret for the checkout sheet: 201 for a new payment, 200 when the
+    payer's unfinished payment is handed back to finish."""
 
     permission_classes = [AllowAny]
 
-    @extend_schema(request=s.StartPaymentSerializer, responses={201: OpenApiTypes.OBJECT})
+    @extend_schema(request=s.StartPaymentSerializer, responses={200: OpenApiTypes.OBJECT, 201: OpenApiTypes.OBJECT})
     def post(self, request, order_id):
         data = valid(s.StartPaymentSerializer, request)
         result = services.start_card_payment(caller_of(request), order_id, data.get("amount"), data.get("pickupCode"))
@@ -113,8 +114,9 @@ class OrderPaymentsView(APIView):
             "clientSecret": result["clientSecret"],
             "amountOwed": result["amountOwed"],
             "provider": result["provider"],
+            "resumed": result["resumed"],
         }
-        return Response(body, status=status.HTTP_201_CREATED)
+        return Response(body, status=status.HTTP_200_OK if result["resumed"] else status.HTTP_201_CREATED)
 
 
 class ConfirmPaymentView(APIView):
@@ -138,11 +140,13 @@ class PaymentWebhookView(APIView):
     @extend_schema(exclude=True)
     def post(self, request):
         event = get_payment_provider().parse_webhook(request.body, request.headers.get("Stripe-Signature", ""))
-        if event["type"].startswith("payment_intent.") and event["intent_id"]:
-            try:
+        try:
+            if event.get("refund_id"):  # refund.created / refund.updated / refund.failed
+                services.confirm_processor_refund(event["refund_id"])
+            elif event["type"].startswith("payment_intent.") and event["intent_id"]:
                 services.confirm_card_payment(event["intent_id"])
-            except NotFound:
-                pass  # an intent this node didn't create; acknowledge so Stripe stops retrying
+        except NotFound:
+            pass  # a payment or refund this node didn't create; acknowledge so Stripe stops retrying
         return Response({"received": True})
 
 
