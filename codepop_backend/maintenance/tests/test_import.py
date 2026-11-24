@@ -153,6 +153,10 @@ class ImportMaintenanceCsvTests(TestCase):
         self.assertEqual(MachineStatusLog.objects.count(), 0)
         self.assertEqual(CsvImport.objects.get().status, CsvImport.FAILED)
 
+    def test_a_date_that_does_not_exist_is_a_row_error(self):
+        rows = [(self.address, "soda_dispenser", "2025-01-15", "2025-02-30 09:00", "warning")]
+        self.assertEqual(self.errors_of(rows), [(2, "status_date")])
+
     def test_repair_end_needs_a_repair_start_before_it(self):
         self.assertEqual(self.errors_of([self.row("normal", 3), self.row("repair-end", 1)]), [(3, "status")])
 

@@ -3,6 +3,8 @@ from datetime import UTC, datetime, time
 from django.utils.dateparse import parse_date, parse_datetime
 from rest_framework import serializers
 
+from common.csv import CsvRowError
+
 from .models import MACHINE_STATUSES, MACHINE_TYPES
 
 
@@ -62,15 +64,18 @@ class PlanRepairRouteSerializer(serializers.Serializer):
     save = serializers.BooleanField(required=False, default=False)
 
 
-class CsvTextSerializer(serializers.Serializer):
+class MaintenanceCsvTextSerializer(serializers.Serializer):
     """A CSV file sent as text in JSON (ImportMaintenanceCSV from the app)."""
 
     fileName = serializers.CharField(max_length=255)
     content = serializers.CharField(allow_blank=True, trim_whitespace=False)
 
 
-class MaintenanceRowSerializer(serializers.Serializer):
-    """One line of a maintenance CSV (LLD ImportMaintenanceCSV step 2).
+def maintenance_row_check(context):
+    """Makes the check for one line of a maintenance CSV (LLD ImportMaintenanceCSV step 2).
+
+    A plain function, not a serializer: a serializer for every row was too slow for 10,000 rows.
+    It reports the first problem on a line.
 
     `context` holds the lookups built once per file, so checking a row never queries the database:
         stores  {lower-cased address: [Store, ...]} for active stores the caller may import for
@@ -78,50 +83,53 @@ class MaintenanceRowSerializer(serializers.Serializer):
         today   {store id: the store's local date}
         now     the time the import started
     """
+    stores_by_address, zones, today, now = context["stores"], context["zones"], context["today"], context["now"]
+    status_codes = ", ".join(s.replace("_", "-") for s in MACHINE_STATUSES)
 
-    store_address = serializers.CharField()
-    machine_type = serializers.CharField()
-    operational_date = serializers.DateField(input_formats=["%Y-%m-%d"])
-    status_date = serializers.CharField()
-    status = serializers.CharField()
-
-    def validate_store_address(self, value):
-        stores = self.context["stores"].get(" ".join(value.split()).lower(), [])
+    def check(row, line):
+        stores = stores_by_address.get(" ".join(row["store_address"].split()).lower(), [])
         if not stores:
-            raise serializers.ValidationError("None of your active stores has this address.")
+            raise CsvRowError("store_address", "None of your active stores has this address.")
         if len(stores) > 1:
-            raise serializers.ValidationError("More than one store has this address.")
-        return stores[0]
+            raise CsvRowError("store_address", "More than one store has this address.")
+        store = stores[0]
 
-    def validate_machine_type(self, value):
-        if value not in MACHINE_TYPES:
-            raise serializers.ValidationError(f"Use one of: {', '.join(MACHINE_TYPES)}.")
-        return value
+        if row["machine_type"] not in MACHINE_TYPES:
+            raise CsvRowError("machine_type", f"Use one of: {', '.join(MACHINE_TYPES)}.")
 
-    def validate_status(self, value):
-        status = value.lower().replace("-", "_")  # the file uses repair-start, the table repair_start
+        try:
+            operational = datetime.strptime(row["operational_date"], "%Y-%m-%d").date()
+        except ValueError:
+            raise CsvRowError("operational_date", "Use a date like 2026-11-01.") from None
+        if operational > today[store.id]:
+            raise CsvRowError("operational_date", "The date can't be in the future.")
+
+        status = row["status"].lower().replace("-", "_")  # the file uses repair-start, the table repair_start
         if status not in MACHINE_STATUSES:
-            codes = ", ".join(s.replace("_", "-") for s in MACHINE_STATUSES)
-            raise serializers.ValidationError(f"Use one of: {codes}.")
-        return status
+            raise CsvRowError("status", f"Use one of: {status_codes}.")
 
-    def validate(self, attrs):
-        store = attrs["store_address"]
-        zone = self.context["zones"][store.id]
-        if attrs["operational_date"] > self.context["today"][store.id]:
-            raise serializers.ValidationError({"operational_date": "The date can't be in the future."})
-
-        text = attrs["status_date"]
-        when = parse_datetime(text)
-        if when is None and (day := parse_date(text)) is not None:
-            when = datetime.combine(day, time.min)
+        zone = zones[store.id]
+        try:
+            when = parse_datetime(row["status_date"])
+            if when is None and (day := parse_date(row["status_date"])) is not None:
+                when = datetime.combine(day, time.min)
+        except ValueError:  # looks like a date but isn't one, such as 2026-02-30
+            when = None
         if when is None:
-            raise serializers.ValidationError({"status_date": "Use a date and time like 2026-11-01 14:30."})
+            raise CsvRowError("status_date", "Use a date and time like 2026-11-01 14:30.")
         if when.tzinfo is None:
             when = when.replace(tzinfo=zone)  # a time without a zone is the store's local time
-        if when > self.context["now"]:
-            raise serializers.ValidationError({"status_date": "The date can't be in the future."})
-        if when.astimezone(zone).date() < attrs["operational_date"]:
-            raise serializers.ValidationError({"status_date": "This is before the machine's operational date."})
-        attrs["status_date"] = when.astimezone(UTC)  # so adding a duration never shifts with daylight saving
-        return attrs
+        if when > now:
+            raise CsvRowError("status_date", "The date can't be in the future.")
+        if when.astimezone(zone).date() < operational:
+            raise CsvRowError("status_date", "This is before the machine's operational date.")
+
+        return {
+            "store_address": store,
+            "machine_type": row["machine_type"],
+            "operational_date": operational,
+            "status_date": when.astimezone(UTC),  # so adding a duration never shifts with daylight saving
+            "status": status,
+        }
+
+    return check

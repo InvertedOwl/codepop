@@ -709,7 +709,7 @@ def cancel_maintenance(caller, visit_id, reason):
 
 
 def _row_context(caller) -> dict:
-    """Lookups for MaintenanceRowSerializer, built once per file so checking a row never queries the database."""
+    """Lookups for maintenance_row_check, built once per file so checking a row never queries the database."""
     stores = Store.objects.filter(is_active=True)
     scope = stores_for(caller)
     if scope is not None:
@@ -850,7 +850,7 @@ def import_maintenance_csv(caller, upload) -> dict:
     Row problems fail the import and are returned in its `errors` as {line, field, message};
     nothing else is saved. Otherwise every new row is saved and the import succeeds.
     """
-    from .serializers import MaintenanceRowSerializer  # serializers imports the models, not this module
+    from .serializers import maintenance_row_check  # serializers imports the models, not this module
 
     if caller is None or caller.role not in SCHEDULE_ROLES:
         raise NotPermitted("Only repair staff can import maintenance records.", code="not_permitted")
@@ -858,7 +858,7 @@ def import_maintenance_csv(caller, upload) -> dict:
         csv_import = start_import(caller, CsvImport.MAINTENANCE, getattr(upload, "name", None))
         rows, errors = read_csv(upload, MAINTENANCE_CSV_HEADER)  # raises (and rolls back) for file problems
         rows_read = len(rows) + len(errors)
-        valid, row_errors = validate_rows(rows, MaintenanceRowSerializer, context=_row_context(caller))
+        valid, row_errors = validate_rows(rows, maintenance_row_check(_row_context(caller)))
         errors += row_errors
 
         by_machine = {}
