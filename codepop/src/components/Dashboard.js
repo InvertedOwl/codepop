@@ -1,17 +1,20 @@
 // Shared layout for staff dashboards (LLD "Dashboard layout" and "Navigation and access").
 //   StaffPage    checks the account may open the page, then shows which stores or region it covers.
-//   PanelGrid    lays out panels: two columns on wide screens, stacked cards on phones.
+//   PanelGrid    lays out panels: two columns on wide screens, stacked cards on phones. Each panel starts
+//                collapsed; its title (with an arrow) opens and closes it.
 //   Panel files  belong to their owners. Each one is a component that receives { covers }, and only its
 //                owner edits it. A panel that throws shows an error in its own card, not a blank dashboard.
-import React from 'react';
-import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import React, { useState } from 'react';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { useAccessibleInterfaces } from '../hooks/useAccessibleInterfaces';
-import { spacing } from '../theme';
+import { colors, spacing } from '../theme';
 import Button from './Button';
-import { Card, Muted, SectionTitle, Title } from './Card';
+import { Card, Muted, Title } from './Card';
 import { EmptyState, ErrorBanner, Loading, Notice } from './Feedback';
 import Screen from './Screen';
+import { Text } from './Text';
 
 const TWO_COLUMNS_FROM = 900;
 
@@ -65,15 +68,60 @@ export function PanelGrid({ panels, covers }) {
   const twoColumns = width >= TWO_COLUMNS_FROM;
   return (
     <View style={styles.grid}>
-      {panels.map(({ key, title, component: PanelBody }) => (
-        <Card key={key} style={twoColumns ? styles.half : styles.full}>
-          <SectionTitle>{title}</SectionTitle>
+      {panels.map(({ key, title, component }) => (
+        <CollapsiblePanel
+          key={key}
+          title={title}
+          component={component}
+          covers={covers}
+          style={twoColumns ? styles.half : styles.full}
+        />
+      ))}
+    </View>
+  );
+}
+
+// One panel card. It starts closed, and its content is only mounted (so its data is only loaded) the first
+// time it is opened. Closing it again just hides it, so nothing typed or loaded in it is lost.
+// The title is a heading holding a button (the accordion pattern), with its open state announced.
+function CollapsiblePanel({ title, component: PanelBody, covers, style }) {
+  const [open, setOpen] = useState(false);
+  const [everOpened, setEverOpened] = useState(false);
+  const toggle = () => {
+    setOpen((value) => !value);
+    setEverOpened(true);
+  };
+  return (
+    <Card style={style}>
+      <View accessibilityRole="header">
+        <Pressable
+          onPress={toggle}
+          accessibilityRole="button"
+          accessibilityLabel={title}
+          accessibilityState={{ expanded: open }}
+          aria-expanded={open}
+          accessibilityHint={open ? `Hides the ${title} section` : `Shows the ${title} section`}
+          style={({ pressed }) => [styles.panelHeader, pressed && styles.pressed]}
+        >
+          <MaterialCommunityIcons
+            name={open ? 'chevron-down' : 'chevron-right'}
+            size={24}
+            color={colors.pink}
+            aria-hidden
+            accessibilityElementsHidden
+            importantForAccessibility="no"
+          />
+          <Text style={styles.panelTitle}>{title}</Text>
+        </Pressable>
+      </View>
+      {everOpened ? (
+        <View style={open ? styles.panelBody : styles.hidden}>
           <PanelBoundary title={title}>
             <PanelBody covers={covers} />
           </PanelBoundary>
-        </Card>
-      ))}
-    </View>
+        </View>
+      ) : null}
+    </Card>
   );
 }
 
@@ -108,7 +156,13 @@ class PanelBoundary extends React.Component {
 
 const styles = StyleSheet.create({
   wide: { maxWidth: 1200 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
+  // flex-start: a closed panel stays short instead of stretching to an open neighbor's height.
+  grid: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: spacing.md },
   full: { width: '100%' },
   half: { flexBasis: '48%', flexGrow: 1 },
+  panelHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, minHeight: 44 },
+  panelTitle: { fontSize: 18, fontWeight: '700', color: colors.text },
+  pressed: { opacity: 0.6 },
+  panelBody: { gap: spacing.sm },
+  hidden: { display: 'none' },
 });
