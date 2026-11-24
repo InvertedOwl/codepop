@@ -14,6 +14,7 @@ api_v1 = [
     path("", include("maintenance.urls")),
     path("", include("forecasting.urls")),
     path("", include("notifications.urls")),
+    path("", include("common.urls")),
 ]
 
 urlpatterns = [

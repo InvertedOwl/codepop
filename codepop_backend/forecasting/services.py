@@ -34,6 +34,7 @@ from common.csv import error, finish_import, read_csv, start_import, validate_ro
 from common.errors import Conflict, InvalidInput, NotFound, NotPermitted, ProviderUnavailable, ServiceError
 from common.geo import haversine_miles
 from common.models import CsvImport
+from common.outbox import CREATE, record_changes
 from common.sync import delete_synced
 from users import roles
 from users.models import Store, SupplyHub
@@ -157,7 +158,7 @@ def _save_records(csv_import, valid) -> list:
         unique_fields=["store", "ingredient", "date"],
         update_fields=["quantity_used", "csv_import", "updated_at", "version", "origin_node"],
     )
-    # TODO(Sprint 2, Dev A): bulk writes skip SyncedModel.save(); they need the outbox's bulk helper.
+    record_changes(records, CREATE)  # bulk_create skips save(); the receiver treats it as an upsert
     return records
 
 
@@ -342,7 +343,7 @@ def run_supply_forecast(caller, store_ids=None, ingredient_ids=None, import_id=N
                 rows.append(row)
     with transaction.atomic():
         SupplyForecast.objects.bulk_create(rows, batch_size=BULK_BATCH_SIZE)
-        # TODO(Sprint 2, Dev A): bulk writes skip SyncedModel.save(); they need the outbox's bulk helper.
+        record_changes(rows, CREATE)  # bulk_create skips save()
     return {"seriesForecast": len(accuracy), "skipped": skipped, "accuracy": accuracy, "createdAt": run_at}
 
 

@@ -431,7 +431,7 @@ class RequestSuppliesTests(InventoryTestCase):
         self.assertEqual((result["logisticsManagersNotified"], result["superAdminsNotified"]), (1, 0))
         self.assertEqual([(i["name"], i["quantity"]) for i in result["items"]], [("Coke", Decimal("30"))])
         self.assertEqual(audit.call_args.args[1], "supply request created")
-        self.assertEqual(audit.call_args.kwargs["details"]["requestId"], str(result["requestId"]))
+        self.assertEqual(result["requestId"], audit.return_value.id)  # the request id is the audit entry's id
         self.assertEqual(notify.call_args.args[0], [self.logistics])
         self.assertIn("Big game Friday", notify.call_args.args[2])
         self.assertEqual(self.quantity(self.i["coke"]), Decimal("100"))  # nothing reserved or moved

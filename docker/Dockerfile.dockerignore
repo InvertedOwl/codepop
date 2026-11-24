@@ -1,0 +1,8 @@
+# Build context is the repository root; the image only needs the backend and its requirements.
+*
+!requirements/
+!codepop_backend/
+!docker/node-entrypoint.sh
+codepop_backend/.env
+codepop_backend/.node_keys/
+**/__pycache__/

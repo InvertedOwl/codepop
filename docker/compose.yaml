@@ -1,0 +1,124 @@
+# Three CodePop nodes on one computer: two Region C stores and the Region C supply hub
+# (ADR 006). Each node has its own database, web server and Celery worker (which also runs the sync
+# every 2 seconds). Start everything from the repository root:
+#
+#     docker compose -f docker/compose.yaml up --build
+#
+# Store 1 answers on http://localhost:8000, so the app works with no changes. See docker/README.md.
+
+x-node-env: &node-env
+  DJANGO_SETTINGS_MODULE: codepop_backend.settings.dev
+  DJANGO_DEBUG: "true"
+  DJANGO_SECRET_KEY: docker-dev-only-not-secret
+  # Every node must share these two, or nodes can't read each other's encrypted fields.
+  FIELD_ENCRYPTION_KEY: Vw2nY8m3cJ0g6a1Hk5Zq9rT4uX7bL2dF8sE1pN6oQ3I=
+  EMAIL_HASH_KEY: dev-only-email-hash-key
+  NODE_ID: 7c0d0de0-0000-4000-8000-00000000c0de  # used while seeding; NODE_ID_FILE wins afterwards
+  NODE_ID_FILE: /state/node_id
+  NODE_PRIVATE_KEY_FILE: /state/node_key.pem
+  SEED_PASSWORD: CodePop-dev-2026!
+  PAYMENT_PROVIDER: fake
+  SYNC_INTERVAL_SECONDS: "2"
+
+x-node: &node
+  build:
+    context: ..
+    dockerfile: docker/Dockerfile
+  image: codepop-node:dev
+  restart: unless-stopped
+
+x-db: &db
+  image: postgres:16
+  environment:
+    POSTGRES_USER: postgres
+    POSTGRES_PASSWORD: password
+    POSTGRES_DB: codepop
+  restart: unless-stopped
+
+services:
+  redis:
+    image: redis:7
+    restart: unless-stopped
+
+  # ---- Store 1: CodePop Logan Main (seeds the data the others copy) ----
+  db1:
+    <<: *db
+    volumes: [db1:/var/lib/postgresql/data]
+  store1:
+    <<: *node
+    environment: &store1-env
+      <<: *node-env
+      NODE_NAME: "store:CodePop Logan Main"
+      NODE_SEEDS: "true"
+      DATABASE_URL: postgres://postgres:password@db1:5432/codepop
+      REDIS_URL: redis://redis:6379/1
+      NODE_URLS: "store:CodePop North Logan=http://store2:8000,hub:C=http://hubc:8000"
+    volumes: [state1:/state, shared:/shared]
+    ports: ["8000:8000"]
+    depends_on: [db1, redis]
+  worker1:
+    <<: *node
+    command: ["celery", "-A", "codepop_backend", "worker", "-B", "-l", "info", "--concurrency", "2"]
+    environment:
+      <<: *store1-env
+      WAIT_ONLY: "true"
+    volumes: [state1:/state, shared:/shared]
+    depends_on: [store1]
+
+  # ---- Store 2: CodePop North Logan ----
+  db2:
+    <<: *db
+    volumes: [db2:/var/lib/postgresql/data]
+  store2:
+    <<: *node
+    environment: &store2-env
+      <<: *node-env
+      NODE_NAME: "store:CodePop North Logan"
+      DATABASE_URL: postgres://postgres:password@db2:5432/codepop
+      REDIS_URL: redis://redis:6379/2
+      NODE_URLS: "store:CodePop Logan Main=http://store1:8000,hub:C=http://hubc:8000"
+    volumes: [state2:/state, shared:/shared]
+    ports: ["8001:8000"]
+    depends_on: [db2, redis]
+  worker2:
+    <<: *node
+    command: ["celery", "-A", "codepop_backend", "worker", "-B", "-l", "info", "--concurrency", "2"]
+    environment:
+      <<: *store2-env
+      WAIT_ONLY: "true"
+    volumes: [state2:/state, shared:/shared]
+    depends_on: [store2]
+
+  # ---- Region C supply hub (relays changes to other regions' hubs once they exist) ----
+  dbc:
+    <<: *db
+    volumes: [dbc:/var/lib/postgresql/data]
+  hubc:
+    <<: *node
+    environment: &hubc-env
+      <<: *node-env
+      NODE_NAME: "hub:C"
+      DATABASE_URL: postgres://postgres:password@dbc:5432/codepop
+      REDIS_URL: redis://redis:6379/3
+      NODE_URLS: "store:CodePop Logan Main=http://store1:8000,store:CodePop North Logan=http://store2:8000"
+      SYNC_RELAY: "true"
+    volumes: [statec:/state, shared:/shared]
+    ports: ["8002:8000"]
+    depends_on: [dbc, redis]
+  workerc:
+    <<: *node
+    command: ["celery", "-A", "codepop_backend", "worker", "-B", "-l", "info", "--concurrency", "2"]
+    environment:
+      <<: *hubc-env
+      WAIT_ONLY: "true"
+    volumes: [statec:/state, shared:/shared]
+    depends_on: [hubc]
+
+volumes:
+  db1:
+  db2:
+  dbc:
+  state1:
+  state2:
+  statec:
+  shared:

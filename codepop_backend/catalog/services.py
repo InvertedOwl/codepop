@@ -806,23 +806,21 @@ def request_supplies(caller, *, store_id, items, needed_by=None, notes=None):
     if notes and len(notes) > MAX_SUPPLY_REQUEST_NOTES:
         raise InvalidInput(f"Notes can be at most {MAX_SUPPLY_REQUEST_NOTES} characters.", code="notes_too_long")
 
-    # TODO(Sprint 2, Dev A): use the auditLog entry's id as the request id once events.audit() returns it.
-    request_id = uuid.uuid4()
     item_list = [
         {"ingredientId": ingredient.id, "name": ingredient.name, "unit": ingredient.unit, "quantity": quantity}
         for ingredient, quantity in lines
     ]
-    events.audit(
+    entry = events.audit(
         caller,
         "supply request created",
         store,
         details={
-            "requestId": str(request_id),
             "items": [{"ingredientId": str(i["ingredientId"]), "quantity": str(i["quantity"])} for i in item_list],
             "neededBy": needed_by.isoformat() if needed_by else None,
             "notes": notes,
         },
     )
+    request_id = entry.id  # the auditLog entry is the request's record
 
     logistics = _logistics_managers_for(store.region_id)
     recipients = logistics or _super_admins()

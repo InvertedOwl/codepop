@@ -14,4 +14,23 @@ of its own), and declare its schedule here. `common.scheduling` picks it up; not
     }
 """
 
-PERIODIC_TASKS: dict = {}
+from celery import shared_task
+from django.conf import settings
+
+
+@shared_task(ignore_result=True)
+def sync_push():
+    """Send the outbox to peers and retry held changes (common/sync_engine.py)."""
+    from . import sync_engine
+
+    sync_engine.push_all()
+
+
+PERIODIC_TASKS: dict = {
+    # LLD Store-to-store sync: "Every second or two, the Celery worker sends the new rows".
+    "common.sync_push": {
+        "task": "common.tasks.sync_push",
+        "schedule": settings.SYNC_INTERVAL_SECONDS,
+        "options": {"expires": settings.SYNC_INTERVAL_SECONDS * 2},  # a late run is skipped, not stacked
+    },
+}
