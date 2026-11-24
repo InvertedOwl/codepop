@@ -1,11 +1,12 @@
-"""Sync contracts other apps call (Platform, Dev A). Phase 0 stubs with final signatures.
+"""Sync contracts other apps call (Platform, Dev A).
 
-    delete_synced(obj)                  delete a synced row so the delete reaches other nodes
-    known_store_fan_out(user, fetch)    run a read at each of the user's known stores and merge
-    node_reconnected                    signal sent when this node gets back online
+    delete_synced(obj)                          delete a synced row so the delete reaches other nodes
+    known_store_fan_out(user, fetch, **params)  run a read at each of the user's known stores and merge
+    fan_out_query                               decorator that lets a fetch function run on other nodes
+    known_store_ids(user)                       the user's known stores (LLD User Management intro)
+    node_reconnected                            signal sent when this node gets back online
 
-delete_synced is real (Sprint 2 week 1). The fan-out and reconnect hook get their bodies with the
-outbox worker in week 2. Callers do not change.
+The worker that moves changes between nodes is in common/sync_engine.py.
 """
 
 from collections.abc import Callable
@@ -23,7 +24,7 @@ from .clock import clock
 node_reconnected = Signal()
 
 
-def delete_synced(obj) -> None:
+def delete_synced(obj, *, version=None) -> None:
     """Delete a synced row (preference, favorite, order item ...) so the delete reaches other nodes.
 
     Use this (or plain `obj.delete()`, which calls it for any SyncedModel) instead of
@@ -36,6 +37,8 @@ def delete_synced(obj) -> None:
       - a tombstone for this row and for every synced row the cascade removes, all with the
         version of this delete
       - the delete itself
+
+    `version` is only passed by the sync engine, to apply a peer's delete with the peer's version.
     """
     from .models import SyncedModel
     from .outbox import DELETE, is_applying_remote, record_change
@@ -45,7 +48,7 @@ def delete_synced(obj) -> None:
         return
     using = router.db_for_write(type(obj), instance=obj)
     with transaction.atomic(using=using):
-        version = clock.now()
+        version = version if version is not None else clock.now()
         collector = Collector(using=using)
         collector.collect([obj])
         removed = [inst for instances in collector.data.values() for inst in instances]
@@ -84,16 +87,117 @@ class FanOutResult:
     unreachable_store_ids: list = field(default_factory=list)
 
 
-def known_store_fan_out(user, fetch: Callable[[object], list]) -> FanOutResult:
-    """Run `fetch(store_id)` at each of `user`'s known stores and merge the results.
+_FAN_OUT_QUERIES: dict[str, Callable] = {}
 
-    `fetch` receives the store id and returns a list of items (already serialized). Stores that
-    don't answer in time are listed in `unreachable_store_ids` (LLD GetOrderHistory).
 
-    Phase 0 stub: only this node is asked.
+def fan_out_query(fetch: Callable) -> Callable:
+    """Register a fetch function so other nodes may run it for this node (POST /api/v1/sync/query/).
+
+        @fan_out_query
+        def order_history_at(store_id, user, *, limit=50):
+            return [order_to_dict(o) for o in Order.objects.filter(store_id=store_id, user=user)[:limit]]
+
+        result = known_store_fan_out(user, order_history_at, limit=50)
+
+    A registered fetch is called as fetch(store_id, user, **params), on whichever node holds the store's
+    data; params must be JSON values. Only registered functions can be run by another node.
     """
-    # TODO(Sprint 2, Dev A): ask every known store's node in parallel, with a timeout.
+    name = f"{fetch.__module__}.{fetch.__qualname__}"
+    _FAN_OUT_QUERIES[name] = fetch
+    fetch.fan_out_name = name
+    return fetch
+
+
+def fan_out_query_named(name: str) -> Callable | None:
+    return _FAN_OUT_QUERIES.get(name)
+
+
+def known_store_ids(user) -> list:
+    """LLD User Management: the store of the node handling the request, the user's homeStoreId, their
+    StaffAssignment stores, and, for a logistics_manager, every store in their region. In that order,
+    without repeats."""
+    from users import roles
+    from users.models import Node, StaffAssignment, Store
+
+    ids = []
+
+    def add(store_id):
+        if store_id and store_id not in ids:
+            ids.append(store_id)
+
+    add(Node.objects.filter(id=settings.NODE_ID).values_list("store_id", flat=True).first())
+    if user is None:
+        return ids
+    add(user.home_store_id)
+    for store_id in StaffAssignment.objects.filter(user=user).values_list("store_id", flat=True):
+        add(store_id)
+    if user.role == roles.LOGISTICS_MANAGER and user.region_id:
+        # TODO(Sprint 3): the region's supply hub node too (LLD known stores); fetch takes a store id today.
+        for store_id in Store.objects.filter(region_id=user.region_id).values_list("id", flat=True):
+            add(store_id)
+    return ids
+
+
+def known_store_fan_out(user, fetch: Callable, **params) -> FanOutResult:
+    """Run `fetch` at each of `user`'s known stores and merge the results (LLD GetOrderHistory,
+    GetNotifications, GetChatMessages).
+
+    For each store: this node answers if it is the store, otherwise the store's own node is asked (all in
+    parallel, each with settings.SYNC_TIMEOUT_SECONDS). If that node can't be reached, this node answers
+    from its backup copy when it is one of the store's peers. Otherwise the store is listed in
+    `unreachable_store_ids`.
+
+    `fetch` registered with @fan_out_query is called as fetch(store_id, user, **params) and can run on
+    other nodes. A plain function is called as fetch(store_id) and only on this node, so stores held
+    only elsewhere are listed as unreachable.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+
     from users.models import Node
 
-    store_id = Node.objects.filter(id=settings.NODE_ID).values_list("store_id", flat=True).first()
-    return FanOutResult(items=list(fetch(store_id)))
+    from . import sync_config
+    from .sync_transport import PeerUnreachable, post
+
+    remote_name = getattr(fetch, "fan_out_name", None)
+
+    def run_here(store_id):
+        return list(fetch(store_id, user, **params) if remote_name else fetch(store_id))
+
+    store_ids = known_store_ids(user)
+    me = sync_config.this_node()
+    held_here = {p.store_id for p in sync_config.peers() if p.store_id and p.region_id == me.region_id}
+    book = sync_config.address_book()
+    owners = {str(s): str(n) for s, n in Node.objects.filter(store_id__in=store_ids).values_list("store_id", "id")}
+
+    result = FanOutResult()
+    remote = {}
+    for store_id in store_ids:
+        url = book.get(owners.get(str(store_id), ""))
+        if str(store_id) == str(me.store_id):
+            result.items.extend(run_here(store_id))
+        elif remote_name and url:
+            remote[store_id] = url
+        elif str(store_id) in held_here:
+            result.items.extend(run_here(store_id))
+        else:
+            result.unreachable_store_ids.append(store_id)
+
+    def ask(store_id, url):
+        body = {"query": remote_name, "storeId": str(store_id), "userId": str(user.id) if user else None}
+        return post(url, QUERY_PATH, {**body, "params": params}).get("items", [])
+
+    if remote:
+        with ThreadPoolExecutor(max_workers=min(8, len(remote))) as pool:
+            futures = {store_id: pool.submit(ask, store_id, url) for store_id, url in remote.items()}
+            for store_id, future in futures.items():
+                try:
+                    result.items.extend(future.result())
+                except PeerUnreachable:
+                    if str(store_id) in held_here:
+                        result.items.extend(run_here(store_id))
+                    else:
+                        result.unreachable_store_ids.append(store_id)
+    return result
+
+
+QUERY_PATH = "/api/v1/sync/query/"

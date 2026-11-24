@@ -62,7 +62,11 @@ Inside each app:
 - **Every `save()` of a synced row writes a `syncOutbox` row** in the same transaction (`common/outbox.py`).
   `bulk_create()` and `queryset.update()` skip it: call `stamp_sync_fields()` on each object first and
   `common.outbox.record_changes(objs, "create" | "update")` after, or the change never leaves this node.
-  A new synced table also needs a row in `common/sync_tiers.py` (a test fails until it has one).
+  Over 200 objects, `record_changes` saves one `syncBulkChange` row and the sync worker writes the outbox
+  rows later, so big imports stay fast. A new synced table also needs a row in `common/sync_tiers.py`.
+- **Sync worker:** `common/sync_engine.py` sends the outbox to peers every 2 s (Celery `common.sync_push`, or
+  `manage.py sync_loop` without Celery) and applies their batches. A single dev node has no peers
+  (`NODE_URLS` empty) and just clears its outbox. Three nodes: `docker/README.md`.
 - **Another slice's data:** call its contract function (table below), never its models or tables.
 - **CSV imports:** `common.csv` (`start_import`, `read_csv`, `validate_rows`, `finish_import`), errors as `{line, field, message}`.
 
@@ -75,6 +79,8 @@ python manage.py runserver 0.0.0.0:8000
 ruff check . && black --check .       # lint (config in /pyproject.toml)
 python manage.py makemigrations <app> # only the app's owner creates its migrations
 celery -A codepop_backend worker -B -l info   # background + scheduled jobs; needs Redis (Windows: add --pool=solo)
+python manage.py sync_loop            # the sync worker alone, without Celery (multi-node demos)
+docker compose -f ../docker/compose.yaml up --build   # three nodes that sync (docker/README.md)
 ```
 
 Tests run Celery jobs inline (`CELERY_TASK_ALWAYS_EAGER`), so `manage.py test` never needs Redis.
@@ -110,7 +116,7 @@ them in. Changing a signature is its own merge request (stub + tests only), tagg
 | `maintenance.services.store_can_fill_orders(store_id)` | E → C |
 | `orders.services.create_order(..., original_order_id=...)`, `refund_payment`, `update_order` | C → E |
 | `common.csv` (`CsvImport`, `read_csv`, `validate_rows`, ...) | A → D, E |
-| `common.sync` (`delete_synced`, `known_store_fan_out`, `node_reconnected`) | A → B, C |
+| `common.sync` (`delete_synced`, `known_store_fan_out(user, fetch, **params)`, `@fan_out_query`, `known_store_ids`, `node_reconnected`) | A → B, C, F |
 | `common.events.audit(...)` | A → everyone |
 | `common/providers/ai.py`, `push.py`, `email.py` | A stubs → F (ai, push), B (email) |
 

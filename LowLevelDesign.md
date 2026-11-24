@@ -402,7 +402,7 @@ Sprint assignments are provisional. If the team identifies a dependency that pre
 ## 5. Scope Notes and Open Decisions
 
 - The team should confirm the exact sprint lengths and distribute ownership based on available time and team capacity.
-- The deployment model for shared application services, local store systems, and regional synchronization must be agreed upon before implementation details are finalized.
+- **Decided (Sprint 2):** for development and demos, three nodes (two Region C stores and the Region C supply hub) run on one computer with Docker Compose, and the same nodes can run without Docker using ordinary `manage.py` commands. A one-command demo mode without Docker, for the team that follows the user manual, is planned for later. Production stays one node per store and hub, as in the Deployment plan.
 - The technology and provider choices for payments, geolocation, AI services, and notifications should follow the team's approved architecture decisions.
 - The Requirements Document includes both customer-facing features and operational requirements for inventory, regional supply, machine maintenance, CSV imports, and offline operation. These operational requirements must remain part of the task backlog even when the example outline emphasizes customer-facing pages.
 - Any differences between the Low-Level Design and the Requirements Document should be resolved in favor of the approved requirements, or explicitly reviewed and agreed upon by the team.
@@ -1837,7 +1837,15 @@ One row per peer this node sends changes to.
 | lastContactAt     | TIMESTAMPTZ | nullable                         |
 
 - `lastAckedSequence` is the highest `syncOutbox.sequence` the peer has confirmed receiving. The background worker sends the peer every outbox row after it that the peer should receive, based on the row's sync tier.
-- `lastContactAt` shows how long a peer has been unreachable.
+- `lastContactAt` shows how long a peer has been unreachable. An idle peer is sent an empty batch every few seconds, so this stays current. When no peer has been reached for 15 seconds and one answers again, the node treats it as reconnecting (see `ProcessQueuedPayments`).
+
+#### Sync engine working tables
+
+Two more tables hold the sync worker's own work in progress. Like `syncOutbox`, they are not synced and have no sync fields.
+
+- **`syncHeldChange`** (`id`, `change` JSONB, `fromNodeId` FK → `node.id`, `error`, `attempts`, `receivedAt`): an incoming change that could not be applied yet because a row it refers to has not arrived, or because a unique value clashes (see Sync order and Unique fields on global tables). It is retried on every run of the worker and deleted once it applies.
+- **`syncBulkChange`** (`id`, `entityType`, `entityIds` JSONB, `operation`, `createdAt`): a bulk write of more than 200 rows (a CSV import, a forecast run) saves this one row in its transaction instead of one outbox row per row, so a 10,000-row import stays under 2 seconds. The worker turns it into outbox rows and deletes it in one transaction on its next run.
+- `syncOutbox` also has a hidden `xact_id` column (the PostgreSQL transaction that wrote the row). The worker only sends rows whose transaction is older than every transaction still running, so a row that got a lower `sequence` but committed later is never skipped.
 
 ### Module functions
 
@@ -3383,6 +3391,9 @@ sends the new rows in a batch to the other stores in the region. This keeps the 
 * Changes going to other regions are passed along by a few relay nodes (the regional supply hubs), so a store never has to talk to every store in the country. This can take longer than 5 seconds, which is alright for stuff like profile edits.
 * Stores never have to lock each other's data. Every row has an ID no other store can create, and every change has a version number.
 * Each store's own data is also backed up to at least two other stores in its region. This happens in the background so it won't slow down orders.
+* Nodes send batches to each other at `POST /api/v1/sync/batch/`. Each request is signed with the sending node's key, and each change inside it keeps the signature of the node that made it, so a relay can pass changes on but can't alter them. Requests older than two minutes are refused, so a captured one can't be replayed.
+* Which peers a node sends to, and their addresses, are set in its configuration (`NODE_URLS`, `SYNC_PEERS`); supply hubs also set `SYNC_RELAY`.
+* Reads across a user's known stores (order history, notifications, support tickets) ask each store's node at `POST /api/v1/sync/query/`, in parallel with a 3-second limit. If a store's node doesn't answer, a peer holding its backup copy answers instead.
 
 ### Offline stores
 
@@ -3584,7 +3595,7 @@ The old design deployed one central Django server and one database to the cloud.
 * **Version control:** Git with our GitLab repo. Each person works on their own branch and opens a merge request into `master`, same as we've done for the docs.
 * **Local setup:** each developer follows the README: Python virtual environment, PostgreSQL, Django, and `npm` for the front end, plus the Android emulator for testing the app.
 * **New tools:** developers also install Redis and Celery locally, since the sync, CSV imports, and forecasting run in the background worker.
-* **Testing sync locally:** a developer can run two or three store nodes on one computer (each with its own database and port) to test store-to-store sync without needing a real network.
+* **Testing sync locally:** `docker/compose.yaml` runs three nodes on one computer (two Region C stores and the Region C hub, each with its own database, web server and Celery worker). Every node starts from a copy of the same seeded database, `manage.py sync_dev become` tells each copy which node it is, and `manage.py sync_dev trust` trades the nodes' public keys. The same commands work without Docker (`docker/README.md`).
 * **Dependencies:** `pip` and `requirements.txt` for python, `npm` for the front end. Anyone who adds a package updates the requirements file and pushes it.
 * **Why:** this matches how the team already works, so there's nothing new to learn except Redis and Celery.
 

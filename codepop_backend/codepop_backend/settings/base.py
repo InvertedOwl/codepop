@@ -115,8 +115,12 @@ REQUIRE_EMAIL_CONFIRMATION = env.bool("REQUIRE_EMAIL_CONFIRMATION", default=Fals
 # ---------------------------------------------------------------------------
 # Node identity (every store and supply hub runs its own node)
 # ---------------------------------------------------------------------------
-# UUID of the `node` row this server is. `manage.py seed` creates it.
-NODE_ID = env("NODE_ID")
+# UUID of the `node` row this server is. `manage.py seed` creates it. A multi-node setup can instead name a
+# file holding the id (NODE_ID_FILE), which `manage.py sync_dev become` writes; the file wins when it exists.
+NODE_ID_FILE = env("NODE_ID_FILE", default="")
+NODE_ID = Path(NODE_ID_FILE).read_text().strip() if NODE_ID_FILE and Path(NODE_ID_FILE).exists() else env("NODE_ID")
+# This node's private signing key (users.keys). Empty: codepop_backend/.node_keys/<NODE_ID>.pem.
+NODE_PRIVATE_KEY_FILE = env("NODE_PRIVATE_KEY_FILE", default="")
 # Sales tax rate for this node's store (Order service: tax lives in node config).
 STORE_TAX_RATE = env.float("STORE_TAX_RATE", default=0.0725)
 
@@ -146,6 +150,25 @@ CELERY_TIMEZONE = "UTC"  # same as TIME_ZONE (LLD Conventions)
 CELERY_TASK_ACKS_LATE = True  # a job that dies mid-run is retried, so every job must be safe to repeat
 CELERY_WORKER_PREFETCH_MULTIPLIER = 1
 CELERY_TASK_ALWAYS_EAGER = env.bool("CELERY_TASK_ALWAYS_EAGER", default=False)  # run jobs inline, no Redis
+
+# ---------------------------------------------------------------------------
+# Store-to-store sync (common/sync_*.py). A node with no NODE_URLS has no peers: it works on its own and
+# its outbox is cleared without sending (a single development node).
+# ---------------------------------------------------------------------------
+# Address book of the other nodes this node can reach, as comma-separated <node>=<base url> pairs.
+# <node> is a node id, `store:<store name>` or `hub:<region letter>`, e.g.
+#   NODE_URLS=store:CodePop Logan Main=http://store2:8000,hub:C=http://hubc:8000
+NODE_URLS = env("NODE_URLS", default="")
+# Which of those nodes this node sends its changes to (same <node> forms). Empty: every node in NODE_URLS.
+SYNC_PEERS = env.list("SYNC_PEERS", default=[])
+# Supply hubs relay global and shipment changes to the other regions' hubs (LLD Store-to-store sync).
+SYNC_RELAY = env.bool("SYNC_RELAY", default=False)
+SYNC_INTERVAL_SECONDS = env.float("SYNC_INTERVAL_SECONDS", default=2.0)  # LLD: "every second or two"
+SYNC_BATCH_SIZE = env.int("SYNC_BATCH_SIZE", default=500)
+SYNC_TIMEOUT_SECONDS = env.float("SYNC_TIMEOUT_SECONDS", default=3.0)  # one push or fan-out request
+SYNC_OFFLINE_AFTER_SECONDS = env.float("SYNC_OFFLINE_AFTER_SECONDS", default=15.0)  # no peer reached for this long
+SYNC_REQUEST_MAX_AGE_SECONDS = 120  # a signed node-to-node request older than this is refused (replays)
+SYNC_TRANSPORT = "common.sync_transport.http_post"  # tests swap in a fake
 
 # ---------------------------------------------------------------------------
 # REST API

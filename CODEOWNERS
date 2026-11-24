@@ -11,6 +11,7 @@
 /codepop_backend/codepop_backend/ @dev-a
 /requirements/ @dev-a
 /.gitlab-ci.yml @dev-a
+/docker/ @dev-a
 /CODEOWNERS @dev-a
 /CLAUDE.md @dev-a
 /.claude/ @dev-a

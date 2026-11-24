@@ -25,6 +25,7 @@ from common.csv import error as csv_error
 from common.csv import finish_import, read_csv, start_import, validate_rows
 from common.errors import Conflict, InvalidInput, NotFound, NotPermitted
 from common.models import CsvImport
+from common.outbox import CREATE, record_changes
 from notifications import services as notifications
 from users import roles
 from users.models import Store
@@ -821,7 +822,7 @@ def _write_maintenance_rows(csv_import, by_machine, existing) -> dict:
     for log in logs:
         log.stamp_sync_fields()
     MachineStatusLog.objects.bulk_create(logs, batch_size=BULK_BATCH_SIZE)
-    # TODO(Sprint 2, Dev A): bulk writes skip SyncedModel.save(); they need the outbox's bulk helper.
+    record_changes(logs, CREATE)  # bulk_create skips save()
     # TODO(Sprint 3): rows for other stores go to each store's node instead of being written here.
     return counts
 

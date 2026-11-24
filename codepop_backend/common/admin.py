@@ -2,7 +2,7 @@
 
 from django.contrib import admin
 
-from .models import AuditLog, SyncOutbox, SyncPeerState, SyncTombstone
+from .models import AuditLog, SyncBulkChange, SyncHeldChange, SyncOutbox, SyncPeerState, SyncTombstone
 
 
 class ReadOnlyAdmin(admin.ModelAdmin):
@@ -32,6 +32,16 @@ class SyncTombstoneAdmin(ReadOnlyAdmin):
 @admin.register(SyncPeerState)
 class SyncPeerStateAdmin(ReadOnlyAdmin):
     list_display = ("peer_node", "last_acked_sequence", "last_contact_at")
+
+
+@admin.register(SyncHeldChange)
+class SyncHeldChangeAdmin(ReadOnlyAdmin):
+    list_display = ("received_at", "__str__", "from_node", "attempts", "error")
+
+
+@admin.register(SyncBulkChange)
+class SyncBulkChangeAdmin(ReadOnlyAdmin):
+    list_display = ("created_at", "entity_type", "operation", "__str__")
 
 
 @admin.register(AuditLog)

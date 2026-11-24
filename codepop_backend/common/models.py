@@ -225,6 +225,49 @@ class SyncPeerState(models.Model):
         return f"peer {self.peer_node_id} acked #{self.last_acked_sequence}"
 
 
+class SyncHeldChange(models.Model):
+    """An incoming change that could not be applied yet because a row it refers to has not arrived
+    (LLD Conventions > Sync order: "held and retried with a later batch"). Not in the LLD's table list:
+    it is the sync engine's own working storage, like a queue, and is never synced."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    change = models.JSONField()  # the change exactly as received, signature included
+    from_node = models.ForeignKey("users.Node", on_delete=models.PROTECT, related_name="+")
+    error = models.TextField()
+    attempts = models.PositiveIntegerField(default=1)
+    received_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        db_table = "syncHeldChange"
+        ordering = ["received_at"]
+
+    def __str__(self):
+        return f"held {self.change.get('operation')} {self.change.get('entityType')} {self.change.get('entityId')}"
+
+
+class SyncBulkChange(models.Model):
+    """A large bulk write (a CSV import, a forecast run) whose outbox rows the sync worker writes later.
+
+    Signing and saving 10,000 outbox rows takes longer than the import itself is allowed to (LLD: 10,000
+    rows in under 2 seconds), so `common.outbox.record_changes` saves this one row instead, in the same
+    transaction as the bulk write. The worker turns it into outbox rows (and deletes it) in one
+    transaction, so no change is lost even if a process dies in between. Engine working storage, like
+    syncHeldChange: not in the LLD's table list and never synced."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    entity_type = models.CharField(max_length=64)
+    entity_ids = models.JSONField()  # list of row ids (strings)
+    operation = models.CharField(max_length=6, choices=SyncOutbox.OPERATIONS)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        db_table = "syncBulkChange"
+        ordering = ["created_at"]
+
+    def __str__(self):
+        return f"{len(self.entity_ids)} {self.entity_type} {self.operation}s waiting for the outbox"
+
+
 class AuditLog(SyncedModel):
     """LLD auditLog: append-only record of sensitive actions. Write it with common.events.audit().
 
