@@ -306,6 +306,547 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/forecasting/forecast-runs/:
+    post:
+      operationId: v1_forecasting_forecast_runs_create
+      description: 'RunSupplyForecast, started from the supply dashboard. Queued in
+        the worker: 202, then poll GET forecasts.'
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ForecastRunRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ForecastRunRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ForecastRunRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/forecasting/forecasts/:
+    get:
+      operationId: v1_forecasting_forecasts_retrieve
+      description: GetSupplyForecast.
+      parameters:
+      - in: query
+        name: endDate
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: groupBy
+        schema:
+          type: string
+          minLength: 1
+          default: day
+      - in: query
+        name: ingredientIds
+        schema:
+          type: string
+          minLength: 1
+        description: Comma-separated ingredient ids
+      - in: query
+        name: startDate
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: storeId
+        schema:
+          type: string
+          format: uuid
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/forecasting/supply-schedules/:
+    get:
+      operationId: v1_forecasting_supply_schedules_retrieve
+      description: GetSupplySchedules (GET) and SaveSupplySchedule for a new schedule
+        (POST).
+      parameters:
+      - in: query
+        name: ingredientIds
+        schema:
+          type: string
+          minLength: 1
+        description: Comma-separated ingredient ids
+      - in: query
+        name: storeId
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: supplyHubId
+        schema:
+          type: string
+          format: uuid
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: v1_forecasting_supply_schedules_create
+      description: GetSupplySchedules (GET) and SaveSupplySchedule for a new schedule
+        (POST).
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveScheduleRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SaveScheduleRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SaveScheduleRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/forecasting/supply-schedules/{schedule_id}/:
+    put:
+      operationId: v1_forecasting_supply_schedules_update
+      description: SaveSupplySchedule for an existing schedule (PUT) and DeleteSupplySchedule
+        (DELETE).
+      parameters:
+      - in: path
+        name: schedule_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveScheduleRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SaveScheduleRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SaveScheduleRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    delete:
+      operationId: v1_forecasting_supply_schedules_destroy
+      description: SaveSupplySchedule for an existing schedule (PUT) and DeleteSupplySchedule
+        (DELETE).
+      parameters:
+      - in: path
+        name: schedule_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/v1/forecasting/supply-usage-imports/:
+    post:
+      operationId: v1_forecasting_supply_usage_imports_create
+      description: |-
+        ImportSupplyUsageCSV. Send the CSV as multipart form data in the `file` field, or as JSON
+        {"fileName": "usage.csv", "content": "<the file's text>"} (what the app sends: its API client
+        only speaks JSON). Both go through the same checks, including the .csv name and the 5 MB limit.
+      tags:
+      - v1
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CsvTextRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/hubs/register/:
+    post:
+      operationId: v1_hubs_register_create
+      description: RegisterSupplyHub (super_admin). One hub per region.
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterSupplyHubRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/RegisterSupplyHubRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RegisterSupplyHubRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/machines/:
+    get:
+      operationId: v1_machines_retrieve
+      description: GetMachineStatuses (GET) and AddMachine (POST).
+      parameters:
+      - in: query
+        name: dueWithinDays
+        schema:
+          type: integer
+          minimum: 0
+      - in: query
+        name: statuses
+        schema:
+          type: string
+          minLength: 1
+        description: Comma-separated, e.g. warning,error
+      - in: query
+        name: storeId
+        schema:
+          type: string
+          format: uuid
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: v1_machines_create
+      description: GetMachineStatuses (GET) and AddMachine (POST).
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddMachineRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AddMachineRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AddMachineRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/machines/{machine_id}/retire/:
+    post:
+      operationId: v1_machines_retire_create
+      description: RetireMachine.
+      parameters:
+      - in: path
+        name: machine_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RetireMachineRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/RetireMachineRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RetireMachineRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/machines/{machine_id}/status/:
+    post:
+      operationId: v1_machines_status_create
+      description: SetMachineStatus.
+      parameters:
+      - in: path
+        name: machine_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetMachineStatusRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SetMachineStatusRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SetMachineStatusRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/maintenance/imports/:
+    post:
+      operationId: v1_maintenance_imports_create
+      description: |-
+        ImportMaintenanceCSV. Send the CSV as multipart form data in the `file` field, or as JSON
+        {"fileName": "machines.csv", "content": "<the file's text>"} (what the app sends: its API client
+        only speaks JSON). Both go through the same checks, including the .csv name and the 5 MB limit.
+      tags:
+      - v1
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CsvTextRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/maintenance/repair-route/:
+    post:
+      operationId: v1_maintenance_repair_route_create
+      description: PlanRepairRoute. A POST because `save` moves the visits to the
+        planned day.
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlanRepairRouteRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PlanRepairRouteRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PlanRepairRouteRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/maintenance/visits/:
+    get:
+      operationId: v1_maintenance_visits_retrieve
+      description: GetMaintenanceSchedule (GET) and ScheduleMaintenance (POST; send
+        visitId to move or reassign a visit).
+      parameters:
+      - in: query
+        name: assignedToUserId
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: endDate
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: includeCompleted
+        schema:
+          type: boolean
+          default: false
+      - in: query
+        name: startDate
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: storeId
+        schema:
+          type: string
+          format: uuid
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: v1_maintenance_visits_create
+      description: GetMaintenanceSchedule (GET) and ScheduleMaintenance (POST; send
+        visitId to move or reassign a visit).
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScheduleMaintenanceRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ScheduleMaintenanceRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ScheduleMaintenanceRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/maintenance/visits/{visit_id}/cancel/:
+    post:
+      operationId: v1_maintenance_visits_cancel_create
+      description: CancelMaintenance.
+      parameters:
+      - in: path
+        name: visit_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CancelMaintenanceRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CancelMaintenanceRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CancelMaintenanceRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/me/:
     get:
       operationId: v1_me_retrieve
@@ -409,6 +950,23 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/v1/me/interfaces/:
+    get:
+      operationId: v1_me_interfaces_retrieve
+      description: 'GetAccessibleInterfaces: the staff dashboards the signed-in account
+        may open, and what each covers.'
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/me/orders/:
     get:
       operationId: v1_me_orders_retrieve
@@ -457,6 +1015,112 @@ paths:
             schema:
               $ref: '#/components/schemas/PreferencesRequest'
         required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/me/ratings/:
+    post:
+      operationId: v1_me_ratings_create
+      description: RateDrink. Rating a drink again updates the caller's rating (200);
+        a new one is 201.
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RateDrinkRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/RateDrinkRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RateDrinkRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/nodes/{node_id}/revoke-key/:
+    post:
+      operationId: v1_nodes_revoke_key_create
+      description: 'RevokeNodeKey (super_admin): revokes a store''s or hub''s key,
+        and optionally sets its new one.'
+      parameters:
+      - in: path
+        name: node_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RevokeNodeKeyRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/RevokeNodeKeyRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RevokeNodeKeyRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/order-stats/:
+    get:
+      operationId: v1_order_stats_retrieve
+      description: 'GetOrderStats. Without storeId: the caller''s stores, or every
+        store for a super_admin.'
+      parameters:
+      - in: query
+        name: endDate
+        schema:
+          type: string
+          format: date
+        required: true
+      - in: query
+        name: groupBy
+        schema:
+          type: string
+          minLength: 1
+          default: day
+      - in: query
+        name: startDate
+        schema:
+          type: string
+          format: date
+        required: true
+      - in: query
+        name: storeId
+        schema:
+          type: string
+          format: uuid
+      tags:
+      - v1
       security:
       - jwtAuth: []
       responses:
@@ -561,6 +1225,43 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/orders/{order_id}/location/:
+    post:
+      operationId: v1_orders_location_create
+      description: ReportUserLocation. The location is only used to decide whether
+        to start the order; it is never stored.
+      parameters:
+      - in: path
+        name: order_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReportLocationRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ReportLocationRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ReportLocationRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/orders/{order_id}/payments/:
     post:
       operationId: v1_orders_payments_create
@@ -626,6 +1327,144 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/revenue/:
+    get:
+      operationId: v1_revenue_retrieve
+      description: 'GetRevenueReport. Without storeId: the caller''s stores, or every
+        store for a super_admin.'
+      parameters:
+      - in: query
+        name: endDate
+        schema:
+          type: string
+          format: date
+        required: true
+      - in: query
+        name: groupBy
+        schema:
+          type: string
+          minLength: 1
+          default: day
+      - in: query
+        name: startDate
+        schema:
+          type: string
+          format: date
+        required: true
+      - in: query
+        name: storeId
+        schema:
+          type: string
+          format: uuid
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/shipments/:
+    get:
+      operationId: v1_shipments_retrieve
+      description: 'CreateShipment (POST; `preview: true` checks without saving) and
+        the caller''s shipments (GET).'
+      parameters:
+      - in: query
+        name: status
+        schema:
+          type: string
+          minLength: 1
+        description: Comma-separated statuses
+      - in: query
+        name: storeId
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: supplyHubId
+        schema:
+          type: string
+          format: uuid
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: v1_shipments_create
+      description: 'CreateShipment (POST; `preview: true` checks without saving) and
+        the caller''s shipments (GET).'
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateShipmentRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CreateShipmentRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CreateShipmentRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/shipments/{shipment_id}/status/:
+    post:
+      operationId: v1_shipments_status_create
+      description: UpdateShipmentStatus.
+      parameters:
+      - in: path
+        name: shipment_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShipmentStatusRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ShipmentStatusRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ShipmentStatusRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/stores/:
     get:
       operationId: v1_stores_retrieve
@@ -666,11 +1505,156 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/stores/{store_id}/:
+    patch:
+      operationId: v1_stores_partial_update
+      description: 'UpdateStore: a super_admin changes any field; an admin for the
+        store changes its opening hours.'
+      parameters:
+      - in: path
+        name: store_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedUpdateStoreRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedUpdateStoreRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedUpdateStoreRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/stores/{store_id}/expenses/:
+    get:
+      operationId: v1_stores_expenses_retrieve
+      description: GetStoreExpenses (GET) and AddStoreExpense (POST).
+      parameters:
+      - in: query
+        name: category
+        schema:
+          type: string
+          minLength: 1
+      - in: query
+        name: endDate
+        schema:
+          type: string
+          format: date
+        required: true
+      - in: query
+        name: startDate
+        schema:
+          type: string
+          format: date
+        required: true
+      - in: path
+        name: store_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: v1_stores_expenses_create
+      description: GetStoreExpenses (GET) and AddStoreExpense (POST).
+      parameters:
+      - in: path
+        name: store_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddExpenseRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AddExpenseRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AddExpenseRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/stores/{store_id}/forecasted-shortages/:
+    post:
+      operationId: v1_stores_forecasted_shortages_create
+      description: CheckForecastedShortages, run from the manager dashboard (it also
+        runs every morning).
+      parameters:
+      - in: path
+        name: store_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShortageCheckRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ShortageCheckRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ShortageCheckRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/stores/{store_id}/inventory/:
     get:
       operationId: v1_stores_inventory_retrieve
-      description: CheckInventory. Everyone sees in/out of stock; staff for the store
-        also see quantities.
+      description: |-
+        CheckInventory (GET) and UpdateInventory (POST). Everyone sees in/out of stock; staff for the
+        store also see quantities. Only the store's managers and admins can change stock.
       parameters:
       - in: query
         name: drinkIds
@@ -701,8 +1685,473 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+    post:
+      operationId: v1_stores_inventory_create
+      description: |-
+        CheckInventory (GET) and UpdateInventory (POST). Everyone sees in/out of stock; staff for the
+        store also see quantities. Only the store's managers and admins can change stock.
+      parameters:
+      - in: path
+        name: store_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateInventoryRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/UpdateInventoryRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/UpdateInventoryRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/stores/{store_id}/orders/:
+    get:
+      operationId: v1_stores_orders_retrieve
+      description: GetStoreOrders, plus the store's coolers for the dashboard's cooler
+        grid.
+      parameters:
+      - in: query
+        name: before
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: endDate
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: limit
+        schema:
+          type: integer
+          default: 50
+      - in: query
+        name: startDate
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: statuses
+        schema:
+          type: string
+          minLength: 1
+        description: Comma-separated, e.g. picked_up,thrown_out
+      - in: path
+        name: store_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/stores/{store_id}/supply-requests/:
+    post:
+      operationId: v1_stores_supply_requests_create
+      description: 'RequestSupplies: a store''s manager asks the region''s logistics
+        managers for supplies.'
+      parameters:
+      - in: path
+        name: store_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestSuppliesRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/RequestSuppliesRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RequestSuppliesRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/stores/directory/:
+    get:
+      operationId: v1_stores_directory_retrieve
+      description: 'GetStoreDirectory (super_admin): every store and hub, turned on
+        or off.'
+      parameters:
+      - in: query
+        name: q
+        schema:
+          type: string
+          default: ''
+          maxLength: 200
+      - in: query
+        name: regionId
+        schema:
+          type: string
+          format: uuid
+          nullable: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/stores/register/:
+    post:
+      operationId: v1_stores_register_create
+      description: RegisterStore (super_admin). The new store starts turned off.
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterStoreRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/RegisterStoreRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RegisterStoreRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/supply/hubs/{hub_id}/inventory/:
+    get:
+      operationId: v1_supply_hubs_inventory_retrieve
+      description: A supply hub's stock and what is available after its planned shipments.
+      parameters:
+      - in: path
+        name: hub_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/supply/locations/:
+    get:
+      operationId: v1_supply_locations_retrieve
+      description: The stores and supply hubs the signed-in staff member works with.
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/users/:
+    get:
+      operationId: v1_users_retrieve
+      description: |-
+        SearchUsers (an admin's store, or any account for a super_admin) and CreateUserAccount for staff
+        accounts (an admin adds managers to their store; a super_admin adds any staff account).
+      parameters:
+      - in: query
+        name: q
+        schema:
+          type: string
+          default: ''
+          maxLength: 254
+      - in: query
+        name: storeId
+        schema:
+          type: string
+          format: uuid
+          nullable: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: v1_users_create
+      description: |-
+        SearchUsers (an admin's store, or any account for a super_admin) and CreateUserAccount for staff
+        accounts (an admin adds managers to their store; a super_admin adds any staff account).
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateStaffAccountRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CreateStaffAccountRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CreateStaffAccountRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/users/{user_id}/:
+    get:
+      operationId: v1_users_retrieve_2
+      description: 'RequestUserInfo: the account and its preferences.'
+      parameters:
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    patch:
+      operationId: v1_users_partial_update
+      description: |-
+        EditUser and DeleteUser for any account the caller may change (themselves, an admin's store, or a
+        super_admin).
+      parameters:
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedEditUserRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedEditUserRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedEditUserRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    delete:
+      operationId: v1_users_destroy
+      description: 'DeleteUser: anonymizes the account.'
+      parameters:
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/v1/users/{user_id}/assignments/:
+    put:
+      operationId: v1_users_assignments_update
+      description: 'UpdateStaffAssignments (super_admin): replaces the stores or region
+        a staff account covers.'
+      parameters:
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StaffAssignmentsRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/StaffAssignmentsRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/StaffAssignmentsRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/users/{user_id}/frozen/:
+    put:
+      operationId: v1_users_frozen_update
+      description: SetUserFrozen (an admin for the user's store, or a super_admin).
+        Freezing signs the user out.
+      parameters:
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetUserFrozenRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SetUserFrozenRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SetUserFrozenRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
 components:
   schemas:
+    AddExpenseRequest:
+      type: object
+      properties:
+        category:
+          type: string
+          minLength: 1
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+        description:
+          type: string
+          maxLength: 1000
+        date:
+          type: string
+          format: date
+      required:
+      - amount
+      - category
+      - date
+      - description
+    AddMachineRequest:
+      type: object
+      properties:
+        storeId:
+          type: string
+          format: uuid
+        machineType:
+          type: string
+          minLength: 1
+          maxLength: 64
+        operationalSince:
+          type: string
+          format: date
+        maxWarningDuration:
+          type: string
+        maxErrorDuration:
+          type: string
+        maxServiceInterval:
+          type: string
+      required:
+      - machineType
+      - operationalSince
+      - storeId
     AgreementRequest:
       type: object
       properties:
@@ -712,6 +2161,12 @@ components:
           maxLength: 16
       required:
       - version
+    CancelMaintenanceRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          default: ''
     ConfirmPaymentRequest:
       type: object
       properties:
@@ -763,6 +2218,87 @@ components:
       - items
       - startMethod
       - storeId
+    CreateShipmentRequest:
+      type: object
+      properties:
+        storeId:
+          type: string
+          format: uuid
+        scheduledDate:
+          type: string
+          format: date
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SupplyItemInRequest'
+        supplyHubId:
+          type: string
+          format: uuid
+          nullable: true
+        localSupplierName:
+          type: string
+          nullable: true
+        preview:
+          type: boolean
+          default: false
+          description: Check only; save nothing
+      required:
+      - items
+      - scheduledDate
+      - storeId
+    CreateStaffAccountRequest:
+      type: object
+      description: LLD CreateUserAccount for a staff account, made by a signed-in
+        admin or super_admin.
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 150
+        username:
+          type: string
+          minLength: 1
+          maxLength: 150
+        email:
+          type: string
+          format: email
+          minLength: 1
+        password:
+          type: string
+          writeOnly: true
+          minLength: 1
+        role:
+          type: string
+          minLength: 1
+        storeIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        regionId:
+          type: string
+          format: uuid
+          nullable: true
+      required:
+      - email
+      - name
+      - password
+      - role
+      - username
+    CsvTextRequest:
+      type: object
+      description: A CSV file sent as text in JSON (ImportSupplyUsageCSV from the
+        app).
+      properties:
+        fileName:
+          type: string
+          minLength: 1
+          maxLength: 255
+        content:
+          type: string
+      required:
+      - content
+      - fileName
     DrinkIngredientInRequest:
       type: object
       properties:
@@ -791,6 +2327,19 @@ components:
           format: uuid
       required:
       - drinkId
+    ForecastRunRequest:
+      type: object
+      properties:
+        storeIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        ingredientIds:
+          type: array
+          items:
+            type: string
+            format: uuid
     GenerateDrinkRequest:
       type: object
       properties:
@@ -831,6 +2380,22 @@ components:
       required:
       - password
       - usernameOrEmail
+    OpeningHoursRequest:
+      type: object
+      description: One day of a store's week. Times are the store's local time, "HH:MM".
+      properties:
+        dayOfWeek:
+          type: integer
+        openTime:
+          type: string
+          format: time
+        closeTime:
+          type: string
+          format: time
+      required:
+      - closeTime
+      - dayOfWeek
+      - openTime
     OrderItemInRequest:
       type: object
       properties:
@@ -854,6 +2419,44 @@ components:
         * `succeed` - succeed
         * `decline` - decline
         * `processing` - processing
+    PatchedEditUserRequest:
+      type: object
+      description: 'LLD EditUser: every field is optional; only the ones sent are
+        changed.'
+      properties:
+        name:
+          type: string
+        username:
+          type: string
+          minLength: 1
+          maxLength: 150
+        password:
+          type: string
+          writeOnly: true
+          minLength: 1
+        email:
+          type: string
+          format: email
+          minLength: 1
+        role:
+          type: string
+          minLength: 1
+        preferences:
+          type: array
+          items:
+            $ref: '#/components/schemas/PreferenceInRequest'
+        storeIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        regionId:
+          type: string
+          format: uuid
+        notificationsOptIn:
+          type: boolean
+        locationOptIn:
+          type: boolean
     PatchedProfileUpdateRequest:
       type: object
       properties:
@@ -888,10 +2491,61 @@ components:
           type: string
           format: date-time
           nullable: true
+        coolerId:
+          type: string
+          format: uuid
         pickupCode:
           type: string
           minLength: 1
           maxLength: 8
+    PatchedUpdateStoreRequest:
+      type: object
+      description: |-
+        LLD UpdateStore: every field is optional. A store's region can't be changed, so any field not listed
+        here (regionId included) is refused rather than ignored.
+      properties:
+        name:
+          type: string
+        address:
+          type: string
+        latitude:
+          type: number
+          format: double
+        longitude:
+          type: number
+          format: double
+        timeZone:
+          type: string
+        openingHours:
+          type: array
+          items:
+            $ref: '#/components/schemas/OpeningHoursRequest'
+        isActive:
+          type: boolean
+    PlanRepairRouteRequest:
+      type: object
+      properties:
+        date:
+          type: string
+          format: date
+        startLatitude:
+          type: number
+          format: double
+          nullable: true
+        startLongitude:
+          type: number
+          format: double
+          nullable: true
+        visitIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        save:
+          type: boolean
+          default: false
+      required:
+      - date
     PreferenceInRequest:
       type: object
       properties:
@@ -920,6 +2574,24 @@ components:
             $ref: '#/components/schemas/PreferenceInRequest'
       required:
       - preferences
+    RateDrinkRequest:
+      type: object
+      properties:
+        drinkId:
+          type: string
+          format: uuid
+        orderId:
+          type: string
+          format: uuid
+        rating:
+          type: integer
+        comment:
+          type: string
+          nullable: true
+      required:
+      - drinkId
+      - orderId
+      - rating
     RegisterRequest:
       type: object
       properties:
@@ -953,6 +2625,211 @@ components:
       - name
       - password
       - username
+    RegisterStoreRequest:
+      type: object
+      description: LLD RegisterStore. Names, addresses and time zones are checked
+        by the service (stable error codes).
+      properties:
+        name:
+          type: string
+        regionId:
+          type: string
+          format: uuid
+        address:
+          type: string
+        latitude:
+          type: number
+          format: double
+        longitude:
+          type: number
+          format: double
+        timeZone:
+          type: string
+        openingHours:
+          type: array
+          items:
+            $ref: '#/components/schemas/OpeningHoursRequest'
+        publicKey:
+          type: string
+      required:
+      - address
+      - latitude
+      - longitude
+      - name
+      - openingHours
+      - publicKey
+      - regionId
+      - timeZone
+    RegisterSupplyHubRequest:
+      type: object
+      description: LLD RegisterSupplyHub. The same checks as RegisterStore are made
+        by the service.
+      properties:
+        name:
+          type: string
+        regionId:
+          type: string
+          format: uuid
+        address:
+          type: string
+        latitude:
+          type: number
+          format: double
+        longitude:
+          type: number
+          format: double
+        timeZone:
+          type: string
+        publicKey:
+          type: string
+      required:
+      - address
+      - latitude
+      - longitude
+      - name
+      - publicKey
+      - regionId
+      - timeZone
+    ReportLocationRequest:
+      type: object
+      properties:
+        latitude:
+          type: number
+          format: double
+          maximum: 90
+          minimum: -90
+        longitude:
+          type: number
+          format: double
+          maximum: 180
+          minimum: -180
+        pickupCode:
+          type: string
+          minLength: 1
+          maxLength: 8
+      required:
+      - latitude
+      - longitude
+    RequestSuppliesRequest:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SupplyItemInRequest'
+        neededBy:
+          type: string
+          format: date
+          nullable: true
+        notes:
+          type: string
+          nullable: true
+      required:
+      - items
+    RetireMachineRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          default: ''
+    RevokeNodeKeyRequest:
+      type: object
+      description: LLD RevokeNodeKey. The reason's length and the key are checked
+        by the service (stable error codes).
+      properties:
+        reason:
+          type: string
+        newPublicKey:
+          type: string
+          nullable: true
+          minLength: 1
+      required:
+      - reason
+    SaveScheduleRequest:
+      type: object
+      properties:
+        storeId:
+          type: string
+          format: uuid
+        ingredientId:
+          type: string
+          format: uuid
+        supplyHubId:
+          type: string
+          format: uuid
+        quantity:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+        frequency:
+          type: string
+          minLength: 1
+          maxLength: 8
+        startDate:
+          type: string
+          format: date
+          nullable: true
+      required:
+      - frequency
+      - ingredientId
+      - quantity
+      - storeId
+      - supplyHubId
+    ScheduleMaintenanceRequest:
+      type: object
+      properties:
+        machineId:
+          type: string
+          format: uuid
+        scheduledDate:
+          type: string
+          format: date
+        assignedToUserId:
+          type: string
+          format: uuid
+          nullable: true
+        visitId:
+          type: string
+          format: uuid
+          nullable: true
+        notes:
+          type: string
+      required:
+      - machineId
+      - scheduledDate
+    SetMachineStatusRequest:
+      type: object
+      properties:
+        status:
+          type: string
+          minLength: 1
+        notes:
+          type: string
+      required:
+      - status
+    SetUserFrozenRequest:
+      type: object
+      description: 'LLD SetUserFrozen: true to freeze, false to unfreeze.'
+      properties:
+        frozen:
+          type: boolean
+      required:
+      - frozen
+    ShipmentStatusRequest:
+      type: object
+      properties:
+        status:
+          type: string
+          minLength: 1
+          maxLength: 10
+      required:
+      - status
+    ShortageCheckRequest:
+      type: object
+      properties:
+        daysAhead:
+          type: integer
+          default: 2
     SizeEnum:
       enum:
       - small
@@ -971,6 +2848,20 @@ components:
       description: |-
         * `manual` - manual
         * `ai_generated` - ai_generated
+    StaffAssignmentsRequest:
+      type: object
+      description: 'LLD UpdateStaffAssignments: the complete new list of stores, or
+        the new region.'
+      properties:
+        storeIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        regionId:
+          type: string
+          format: uuid
+          nullable: true
     StartMethodEnum:
       enum:
       - start_button
@@ -1010,6 +2901,37 @@ components:
         * `picked_up` - picked_up
         * `thrown_out` - thrown_out
         * `canceled` - canceled
+    SupplyItemInRequest:
+      type: object
+      properties:
+        ingredientId:
+          type: string
+          format: uuid
+        quantity:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+      required:
+      - ingredientId
+      - quantity
+    UpdateInventoryRequest:
+      type: object
+      properties:
+        ingredientId:
+          type: string
+          format: uuid
+        changeAmount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 12
+      required:
+      - changeAmount
+      - ingredientId
+      - reason
   securitySchemes:
     jwtAuth:
       type: http
