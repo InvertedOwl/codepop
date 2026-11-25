@@ -7,6 +7,16 @@ import { api } from './client';
 export const generateDrink = (storeId, size = 'medium', iceLevel = 'medium') =>
   api.post('/ai/generate-drink/', { storeId, size, iceLevel });
 
+// LLD GetRecommendations (signed-in users only). Returns { drinks: [GetMenu entry + reason] }, best first.
+// An empty list means nothing to recommend, not an error.
+export const getRecommendations = (storeId, limit = 5) => api.get('/ai/recommendations/', { storeId, limit });
+
+// LLD GetPopularIngredients (managers, admins, logistics managers, super admins). Leave storeId out for
+// every store the caller can see. Dates are 'YYYY-MM-DD'. Returns { ingredients: [{ ingredientId, name,
+// category, rank, totalUsed, unit, orderCount, shareOfOrders, previousOrderCount, orderCountChange }] }.
+export const getPopularIngredients = (startDate, endDate, { storeId, category, limit = 10 } = {}) =>
+  api.get('/ai/popular-ingredients/', { storeId, startDate, endDate, category, limit });
+
 // PLANNED ENDPOINTS: the app already calls these, but the backend doesn't serve them yet. Each one
 // returns dummy data shaped like the planned response, so screens are built against the real
 // contract. When the backend adds the endpoint, replace the body with its "Real version" comment;

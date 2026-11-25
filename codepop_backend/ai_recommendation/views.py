@@ -2,7 +2,7 @@
 
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
@@ -25,3 +25,34 @@ class GenerateDrinkView(APIView):
         data = valid(s.GenerateDrinkSerializer, request)
         recipe = services.generate_drink(caller_of(request), data["storeId"], data["size"], data["iceLevel"])
         return Response(recipe)
+
+
+class RecommendationsView(APIView):
+    """GetRecommendations for the signed-in user. Each drink is a GetMenu() entry plus a `reason`."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(parameters=[s.RecommendationsQuerySerializer], responses=OpenApiTypes.OBJECT)
+    def get(self, request):
+        q = valid(s.RecommendationsQuerySerializer, request, request.query_params)
+        caller = caller_of(request)
+        return Response({"drinks": services.get_recommendations(caller, caller, q["storeId"], q["limit"])})
+
+
+class PopularIngredientsView(APIView):
+    """GetPopularIngredients for staff dashboards. Without storeId: every store the caller can see."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(parameters=[s.PopularIngredientsQuerySerializer], responses=OpenApiTypes.OBJECT)
+    def get(self, request):
+        q = valid(s.PopularIngredientsQuerySerializer, request, request.query_params)
+        rows = services.get_popular_ingredients(
+            caller_of(request),
+            q.get("storeId"),
+            q["startDate"],
+            q["endDate"],
+            category=q.get("category"),
+            limit=q["limit"],
+        )
+        return Response({"ingredients": rows})
