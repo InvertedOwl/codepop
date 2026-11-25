@@ -342,7 +342,9 @@ class ExpireCoolerOrdersTests(TestCase):
     def test_thrown_out_without_managers_sends_no_store_alert(self):
         self.waiting(120)
         _, notify = self.expire()
-        notify.assert_not_called()  # a manager alert with no recipient would be readable by the customer
+        # Only the customer's order update (common.events.order_updated); no manager alert, since one with no
+        # recipient would be readable by the customer.
+        self.assertEqual([c.args[1] for c in notify.call_args_list], ["order_update"])
 
     def test_only_this_stores_coolers(self):
         other = make_store("Logan North", self.store.region)

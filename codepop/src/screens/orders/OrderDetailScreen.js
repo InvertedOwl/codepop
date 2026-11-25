@@ -9,6 +9,7 @@ import { Card, Muted, Row, SectionTitle } from '../../components/Card';
 import { ErrorBanner, Loading, Notice } from '../../components/Feedback';
 import Screen from '../../components/Screen';
 import { Text } from '../../components/Text';
+import { useAuth } from '../../context/AuthContext';
 import { startPayment } from '../../payments/checkout';
 import { colors, fonts, spacing } from '../../theme';
 import { STATUS_LABELS, formatTime, money } from '../../utils/format';
@@ -21,6 +22,7 @@ const LIVE_STATUSES = ['scheduled', 'waiting_to_start', 'in_progress', 'ready'];
 
 export default function OrderDetailScreen({ navigation, route }) {
   const { orderId, pickupCode, notice: initialNotice } = route.params;
+  const { user } = useAuth();
   const [order, setOrder] = useState(null);
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(initialNotice || null);
@@ -97,6 +99,10 @@ export default function OrderDetailScreen({ navigation, route }) {
   const canPay = open && (owed || order.payment.canResume);
   const canStart = order.status === 'waiting_to_start' && order.startMethod === 'start_button' && paid;
   const inCooler = order.status === 'ready' && order.coolerNumber;
+  // LLD Order Details "Navigation": rating and support actions for the customer who placed the order
+  // (a guest proves it with the pickup code). Staff opening an order from a dashboard don't get them.
+  const isCustomer = user ? String(order.userId) === String(user.id) : Boolean(pickupCode) && !order.userId;
+  const canRate = isCustomer && Boolean(user) && order.status === 'picked_up';
 
   return (
     <Screen onRefresh={load} refreshing={false}>
@@ -180,6 +186,24 @@ export default function OrderDetailScreen({ navigation, route }) {
       ) : null}
       {order.status === 'waiting_to_start' && order.startMethod === 'start_button' ? (
         <Muted>Press Start when you’re on your way. Once the store starts making your drinks, the order can’t be canceled.</Muted>
+      ) : null}
+      {isCustomer ? (
+        <View style={styles.actions}>
+          {canRate ? (
+            <Button
+              title="Rate your drinks"
+              variant="secondary"
+              onPress={() => navigation.navigate('RateOrder', { orderId })}
+            />
+          ) : null}
+          {/* Separate from rating: a rating never asks for a refund or remake (LLD Rating "Support"). */}
+          <Button
+            title="Get help with this order"
+            variant="link"
+            accessibilityHint="Opens a chat about this order"
+            onPress={() => navigation.navigate('Chat', { orderId, pickupCode })}
+          />
+        </View>
       ) : null}
 
       <SectionTitle>Items</SectionTitle>

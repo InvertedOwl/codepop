@@ -66,7 +66,8 @@ class RatingComplaintTests(TestCase):
         self.assertEqual(first, second)
         self.assertEqual(SupportTicket.objects.count(), 1)
         self.assertEqual(
-            list(ChatMessage.objects.order_by("created_at").values_list("message", flat=True)), ["Flat", "Still flat"]
+            list(ChatMessage.objects.order_by("created_at", "version").values_list("message", flat=True)),
+            ["Flat", "Still flat"],
         )
         notify.assert_not_called()
 

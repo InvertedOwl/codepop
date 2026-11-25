@@ -4,7 +4,7 @@ Services call these at the moments the LLD says "sends the user a
 Notification" or "writes an AuditLog entry". In Sprint 1 they only log, so the
 call sites already exist and later work only fills in these functions.
 
-    order_updated  -> body by Dev F (notifications.services.notify, Sprint 2)
+    order_updated  -> an order_update Notification for the order's customer (body by Dev F)
     audit          -> writes the auditLog table (Dev A, Sprint 2 week 1)
 
 Staff alerts (low stock, machine warnings, complaints) call notifications.services.notify
@@ -17,8 +17,16 @@ logger = logging.getLogger("codepop.events")
 
 
 def order_updated(order, message: str) -> None:
-    """LLD: 'Sends the user an order update Notification'. TODO(Sprint 2): notification table + push."""
+    """LLD: 'Sends the user an order update Notification'.
+
+    An account user's order notifies the user (and pushes to their devices). A guest's order gets a
+    notification with no user, which the guest reads with GetOrderNotifications(OrderID, PickupCode).
+    """
+    from notifications import services as notifications  # notifications imports models that import common
+
     logger.info("order %s: %s", order.id, message)
+    recipients = [order.user] if order.user_id else []
+    notifications.notify(recipients, notifications.ORDER_UPDATE, message, store=order.store, order=order)
 
 
 # Keys whose values are personal data. events.audit() logs them by name only (LLD auditLog notes).
