@@ -133,10 +133,56 @@ export default function AiDrinkScreen({ navigation }) {
       ) : null}
       <Button title={recipe ? 'Try another' : 'Generate a drink'} variant="secondary" onPress={generate} loading={busy} />
       {notice ? <Button title="Go to cart" onPress={() => navigation.navigate('Cart')} /> : null}
+      {isSignedIn ? <Recommended storeId={store.id} navigation={navigation} /> : null}
     </Screen>
+  );
+}
+
+// LLD GetRecommendations: drinks this store can make now, picked from the customer's tastes and history.
+// Each one says why it was picked. Opening one loads it in Drink Design, where nothing is added until they choose.
+function Recommended({ storeId, navigation }) {
+  const [state, setState] = useState({ loading: true, drinks: null, error: null });
+  const load = useCallback(async () => {
+    setState((s) => ({ ...s, loading: true, error: null }));
+    try {
+      const { drinks } = await aiApi.getRecommendations(storeId, 5);
+      setState({ loading: false, drinks, error: null });
+    } catch (error) {
+      setState((s) => ({ ...s, loading: false, error }));
+    }
+  }, [storeId]);
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  return (
+    <>
+      <SectionTitle>Recommended for you</SectionTitle>
+      {state.loading && !state.drinks ? <Loading label="Finding drinks you'll like…" /> : null}
+      <ErrorBanner error={state.error} onRetry={load} />
+      {state.drinks && !state.drinks.length ? (
+        <Muted>Nothing to recommend at this store right now. Generate a drink above, or build your own.</Muted>
+      ) : null}
+      {state.drinks?.map((drink) => (
+        <DrinkCard
+          key={drink.id}
+          drink={drink}
+          footer={<Text style={styles.why}>{drink.reason}</Text>}
+          actions={
+            <Button
+              title="Open"
+              variant="secondary"
+              accessibilityLabel={`Open ${drink.name} in Drink Design`}
+              onPress={() => navigation.navigate('DrinkDesign', { recipe: drink })}
+            />
+          }
+        />
+      ))}
+    </>
   );
 }
 
 const styles = StyleSheet.create({
   reason: { color: colors.pinkDark, fontWeight: '700', fontSize: 16 },
+  why: { color: colors.pinkDark, fontWeight: '600' },
 });

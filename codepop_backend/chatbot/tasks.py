@@ -1,17 +1,16 @@
-"""Background and scheduled jobs for the `chatbot` app. Owned by the app's owner.
+"""Background jobs for the `chatbot` app. Each job only calls a service (common.scheduling collects
+PERIODIC_TASKS; this app has no scheduled jobs)."""
 
-Write each job as a `@shared_task` that calls a function in `services.py` (the job holds no logic
-of its own), and declare its schedule here. `common.scheduling` picks it up; nothing else to edit.
+from celery import shared_task
 
-    from celery import shared_task
+from . import services
 
-    @shared_task
-    def example_job():
-        services.example_job()
 
-    PERIODIC_TASKS = {
-        "chatbot.example_job": {"task": "chatbot.tasks.example_job", "schedule": 60},  # seconds or crontab
-    }
-"""
+@shared_task
+def generate_chat_reply(ticket_id, message_id, suggested_action=None):
+    """LLD SendChatMessage step 4: the chatbot's reply, made in the worker where the model is loaded once."""
+    reply = services.generate_chat_reply(ticket_id, message_id, suggested_action)
+    return str(reply.id) if reply is not None else None
+
 
 PERIODIC_TASKS: dict = {}

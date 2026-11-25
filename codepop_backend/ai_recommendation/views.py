@@ -39,6 +39,25 @@ class RecommendationsView(APIView):
         return Response({"drinks": services.get_recommendations(caller, caller, q["storeId"], q["limit"])})
 
 
+class DrinkTrendsView(APIView):
+    """GetDrinkTrends. Staff get the full report; anyone else gets a store's popular menu drinks (Home page)."""
+
+    permission_classes = [AllowAny]
+
+    @extend_schema(parameters=[s.DrinkTrendsQuerySerializer], responses=OpenApiTypes.OBJECT)
+    def get(self, request):
+        q = valid(s.DrinkTrendsQuerySerializer, request, request.query_params)
+        result = services.get_drink_trends(
+            caller_of(request),
+            q.get("storeId"),
+            q.get("startDate"),
+            q.get("endDate"),
+            sort_by=q["sortBy"],
+            limit=q["limit"],
+        )
+        return Response(result)
+
+
 class PopularIngredientsView(APIView):
     """GetPopularIngredients for staff dashboards. Without storeId: every store the caller can see."""
 

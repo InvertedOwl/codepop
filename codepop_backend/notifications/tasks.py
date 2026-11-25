@@ -1,17 +1,15 @@
-"""Background and scheduled jobs for the `notifications` app. Owned by the app's owner.
+"""Background jobs for the `notifications` app. Each job only calls a service (common.scheduling collects
+PERIODIC_TASKS; this app has no scheduled jobs)."""
 
-Write each job as a `@shared_task` that calls a function in `services.py` (the job holds no logic
-of its own), and declare its schedule here. `common.scheduling` picks it up; nothing else to edit.
+from celery import shared_task
 
-    from celery import shared_task
+from . import services
 
-    @shared_task
-    def example_job():
-        services.example_job()
 
-    PERIODIC_TASKS = {
-        "notifications.example_job": {"task": "notifications.tasks.example_job", "schedule": 60},  # seconds or crontab
-    }
-"""
+@shared_task
+def send_push(notification_ids):
+    """LLD Push delivery: queued by notify() after its transaction commits."""
+    return services.send_push(notification_ids)
+
 
 PERIODIC_TASKS: dict = {}

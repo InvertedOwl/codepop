@@ -2,8 +2,7 @@
 // 30 days at the customer's store, then the drinks' details with GetMenu(DrinkIDs). With no store
 // known (or no trends yet), the LLD fallback: GetMenu() sorted in the app by average rating.
 // Each drink gets an `image` (an <Image> source, or null) from GetDrinkImages().
-// getDrinkTrends (api/ai.js) and getDrinkImages (api/catalog.js) are planned endpoints that return
-// dummy data until the backend serves them.
+// getDrinkImages (api/catalog.js) is a planned endpoint that returns dummy data until the backend serves it.
 // Owner: Dev F (AI, Support & Notifications).
 import { useCallback, useEffect, useRef, useState } from 'react';
 

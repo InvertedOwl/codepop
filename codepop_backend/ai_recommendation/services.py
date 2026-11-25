@@ -1,7 +1,7 @@
 """AI Recommendation Module services (LLD > AI Recommendation Module).
 
 AI Model:               get_available_options, get_taste_profile, generate_drink, get_recommendations
-Data Analysis service:  get_popular_ingredients
+Data Analysis service:  get_popular_ingredients, get_drink_trends
 
 Similarity is the cosine similarity of tag vectors built with scikit-learn's
 CountVectorizer, as in the LLD. Nothing here writes to the database: a generated
@@ -15,7 +15,8 @@ from datetime import datetime, time, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
-from django.db.models import Q, Sum
+from django.core.cache import cache
+from django.db.models import DecimalField, F, Q, Sum
 from django.utils import timezone
 from sklearn.feature_extraction.text import CountVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
@@ -32,6 +33,7 @@ from catalog.services import (
     store_today,
 )
 from common.errors import Conflict, InvalidInput, NotFound, NotPermitted
+from common.money import to_money
 from orders.models import Order, OrderItem
 from users import roles
 from users.models import Preference, Store
@@ -324,9 +326,12 @@ def get_recommendations(caller, user, store_id, limit=5, now=None):
 
     # Steps 4-5: score each drink, or rank by popularity at the store for a cold start.
     ingredient_scores = dict(profile["ingredientScores"])
-    if profile["isColdStart"]:
-        popularity = _drink_order_counts(store, now - timedelta(days=TRENDS_WINDOW_DAYS), now)
-        scored = [(popularity.get(d["id"], 0), d) for d in drinks]
+    if profile["isColdStart"]:  # GetDrinkTrends(StoreID) for the last 30 days; rank 1 scores the most
+        end = now.astimezone(ZoneInfo(store.time_zone)).date()
+        start = end - timedelta(days=TRENDS_WINDOW_DAYS - 1)
+        ranks = get_drink_trends(None, store.id, start, end, limit=POPULAR_MAX_LIMIT, internal=True)
+        weight = {row["drinkId"]: len(ranks) - row["rank"] + 1 for row in ranks}
+        scored = [(weight.get(d["id"], 0), d) for d in drinks]
     else:
         flavor_scores = profile["flavorScores"]
         tags = _flavor_tags({i["ingredientId"] for d in drinks for i in d["ingredients"]})
@@ -376,24 +381,6 @@ def _ordered_drinks(user, *, since) -> dict:
         if drink_id not in latest or started_at > latest[drink_id]:
             latest[drink_id] = started_at
     return latest
-
-
-def _drink_order_counts(store, start, end) -> dict:
-    """{drink_id: quantity} in the store's counted orders started in [start, end), without free remakes.
-
-    TODO(Sprint 2): rank cold starts with GetDrinkTrends(StoreID) once it exists (Dev F, week 2).
-    """
-    rows = (
-        OrderItem.objects.filter(
-            order__store=store,
-            order__started_at__gte=start,
-            order__started_at__lt=end,
-            order__original_order_id__isnull=True,
-        )
-        .values("drink_id")
-        .annotate(total=Sum("quantity"))
-    )
-    return {row["drink_id"]: row["total"] for row in rows}
 
 
 def _flavor_tags(ingredient_ids) -> dict:
@@ -535,3 +522,141 @@ def _used_by_ingredient(stores, start_date, end_date) -> dict:
         .annotate(total=Sum("change_amount"))
     )
     return {row["inventory__ingredient_id"]: -row["total"] for row in rows}  # order usage is negative
+
+
+# ---------------------------------------------------------------------------
+# Data Analysis service: GetDrinkTrends
+# ---------------------------------------------------------------------------
+TREND_SORTS = ("orders", "rating", "revenue")
+TREND_MIN_RATINGS = 5  # LLD: sorting by rating leaves out drinks with fewer ratings
+PUBLIC_TRENDS_CACHE_SECONDS = 3600
+SUMMARY_ROWS = ((Drink.MANUAL, "Custom drinks"), (Drink.AI_GENERATED, "AI-generated drinks"))
+
+
+def get_drink_trends(caller, store_id=None, start_date=None, end_date=None, sort_by="orders", limit=10, internal=False):
+    """LLD GetDrinkTrends. Three ways to call it:
+
+    - staff (a manager or admin for the store, a logistics_manager for its region, a super_admin): the full
+      report, {"drinks": [...], "summary": [custom row, AI-generated row]}. Without `store_id` it covers every
+      store they can see. Logistics managers cannot sort by revenue and get no revenue column.
+    - anyone else, including guests (the Home page's popular drinks): `store_id` is required, `sort_by` is
+      orders or rating, and the result is {"drinks": [{drinkId, name, rank}]} for active menu drinks only.
+      Cached for an hour per store.
+    - other AI functions (`internal=True`): [{drinkId, rank}] for active menu drinks.
+
+    Drinks are listed only when they were in a counted order in the dates (store-local days, default the
+    last 30), so a store with no orders yet returns an empty list. Free remake orders are left out.
+    """
+    if sort_by not in TREND_SORTS:
+        raise InvalidInput("Sort by orders, rating, or revenue.", code="sort_invalid")
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= POPULAR_MAX_LIMIT:
+        raise InvalidInput(f"Limit must be from 1 to {POPULAR_MAX_LIMIT}.", code="limit_invalid")
+
+    if internal:
+        mode, stores = "internal", [get_active_store(store_id)]
+    elif _covers_for_trends(caller, store_id):
+        mode, stores = "staff", _report_stores(caller, store_id, internal=False)
+        if sort_by == "revenue" and caller.role == roles.LOGISTICS_MANAGER:
+            raise InvalidInput("Logistics managers can sort by orders or rating.", code="sort_invalid")
+    else:
+        if store_id is None:
+            raise InvalidInput("Choose a store.", code="store_required")
+        if sort_by == "revenue":
+            raise InvalidInput("Sort popular drinks by orders or rating.", code="sort_invalid")
+        mode, stores = "public", [get_active_store(store_id)]
+
+    end_date = as_date(end_date, "date_range_invalid") if end_date else _today(stores)
+    start_date = (
+        as_date(start_date, "date_range_invalid") if start_date else end_date - timedelta(days=POPULAR_WINDOW_DAYS - 1)
+    )
+    _check_range(start_date, end_date)
+
+    if mode == "public":
+        key = f"ai:drink-trends:{stores[0].id}:{start_date}:{end_date}:{sort_by}:{limit}"
+        cached = cache.get(key)
+        if cached is None:
+            cached = _drink_trends(stores, start_date, end_date, sort_by, limit, mode)
+            cache.set(key, cached, PUBLIC_TRENDS_CACHE_SECONDS)
+        return cached
+    result = _drink_trends(stores, start_date, end_date, sort_by, limit, mode)
+    if mode == "staff" and caller.role == roles.LOGISTICS_MANAGER:  # logistics managers can't see revenue
+        for row in result["drinks"] + result["summary"]:
+            row.pop("revenue", None)
+    return result
+
+
+def _covers_for_trends(caller, store_id) -> bool:
+    """Whether the caller gets the staff report: an analytics role that covers the store (or no store given)."""
+    if caller is None or caller.role not in roles.ANALYTICS_ROLES:
+        return False
+    if store_id is None:
+        return True
+    return Store.objects.filter(id=as_uuid(store_id)).exists() and is_staff_for_store(caller, store_id)
+
+
+def _drink_trends(stores, start_date, end_date, sort_by, limit, mode):
+    # Step 1: quantity and revenue per drink in the counted orders, without free remakes.
+    orders = Order.objects.filter(
+        _in_local_days(stores, start_date, end_date, "store_id", "started_at"), original_order_id__isnull=True
+    )
+    totals = (
+        OrderItem.objects.filter(order__in=orders)
+        .values("drink_id")
+        .annotate(
+            total_quantity=Sum("quantity"),
+            total_revenue=Sum(
+                F("quantity") * F("unit_price"), output_field=DecimalField(max_digits=14, decimal_places=2)
+            ),
+        )
+    )
+    totals = {row["drink_id"]: row for row in totals}
+    drinks = {d.id: d for d in Drink.objects.filter(id__in=totals)}
+    # Step 2: ratings through the Accounts contract (see the merge request: it has no date filter yet).
+    ratings = get_ratings_for(drink_ids=list(drinks)) if drinks else {}
+
+    # Step 3: menu drinks one by one; custom and AI-generated drinks as two summary rows.
+    rows, summary = [], {
+        source: {"quantity": 0, "revenue": Decimal("0.00"), "drinkCount": 0} for source, _ in SUMMARY_ROWS
+    }
+    for drink_id, total in totals.items():
+        drink = drinks[drink_id]
+        revenue = to_money(total["total_revenue"] or 0)
+        if drink.source != Drink.MENU:
+            summary[drink.source]["quantity"] += total["total_quantity"]
+            summary[drink.source]["revenue"] += revenue
+            summary[drink.source]["drinkCount"] += 1
+            continue
+        if mode != "staff" and not drink.is_active:
+            continue
+        rating = ratings.get(drink_id, {})
+        rows.append(
+            {
+                "drinkId": drink_id,
+                "name": drink.name,
+                "quantity": total["total_quantity"],
+                "revenue": revenue,
+                "averageRating": rating.get("averageRating"),
+                "ratingCount": rating.get("ratingCount", 0),
+            }
+        )
+
+    # Step 4: rank by SortBy.
+    if sort_by == "rating":
+        rows = [r for r in rows if r["ratingCount"] >= TREND_MIN_RATINGS]
+        rows.sort(key=lambda r: (-r["averageRating"], -r["ratingCount"], r["name"]))
+    elif sort_by == "revenue":
+        rows.sort(key=lambda r: (-r["revenue"], r["name"]))
+    else:
+        rows.sort(key=lambda r: (-r["quantity"], r["name"]))
+    rows = rows[:limit]
+    for n, row in enumerate(rows):
+        row["rank"] = n + 1
+
+    if mode == "internal":
+        return [{"drinkId": r["drinkId"], "rank": r["rank"]} for r in rows]
+    if mode == "public":
+        return {"drinks": [{"drinkId": r["drinkId"], "name": r["name"], "rank": r["rank"]} for r in rows]}
+    return {
+        "drinks": rows,
+        "summary": [{"source": source, "name": name, **summary[source]} for source, name in SUMMARY_ROWS],
+    }
