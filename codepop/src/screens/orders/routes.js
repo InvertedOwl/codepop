@@ -4,6 +4,7 @@
 // managerPanels: this module's panels on the manager dashboard, in display order ({ key, title, component }).
 import CartScreen from './CartScreen';
 import CheckoutScreen from './CheckoutScreen';
+import CoolerScreen from './CoolerScreen';
 import FakeCheckoutScreen from './FakeCheckoutScreen';
 import HomeScreen from './HomeScreen';
 import MyOrdersScreen from './MyOrdersScreen';
@@ -20,6 +21,7 @@ export const screens = [
   { name: 'FakeCheckout', component: FakeCheckoutScreen, title: 'Test checkout' },
   { name: 'OrderDetail', component: OrderDetailScreen, title: 'Your order' },
   { name: 'MyOrders', component: MyOrdersScreen, title: 'Orders' },
+  { name: 'Cooler', component: CoolerScreen, title: 'Pickup cooler' },
 ];
 
 export const managerPanels = [

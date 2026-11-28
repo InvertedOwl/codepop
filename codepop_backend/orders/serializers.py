@@ -31,6 +31,11 @@ class UpdateOrderSerializer(serializers.Serializer):
     pickupCode = serializers.CharField(required=False, max_length=8)
 
 
+class VerifyPickupSerializer(serializers.Serializer):
+    pickupCode = serializers.CharField(max_length=512)  # typed code, or the scanned QR code data
+    deviceToken = serializers.CharField(max_length=2048)
+
+
 class ReportLocationSerializer(serializers.Serializer):
     latitude = serializers.FloatField(min_value=-90, max_value=90)
     longitude = serializers.FloatField(min_value=-180, max_value=180)

@@ -1,5 +1,7 @@
 """StartCardPayment hands a payer's unfinished card payment back to finish instead of starting another."""
 
+from decimal import Decimal
+
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
@@ -8,6 +10,8 @@ from common.providers.payments import FakePaymentProvider
 from common.testing import make_user, make_world
 from orders import services
 from orders.models import Payment
+from users import roles
+from users.models import StaffAssignment
 
 
 @override_settings(STORE_TAX_RATE=0.10, PAYMENT_PROVIDER="fake")
@@ -152,3 +156,55 @@ class ResumePaymentTests(TestCase):
             f"/api/v1/dev/fake-payments/{first.data['payment']['processorPaymentId']}/", {"outcome": "decline"}
         )
         self.assertFalse(self.info(order)["payment"]["canResume"])
+
+    def queued(self, order):
+        FakePaymentProvider.outage = True
+        res = self.start(order)
+        FakePaymentProvider.outage = False
+        self.assertEqual(res.data["payment"]["paymentStatus"], "queued")
+        return res
+
+    def test_queued_payment_starts_when_the_customer_presses_pay(self):
+        order = self.create()
+        first = self.queued(order)
+        self.assertTrue(self.info(order)["payment"]["canResume"])  # "Finish paying" shows without the job
+        res = self.start(order)
+        self.assertEqual((res.status_code, res.data["resumed"]), (200, True))
+        self.assertEqual(res.data["payment"]["id"], first.data["payment"]["id"])
+        self.assertEqual(res.data["payment"]["paymentStatus"], "pending")
+        self.assertTrue(res.data["clientSecret"])
+        self.assertEqual(Payment.objects.count(), 1)
+
+    def test_queued_payment_stays_queued_while_the_processor_is_still_down(self):
+        order = self.create()
+        first = self.queued(order)
+        FakePaymentProvider.outage = True
+        res = self.start(order)
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.data["payment"]["paymentStatus"], "queued")
+        self.assertIsNone(res.data["clientSecret"])
+        self.assertEqual(Payment.objects.get(id=first.data["payment"]["id"]).payment_status, Payment.QUEUED)
+
+    def test_manager_sees_a_payment_in_progress_not_money_owed(self):
+        manager = make_user(self.store, "boss", role=roles.MANAGER)
+        StaffAssignment(user=manager, store=self.store).save()
+        staff = APIClient()
+        staff.force_authenticate(manager)
+        order = self.create()
+        self.start(order)  # the customer closed the checkout
+        rows = staff.get(f"/api/v1/stores/{self.store.id}/orders/").data["orders"]
+        payment = next(r for r in rows if str(r["id"]) == str(order["id"]))["payment"]
+        self.assertFalse(payment["isPaidInFull"])
+        self.assertEqual(payment["amountOwed"], Decimal("0.00"))
+        self.assertEqual(payment["amountInProgress"], Decimal(order["totalPrice"]))
+
+    def test_test_checkout_can_finish_a_payment_left_processing(self):
+        """The app sends a pending fake payment back to the test checkout; succeeding there must still work."""
+        order = self.create()
+        first = self.start(order)
+        processor_id = first.data["payment"]["processorPaymentId"]
+        self.client.post(f"/api/v1/dev/fake-payments/{processor_id}/", {"outcome": "processing"})
+        res = self.start(order)
+        self.assertEqual((res.data["provider"], res.data["payment"]["paymentStatus"]), ("fake", "pending"))
+        self.client.post(f"/api/v1/dev/fake-payments/{processor_id}/", {"outcome": "succeed"})
+        self.assertTrue(self.info(order)["payment"]["isPaidInFull"])

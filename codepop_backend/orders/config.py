@@ -12,6 +12,8 @@ MAX_ITEMS_PER_ORDER = 20
 # LLD VerifyPickupCode: 5 wrong codes in one minute lock the store's touchscreen for one minute.
 PICKUP_CODE_MAX_FAILURES = 5
 PICKUP_CODE_LOCKOUT = timedelta(minutes=1)
+# How long a cooler's touchscreen or QR reader stays set up before a manager sets it up again.
+PICKUP_DEVICE_VALID_FOR = timedelta(days=365)
 # LLD ExpireCoolerOrders: the longest an order may wait in a cooler, a store setting that starts at 2 hours
 # (still to be confirmed with the customer). A pickup reminder goes out at half of it.
 COOLER_MAX_WAIT = timedelta(hours=2)

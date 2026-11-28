@@ -61,6 +61,7 @@ export default function MyOrdersScreen({ navigation }) {
               {formatTime(o.createdAt)} · code {o.pickupCode}
               {o.status ? ` · ${STATUS_LABELS[o.status]}` : ''}
             </Muted>
+            {needsPayment(o) ? <Text style={styles.alert}>Payment not finished. Open the order to pay.</Text> : null}
           </Card>
         </Pressable>
       ))}
@@ -68,6 +69,13 @@ export default function MyOrdersScreen({ navigation }) {
   );
 }
 
+// Orders the customer can still pay for but hasn't finished paying. Guest orders saved on the device carry no
+// payment details, so they show this once opened.
+function needsPayment(order) {
+  return ['scheduled', 'waiting_to_start'].includes(order.status) && order.payment?.isPaidInFull === false;
+}
+
 const styles = StyleSheet.create({
   name: { fontWeight: '700', color: colors.text, flexShrink: 1 },
+  alert: { fontWeight: '700', color: colors.pinkDark },
 });

@@ -24,6 +24,12 @@ export const getRevenueReport = (query) => api.get('/revenue/', query);
 export const getStoreExpenses = (storeId, query) => api.get(`/stores/${storeId}/expenses/`, query);
 export const addStoreExpense = (storeId, expense) => api.post(`/stores/${storeId}/expenses/`, expense);
 
+// Pickup cooler. A manager sets the device up once (the token is kept on the device); the cooler then checks codes
+// with that token and no user login (VerifyPickupCode, called by "the store system").
+export const issuePickupDevice = (storeId) => api.post(`/stores/${storeId}/pickup-devices/`);
+export const verifyPickupCode = (storeId, pickupCode, deviceToken) =>
+  api.post(`/stores/${storeId}/pickup/`, { pickupCode, deviceToken }, { auth: false });
+
 // Development only: plays the customer on the fake checkout screen (PAYMENT_PROVIDER=fake).
 export const simulateFakePayment = (processorPaymentId, outcome) =>
   api.post(`/dev/fake-payments/${processorPaymentId}/`, { outcome });
