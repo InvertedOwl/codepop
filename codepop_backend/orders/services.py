@@ -6,6 +6,7 @@ Payment service:           start_card_payment, confirm_card_payment, refund_paym
                            get_revenue_report, add_store_expense, get_store_expenses
 Order completion service:  get_nearby_stores, report_user_location, verify_pickup_code, expire_cooler_orders,
                            advance_scheduled_orders, get_order_stats
+Pickup devices:            issue_pickup_device_token, store_system_for_device (the cooler signs in as the store system)
 
 Guests ("general users") have no login token. They prove an order is theirs with
 its pickup code, as the LLD's GetOrderInfo / StartCardPayment describe.
@@ -13,6 +14,9 @@ its pickup code, as the LLD's GetOrderInfo / StartCardPayment describe.
 The "store system" (the store's own jobs and cooler touchscreen) passes `STORE_SYSTEM` as the caller.
 """
 
+import base64
+import binascii
+import json
 import logging
 import math
 import secrets
@@ -26,7 +30,7 @@ from django.conf import settings
 from django.core import signing
 from django.core.cache import cache
 from django.db import IntegrityError, transaction
-from django.db.models import Sum
+from django.db.models import Q, Sum
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
@@ -39,7 +43,7 @@ from common.money import to_cents, to_money
 from common.providers.payments import get_payment_provider
 from maintenance.services import store_can_fill_orders
 from notifications import services as notifications
-from users import roles
+from users import keys, roles
 from users.models import Store
 from users.scope import is_staff_for_store, managers_for, stores_for
 
@@ -188,15 +192,15 @@ def verify_pickup_code(caller, store_id, pickup_code, now=None):
     """LLD VerifyPickupCode. Marks the store's `ready` order with this code as picked up and returns the
     cooler to unlock and the items to take.
 
-    TODO(Sprint 2): no API endpoint yet. The LLD's only caller is the store system (the cooler's touchscreen
-    or QR reader), and how that device signs in to the API is not designed yet.
+    `pickup_code` is the code typed at the cooler, or the order's QR code data as the reader scanned it.
+    The cooler's device signs in with a pickup device token (store_system_for_device).
     """
     if caller is not STORE_SYSTEM:
         raise NotPermitted("Only the store's cooler can check pickup codes.", code="not_store_system")
     if cache.get(_pickup_lock_key(store_id)):
         raise NotPermitted("Too many wrong codes. Try again in a minute.", code="pickup_locked")
     now = now or timezone.now()
-    code = (pickup_code or "").strip().upper()
+    code = _pickup_code_from(pickup_code)
     with transaction.atomic():
         order = (
             Order.objects.select_for_update()
@@ -218,6 +222,80 @@ def verify_pickup_code(caller, store_id, pickup_code, now=None):
     # One message for "no such code" and "not ready", so codes can't be tested.
     _record_wrong_pickup_code(store_id)
     raise NotFound("That code doesn't match an order waiting for pickup.", code="pickup_code_invalid")
+
+
+def _pickup_code_from(value):
+    """The pickup code typed at the cooler, or the one inside a scanned QR code (signed when the order was made,
+    so a forged one reads as no code). Anything unreadable counts as a wrong code."""
+    value = (value or "").strip()
+    if len(value) <= config.PICKUP_CODE_LENGTH:
+        return value.upper()
+    try:
+        return str(signing.loads(value, salt="codepop.pickup").get("code", ""))
+    except (signing.BadSignature, AttributeError):
+        return ""
+
+
+# ---------------------------------------------------------------------------
+# Pickup devices: how the cooler's touchscreen or QR reader signs in as "the store system"
+# ---------------------------------------------------------------------------
+
+_PICKUP_DEVICE_KIND = "pickup_device"
+
+
+def issue_pickup_device_token(caller, store_id, now=None):
+    """Sets up a device as a store's pickup cooler (touchscreen or QR reader), so it can call VerifyPickupCode.
+
+    Not an LLD function: the LLD says only "the store system" checks pickup codes. A manager or admin for the
+    store (or a super_admin) does this once on the device. The token is signed with this node's key
+    (users.keys), so the cooler keeps working while the store is offline, and every token stops working if
+    the node's key is revoked. Returns the token, which the device keeps.
+    """
+    now = now or timezone.now()
+    store = _staff_store(caller, store_id)
+    if not store.is_active:
+        raise NotFound("Store not found.", code="store_not_found")
+    expires = now + config.PICKUP_DEVICE_VALID_FOR
+    payload = {
+        "kind": _PICKUP_DEVICE_KIND,
+        "node": str(settings.NODE_ID),
+        "store": str(store.id),
+        "expires": int(expires.timestamp()),
+    }
+    body = base64.urlsafe_b64encode(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()).decode()
+    events.audit(caller, "issue_pickup_device", store, {"expires": expires.isoformat()})
+    return {
+        "deviceToken": f"{body}.{keys.sign(body.encode())}",
+        "storeId": store.id,
+        "storeName": store.name,
+        "expiresAt": expires,
+    }
+
+
+def store_system_for_device(device_token, store_id, now=None):
+    """STORE_SYSTEM when `device_token` is a pickup device token this node issued for `store_id` that hasn't
+    expired; otherwise NotPermitted. The caller to pass to verify_pickup_code for a cooler's request."""
+    now = now or timezone.now()
+    refused = NotPermitted(
+        "This cooler isn't set up to check pickup codes. Ask a manager to set it up again.",
+        code="pickup_device_invalid",
+    )
+    body, _, signature = str(device_token or "").partition(".")
+    try:
+        payload = json.loads(base64.urlsafe_b64decode(body.encode()))
+    except (binascii.Error, ValueError):
+        raise refused from None
+    if (
+        not isinstance(payload, dict)
+        or payload.get("kind") != _PICKUP_DEVICE_KIND
+        or payload.get("node") != str(settings.NODE_ID)  # issued by this node, so it works offline
+        or payload.get("store") != str(store_id)
+        or not isinstance(payload.get("expires"), int)
+        or payload["expires"] <= now.timestamp()
+        or not keys.verify(settings.NODE_ID, body.encode(), signature)
+    ):
+        raise refused
+    return STORE_SYSTEM
 
 
 def expire_cooler_orders(store_id, now=None):
@@ -879,16 +957,18 @@ _INTENT_AWAITING_CUSTOMER = ("requires_payment_method", "requires_confirmation",
 
 
 def _unfinished_payment(order, payer):
-    """The newest pending card payment this payer started on the order (a guest's payments have no user)."""
-    payments = order.payments.filter(
-        payment_method=Payment.CARD, payment_status=Payment.PENDING, processor_payment_id__isnull=False
+    """The newest unfinished card payment this payer started on the order: pending, or queued while the
+    processor couldn't be reached (a guest's payments have no user)."""
+    payments = order.payments.filter(payment_method=Payment.CARD).filter(
+        Q(payment_status=Payment.PENDING, processor_payment_id__isnull=False) | Q(payment_status=Payment.QUEUED)
     )
     payments = payments.filter(user=payer) if payer is not None else payments.filter(user__isnull=True)
     return payments.order_by("-created_at").first()
 
 
 def _resume_payment(order, payment, amount):
-    """StartCardPayment for a payer with an unfinished payment. Asks the processor where that payment stands:
+    """StartCardPayment for a payer with an unfinished payment. A queued payment is started now if the processor
+    can be reached. For a pending one, asks the processor where that payment stands:
     still waiting for the customer, it is handed back with its client secret, so there is only ever one live
     PaymentIntent and nothing can be charged twice. Already paid or processing, it is confirmed. Returns None
     when the old payment turned out to have failed, so a new one is started.
@@ -899,6 +979,19 @@ def _resume_payment(order, payment, amount):
             code="payment_in_progress",
         )
     provider = get_payment_provider()
+    if payment.payment_status == Payment.QUEUED:
+        # Don't make the customer wait for ProcessQueuedPayments(): try the processor again now.
+        try:
+            client_secret = _start_queued_intent(order, payment, timezone.now()).client_secret
+        except ProviderUnavailable:
+            client_secret = None  # still down: the payment stays queued and the app says so
+        return {
+            "payment": payment,
+            "clientSecret": client_secret,
+            "amountOwed": amount_owed(order),
+            "provider": provider.name,
+            "resumed": True,
+        }
     intent = provider.retrieve_intent(payment.processor_payment_id)
     if intent.status not in _INTENT_AWAITING_CUSTOMER:
         # Not confirm_card_payment(): its mismatch error would roll back the failed mark and audit entry here.
@@ -1105,17 +1198,24 @@ def _start_queued_payment(payment_id, now):
             payment.payment_status = Payment.FAILED
             payment.save(update_fields=["payment_status"])
             return False
-        intent = get_payment_provider().create_intent(
-            amount_cents=to_cents(payment.amount),
-            currency=settings.PAYMENT_CURRENCY,
-            metadata={"order_id": str(order.id), "store_id": str(order.store_id), "payment_id": str(payment.id)},
-            idempotency_key=str(payment.id),
-        )
-        # created_at restarts so the customer has the full PENDING_PAYMENT_CHECK_AFTER to pay.
-        payment.processor_payment_id, payment.payment_status, payment.created_at = intent.id, Payment.PENDING, now
-        payment.save(update_fields=["processor_payment_id", "payment_status", "created_at"])
+        _start_queued_intent(order, payment, now)
         events.order_updated(order, "Payments are working again. Open the app to finish paying for your order.")
     return True
+
+
+def _start_queued_intent(order, payment, now):
+    """Create the PaymentIntent for a queued payment and make it pending. Raises ProviderUnavailable if the
+    processor still can't be reached (the payment stays queued)."""
+    intent = get_payment_provider().create_intent(
+        amount_cents=to_cents(payment.amount),
+        currency=settings.PAYMENT_CURRENCY,
+        metadata={"order_id": str(order.id), "store_id": str(order.store_id), "payment_id": str(payment.id)},
+        idempotency_key=str(payment.id),
+    )
+    # created_at restarts so the customer has the full PENDING_PAYMENT_CHECK_AFTER to pay.
+    payment.processor_payment_id, payment.payment_status, payment.created_at = intent.id, Payment.PENDING, now
+    payment.save(update_fields=["processor_payment_id", "payment_status", "created_at"])
+    return intent
 
 
 def _refund_retry_key(refund_id):
@@ -1451,6 +1551,8 @@ def _payment_summary(order):
     return {
         "isPaidInFull": order.total_price == 0 or paid - refunded >= order.total_price,
         "amountOwed": max(to_money(order.total_price - started + refunded), Decimal("0.00")),
+        # Payments the customer started but hasn't finished (pending at the processor, or queued).
+        "amountInProgress": to_money(started - paid),
     }
 
 

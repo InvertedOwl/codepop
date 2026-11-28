@@ -2,6 +2,7 @@
 import { useFocusEffect } from '@react-navigation/native';
 import React, { useCallback, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+import QRCode from 'react-native-qrcode-svg';
 
 import * as ordersApi from '../../api/orders';
 import Button from '../../components/Button';
@@ -19,6 +20,7 @@ import LocationStart from './LocationStart';
 // phone sooner, but the screen still has to show the change.
 const REFRESH_MS = 15000;
 const LIVE_STATUSES = ['scheduled', 'waiting_to_start', 'in_progress', 'ready'];
+const FINISHED_STATUSES = ['picked_up', 'thrown_out', 'canceled'];
 
 export default function OrderDetailScreen({ navigation, route }) {
   const { orderId, pickupCode, notice: initialNotice } = route.params;
@@ -116,9 +118,19 @@ export default function OrderDetailScreen({ navigation, route }) {
         </Text>
         <Muted>
           {inCooler
-            ? `Enter this at cooler ${order.coolerNumber} at ${order.storeName}.`
-            : `Enter this at the pickup cooler at ${order.storeName}.`}
+            ? `Enter this at cooler ${order.coolerNumber} at ${order.storeName}, or scan the QR code.`
+            : `Enter this at the pickup cooler at ${order.storeName}, or scan the QR code.`}
         </Muted>
+        {order.qrCodeData && !FINISHED_STATUSES.includes(order.status) ? (
+          <View
+            style={styles.qr}
+            accessible
+            accessibilityRole="image"
+            accessibilityLabel="QR code for your order. Hold it up to the cooler's scanner."
+          >
+            <QRCode value={order.qrCodeData} size={180} color={colors.text} backgroundColor="#FFFFFF" />
+          </View>
+        ) : null}
       </Card>
 
       <Card>
@@ -230,6 +242,7 @@ export default function OrderDetailScreen({ navigation, route }) {
 
 const styles = StyleSheet.create({
   codeCard: { alignItems: 'center', backgroundColor: '#EAFBF5', borderColor: colors.mint },
+  qr: { padding: spacing.sm, marginTop: spacing.sm, backgroundColor: '#FFFFFF', borderRadius: 8 },
   code: { fontFamily: fonts.display, fontSize: 44, letterSpacing: 6, color: colors.text },
   label: { fontWeight: '700', color: colors.text },
   status: { fontWeight: '700', color: colors.pinkDark },

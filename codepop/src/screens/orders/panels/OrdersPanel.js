@@ -5,7 +5,8 @@
 // GetStoreOrders: the cooler grid (each cooler full or empty, with how long its drink has waited), the active
 // and scheduled orders, most urgent first, and past outcomes on request.
 // UpdateOrder: staff put a finished order in a cooler, hand it over, or cancel an order that hasn't started.
-// A super_admin may only cancel.
+// A super_admin may only cancel. Staff can also set up the device they're on as the store's cooler screen.
+import { useNavigation } from '@react-navigation/native';
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -16,8 +17,10 @@ import { ChipRow } from '../../../components/Choice';
 import { EmptyState, ErrorBanner, Loading } from '../../../components/Feedback';
 import { Text } from '../../../components/Text';
 import { useAuth } from '../../../context/AuthContext';
+import { saveJSON } from '../../../utils/storage';
 import { colors, spacing } from '../../../theme';
 import { STATUS_LABELS, formatTime, money } from '../../../utils/format';
+import { DEVICE_KEY } from '../CoolerScreen';
 import { StorePicker, coveredStores, useLoad } from './shared';
 
 const REFRESH_MS = 30000; // keeps cooler waiting times current
@@ -57,6 +60,7 @@ function StoreOrders({ store }) {
       <ErrorBanner error={queue.error} onRetry={queue.reload} />
       <SectionTitle>Coolers</SectionTitle>
       {coolers.length ? <CoolerGrid coolers={coolers} /> : <Muted>This store has no pickup coolers set up.</Muted>}
+      <CoolerSetup store={store} />
 
       <SectionTitle>Active and scheduled orders</SectionTitle>
       {orders.length ? (
@@ -100,13 +104,53 @@ function CoolerGrid({ coolers }) {
   );
 }
 
+// Why an order isn't paid yet: money still owed, or a payment the customer started but hasn't finished.
+function paymentNote(payment) {
+  if (payment.isPaidInFull) return null;
+  if (Number(payment.amountOwed) > 0) return `owes ${money(payment.amountOwed)}`;
+  return `waiting for the customer to finish paying ${money(payment.amountInProgress)}`;
+}
+
+// IssuePickupDevice: makes the device this is running on the store's cooler screen (VerifyPickupCode).
+function CoolerSetup({ store }) {
+  const navigation = useNavigation();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+
+  const setUp = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await saveJSON(DEVICE_KEY, await ordersApi.issuePickupDevice(store.id));
+      navigation.navigate('Cooler');
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <View style={styles.actions}>
+      <ErrorBanner error={error} />
+      <Button
+        title="Use this device as the cooler screen"
+        variant="secondary"
+        accessibilityHint={`Customers at ${store.name} enter their pickup codes on this device`}
+        onPress={setUp}
+        loading={busy}
+      />
+    </View>
+  );
+}
+
 function OrderRow({ order, children }) {
   const when = order.scheduledReadyTime || order.createdAt;
   const items = order.items.map((i) => `${i.quantity} × ${i.drinkName}`).join(', ');
   const notes = [
     order.username || 'Guest',
     order.coolerNumber ? `cooler ${order.coolerNumber}` : null,
-    order.payment.isPaidInFull ? null : `owes ${money(order.payment.amountOwed)}`,
+    paymentNote(order.payment),
     order.isOnHold ? 'on hold: refund requested' : null,
     order.originalOrderId ? 'free remake' : null,
   ].filter(Boolean);

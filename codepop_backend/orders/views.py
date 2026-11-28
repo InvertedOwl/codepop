@@ -131,6 +131,31 @@ class ConfirmPaymentView(APIView):
         return Response({"payment": s.payment_to_dict(result["payment"]), "isPaidInFull": result["isPaidInFull"]})
 
 
+class PickupDevicesView(APIView):
+    """Sets up this device as the store's pickup cooler (manager, admin, or super_admin)."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(request=None, responses={201: OpenApiTypes.OBJECT})
+    def post(self, request, store_id):
+        result = services.issue_pickup_device_token(caller_of(request), store_id)
+        return Response(result, status=status.HTTP_201_CREATED)
+
+
+class PickupView(APIView):
+    """VerifyPickupCode, from the cooler's touchscreen or QR reader. The device sends its pickup device token in
+    the body; there is no user login."""
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    @extend_schema(request=s.VerifyPickupSerializer, responses=OpenApiTypes.OBJECT)
+    def post(self, request, store_id):
+        data = valid(s.VerifyPickupSerializer, request)
+        caller = services.store_system_for_device(data["deviceToken"], store_id)
+        return Response(services.verify_pickup_code(caller, store_id, data["pickupCode"]))
+
+
 class PaymentWebhookView(APIView):
     """Processor webhook (Stripe). The signature is checked by the provider adapter."""
 
