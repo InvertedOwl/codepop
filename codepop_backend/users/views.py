@@ -243,7 +243,7 @@ class UserDetailView(APIView):
 
     permission_classes = [IsAuthenticated]
 
-    @extend_schema(responses=OpenApiTypes.OBJECT)
+    @extend_schema(operation_id="v1_users_detail_retrieve", responses=OpenApiTypes.OBJECT)
     def get(self, request, user_id):
         """RequestUserInfo: the account and its preferences."""
         return Response(s.user_info_to_dict(services.request_user_info(caller_of(request), user_id)))

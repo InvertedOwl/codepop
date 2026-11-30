@@ -16,7 +16,7 @@ from rest_framework.test import APIClient
 from catalog.models import Inventory
 from common.testing import TEST_PASSWORD, make_store, make_user, make_world, stock
 from orders.models import StoreExpense
-from orders.tests.factories import make_cooler, make_paid_order
+from orders.tests.factories import make_cooler, make_paid_order, make_working_machine
 from users import roles
 from users.models import Region
 
@@ -129,6 +129,7 @@ class OneAccountManyStoresTests(TwoStoreWorld):
             self.assertEqual(res.data["pickupCode"], order["pickupCode"])
 
     def test_paying_and_starting_at_store_b_uses_store_b_stock_only(self):
+        make_working_machine(self.store_b)
         carol = signed_in(self.carol)
         before_a, before_b = self.quantities(self.store_a), self.quantities(self.store_b)
         order = self.place(carol, self.store_b)

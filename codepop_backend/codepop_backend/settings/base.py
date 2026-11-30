@@ -186,7 +186,7 @@ REST_FRAMEWORK = {
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(days=env.int("JWT_LIFETIME_DAYS", default=7)),
     "ROTATE_REFRESH_TOKENS": False,
-    "ALGORITHM": "HS256",  # TODO(Sprint 2): sign with the node's private key (LLD node.publicKey, kid = node id)
+    "ALGORITHM": "HS256",  # Not used for login tokens: users.authentication signs them with the node key (EdDSA)
     "SIGNING_KEY": env("JWT_SIGNING_KEY", default=None) or SECRET_KEY,
     "USER_ID_FIELD": "id",
     "USER_ID_CLAIM": "user_id",
