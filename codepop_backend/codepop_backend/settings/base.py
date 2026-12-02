@@ -164,8 +164,9 @@ SYNC_PEERS = env.list("SYNC_PEERS", default=[])
 # Supply hubs relay global and shipment changes to the other regions' hubs (LLD Store-to-store sync).
 SYNC_RELAY = env.bool("SYNC_RELAY", default=False)
 SYNC_INTERVAL_SECONDS = env.float("SYNC_INTERVAL_SECONDS", default=2.0)  # LLD: "every second or two"
-SYNC_BATCH_SIZE = env.int("SYNC_BATCH_SIZE", default=500)
-SYNC_TIMEOUT_SECONDS = env.float("SYNC_TIMEOUT_SECONDS", default=3.0)  # one push or fan-out request
+SYNC_BATCH_SIZE = env.int("SYNC_BATCH_SIZE", default=200)
+SYNC_TIMEOUT_SECONDS = env.float("SYNC_TIMEOUT_SECONDS", default=3.0)  # one fan-out read from another node
+SYNC_PUSH_TIMEOUT_SECONDS = env.float("SYNC_PUSH_TIMEOUT_SECONDS", default=30.0)  # one batch, applied by the peer
 SYNC_OFFLINE_AFTER_SECONDS = env.float("SYNC_OFFLINE_AFTER_SECONDS", default=15.0)  # no peer reached for this long
 SYNC_REQUEST_MAX_AGE_SECONDS = 120  # a signed node-to-node request older than this is refused (replays)
 SYNC_TRANSPORT = "common.sync_transport.http_post"  # tests swap in a fake
