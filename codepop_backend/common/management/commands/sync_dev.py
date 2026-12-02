@@ -40,7 +40,7 @@ class Command(BaseCommand):
         getattr(self, f"_{action}")(**options)
 
     def _become(self, node, **options):
-        from common.models import SyncHeldChange, SyncOutbox, SyncPeerState
+        from common.models import SyncBulkChange, SyncHeldChange, SyncOutbox, SyncPeerState
         from common.sync_config import resolve_node
 
         if not settings.NODE_ID_FILE:
@@ -53,6 +53,7 @@ class Command(BaseCommand):
             SyncOutbox.objects.all().delete()
             SyncPeerState.objects.all().delete()
             SyncHeldChange.objects.all().delete()
+            SyncBulkChange.objects.all().delete()  # e.g. the seed's forecasts: every copy already has them
         Path(settings.NODE_ID_FILE).parent.mkdir(parents=True, exist_ok=True)
         Path(settings.NODE_ID_FILE).write_text(str(row.id))
         self.stdout.write(self.style.SUCCESS(f"This database is now node {row.id} ({row})."))

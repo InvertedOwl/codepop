@@ -31,10 +31,15 @@ Receiving (`receive_batch`, from POST /api/v1/sync/batch/):
     global and shipment changes into its outbox unchanged to pass them on to other regions.
 """
 
+import base64
+import binascii
+import hashlib
 import logging
+import uuid
 from dataclasses import dataclass, field
 from datetime import timedelta
 
+from cryptography.exceptions import InvalidSignature
 from django.apps import apps
 from django.conf import settings
 from django.db import DatabaseError, IntegrityError, connection, transaction
@@ -45,7 +50,7 @@ from . import sync_config, sync_tiers
 from .clock import clock
 from .encryption import EncryptedTextField
 from .outbox import DELETE, applying_remote_changes, canonical_bytes, relay_change, write_outbox_rows
-from .sync_transport import PeerUnreachable, post
+from .sync_transport import PeerBusy, PeerUnreachable, post
 
 logger = logging.getLogger("codepop.sync")
 
@@ -123,6 +128,7 @@ class RunResult:
     held_retried: int = 0
     expanded: int = 0
     reconnected: bool = False
+    skipped: bool = False
 
 
 def pending_rows(after_sequence: int, limit: int):
@@ -184,7 +190,18 @@ def push_to_peer(peer, me, peers) -> PushResult:
                 state.save(update_fields=["last_acked_sequence"])
             break
         try:
-            post(peer.url, BATCH_PATH, {"changes": [change_to_dict(r) for r in batch]})
+            post(
+                peer.url,
+                BATCH_PATH,
+                {"changes": [change_to_dict(r) for r in batch]},
+                timeout=settings.SYNC_PUSH_TIMEOUT_SECONDS,
+            )
+        except PeerBusy as exc:  # reachable, still applying our last batch: try again next run
+            result.error = str(exc)
+            state.last_contact_at = timezone.now()
+            state.save(update_fields=["last_contact_at"])
+            result.contacted = True
+            break
         except PeerUnreachable as exc:
             result.error = str(exc)
             logger.debug("sync: %s", exc)
@@ -265,7 +282,21 @@ def expand_bulk_changes(peers) -> int:
 
 
 def push_all() -> RunResult:
-    """One run of the sync worker. Safe to run at any time and from several processes in a row."""
+    """One run of the sync worker. Only one run happens at a time on a node (a PostgreSQL advisory lock):
+    a run that starts while another is still sending returns at once with `skipped` set, so two Celery
+    processes never send the same batch twice."""
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_try_advisory_lock(%s)", [_lock_key("sync-push")])
+        if not cursor.fetchone()[0]:
+            return RunResult(skipped=True)
+    try:
+        return _push_all()
+    finally:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT pg_advisory_unlock(%s)", [_lock_key("sync-push")])
+
+
+def _push_all() -> RunResult:
     from .sync import node_reconnected
 
     result = RunResult(held_retried=retry_held())
@@ -286,11 +317,16 @@ def push_all() -> RunResult:
 # --------------------------------------------------------------------------------------------------
 # Receiving
 # --------------------------------------------------------------------------------------------------
+_MODELS: dict = {}
+
+
 def _model_for(entity_type: str):
-    for model in apps.get_models():
-        if model._meta.db_table == entity_type and hasattr(model, "stamp_sync_fields"):
-            return model
-    return None
+    """The synced model for an LLD table name, or None. Built once per process."""
+    if not _MODELS:
+        for model in apps.get_models():
+            if hasattr(model, "stamp_sync_fields"):
+                _MODELS[model._meta.db_table] = model
+    return _MODELS.get(entity_type)
 
 
 def _value_from_payload(model_field, value):
@@ -303,29 +339,77 @@ def _value_from_payload(model_field, value):
     return model_field.to_python(value)
 
 
-def _signature_ok(change) -> bool:
+def _signature_ok(change, ctx=None) -> bool:
     from users import keys
 
     body = canonical_bytes(
         change["entityType"], change["entityId"], change["operation"], change["payload"], change["version"]
     )
-    return keys.verify(change["originNodeId"], body, change["signature"])
+    if ctx is None:
+        return keys.verify(change["originNodeId"], body, change["signature"])
+    origin = str(change["originNodeId"])
+    if origin not in ctx.keys:  # one key lookup per origin node per batch, not per change
+        ctx.keys[origin] = keys.public_key_for(origin)
+    key = ctx.keys[origin]
+    if key is None or not change["signature"]:
+        return False
+    try:
+        key.verify(base64.urlsafe_b64decode(str(change["signature"]).encode()), body)
+    except (InvalidSignature, binascii.Error, ValueError):
+        return False
+    return True
+
+
+class BatchContext:
+    """What one batch needs from the database, loaded with a few queries up front instead of several per
+    change: the rows the batch touches, their tombstones, and the origin nodes' keys."""
+
+    def __init__(self, changes):
+        from .models import SyncTombstone
+
+        self.keys = {}
+        self.rows = {}  # (entity_type, id) -> model instance
+        self.tombstones = {}  # (entity_type, id) -> version
+        ids_by_type = {}
+        for change in changes:
+            if isinstance(change, dict) and change.get("entityType") and change.get("entityId"):
+                ids_by_type.setdefault(change["entityType"], set()).add(str(change["entityId"]))
+        for entity_type, ids in ids_by_type.items():
+            model = _model_for(entity_type)
+            valid_ids = [i for i in ids if _is_uuid(i)]
+            if model is None or not valid_ids:
+                continue
+            for obj in model.objects.filter(pk__in=valid_ids):
+                self.rows[(entity_type, str(obj.pk))] = obj
+            for entity_id, version in SyncTombstone.objects.filter(
+                entity_type=entity_type, entity_id__in=valid_ids
+            ).values_list("entity_id", "version"):
+                self.tombstones[(entity_type, str(entity_id))] = version
+
+
+def _is_uuid(value) -> bool:
+    try:
+        uuid.UUID(str(value))
+    except ValueError:
+        return False
+    return True
 
 
 def _is_newer(change, obj) -> bool:
     return (int(change["version"]), str(change["originNodeId"])) > (obj.version, str(obj.origin_node_id))
 
 
-def apply_change(change: dict) -> str:
-    """Apply one change from a peer. Returns APPLIED, SKIPPED (old or repeated) or REJECTED."""
+def apply_change(change: dict, ctx: BatchContext | None = None) -> str:
+    """Apply one change from a peer. Returns APPLIED, SKIPPED (old or repeated) or REJECTED.
+    `ctx` (from receive_batch) supplies rows, tombstones and keys already loaded for the batch."""
     from .sync import delete_synced, is_tombstoned, write_tombstone
 
     try:
-        entity_type, entity_id = change["entityType"], change["entityId"]
+        entity_type, entity_id = change["entityType"], str(change["entityId"])
         operation, version = change["operation"], int(change["version"])
     except (KeyError, TypeError, ValueError):
         return REJECTED
-    if not _signature_ok(change):
+    if not _is_uuid(entity_id) or not _signature_ok(change, ctx):
         logger.warning(
             "sync: bad signature on %s %s from origin %s", entity_type, entity_id, change.get("originNodeId")
         )
@@ -334,9 +418,15 @@ def apply_change(change: dict) -> str:
     if model is None:
         return REJECTED
     clock.observe(version)
-    if is_tombstoned(entity_type, entity_id, version):
-        return SKIPPED
-    obj = model.objects.filter(pk=entity_id).first()
+    key = (entity_type, entity_id)
+    if ctx is None:
+        if is_tombstoned(entity_type, entity_id, version):
+            return SKIPPED
+        obj = model.objects.filter(pk=entity_id).first()
+    else:
+        if ctx.tombstones.get(key, -1) >= version:
+            return SKIPPED
+        obj = ctx.rows.get(key)
     if obj is not None and not _is_newer(change, obj):
         return SKIPPED
     with applying_remote_changes():
@@ -345,6 +435,9 @@ def apply_change(change: dict) -> str:
                 write_tombstone(entity_type, entity_id, version)
             else:
                 delete_synced(obj, version=version)
+            if ctx is not None:
+                ctx.rows.pop(key, None)
+                ctx.tombstones[key] = max(version, ctx.tombstones.get(key, -1))
         else:
             instance = obj if obj is not None else model()
             payload = change["payload"]
@@ -354,6 +447,8 @@ def apply_change(change: dict) -> str:
                         instance, model_field.attname, _value_from_payload(model_field, payload[model_field.column])
                     )
             instance.save(force_insert=obj is None)
+            if ctx is not None:
+                ctx.rows[key] = instance
     if settings.SYNC_RELAY and str(change["originNodeId"]) != str(settings.NODE_ID):
         if sync_tiers.TIERS.get(entity_type) in RELAYED_TIERS:
             relay_change(change)
@@ -393,14 +488,33 @@ class BatchResult:
         return {"received": self.received, **self.counts}
 
 
+class ReceiverBusy(Exception):
+    """This node is still applying an earlier batch from the same peer; the peer should retry later."""
+
+
+def _lock_key(text: str) -> int:
+    """A stable 63-bit key for a PostgreSQL advisory lock."""
+    return int.from_bytes(hashlib.sha256(text.encode()).digest()[:8], "big") >> 1
+
+
 def receive_batch(from_node_id, changes: list) -> BatchResult:
-    """Apply a batch from a peer (LLD Sync order). Changes that can't be applied yet are held."""
+    """Apply a batch from a peer (LLD Sync order). Changes that can't be applied yet are held.
+
+    Only one batch per sending node is applied at a time. If one is still running (the peer timed out and
+    sent it again), this raises ReceiverBusy at once instead of queueing behind it; the view answers 503
+    and the peer retries on its next run. Without this, repeated batches pile up waiting on each other's
+    row locks until the database runs out of connections."""
     result = BatchResult(received=len(changes))
     ordered = sorted(changes, key=_change_order)
     with transaction.atomic():
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT pg_try_advisory_xact_lock(%s)", [_lock_key(f"sync-receive:{from_node_id}")])
+            if not cursor.fetchone()[0]:
+                raise ReceiverBusy(str(from_node_id))
+        ctx = BatchContext(ordered)
         try:
             with transaction.atomic():
-                outcomes = [apply_change(c) for c in ordered]
+                outcomes = [apply_change(c, ctx) for c in ordered]
                 with connection.cursor() as cursor:
                     cursor.execute("SET CONSTRAINTS ALL IMMEDIATE")
                     cursor.execute("SET CONSTRAINTS ALL DEFERRED")

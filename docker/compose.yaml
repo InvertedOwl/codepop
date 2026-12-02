@@ -28,7 +28,7 @@ x-node: &node
   restart: unless-stopped
 
 x-db: &db
-  image: postgres:16
+  image: postgres:17  # same major version as postgresql-client-17 in the Dockerfile
   environment:
     POSTGRES_USER: postgres
     POSTGRES_PASSWORD: password

@@ -61,7 +61,8 @@ docker compose -f docker/compose.yaml down        # stop; the data is kept
 docker compose -f docker/compose.yaml down -v     # stop and delete every node's data
 ```
 
-After changing models or the seed, use `down -v` so the nodes are seeded again.
+After changing models or the seed, use `down -v` so the nodes are seeded again. Also use `down -v` after
+an update that changes the database version (each node's PostgreSQL is version 17).
 
 ## Without Docker
 

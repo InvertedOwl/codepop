@@ -40,7 +40,12 @@ def sync_batch(request):
     changes = data.get("changes")
     if not isinstance(changes, list) or not all(isinstance(c, dict) for c in changes):
         return JsonResponse({"code": "invalid_batch", "message": "changes must be a list of objects."}, status=400)
-    result = sync_engine.receive_batch(node_id, changes)
+    try:
+        result = sync_engine.receive_batch(node_id, changes)
+    except sync_engine.ReceiverBusy:
+        return JsonResponse(
+            {"code": "busy", "message": "Still applying your previous batch. Try again shortly."}, status=503
+        )
     return JsonResponse(result.as_dict())
 
 

@@ -2,11 +2,13 @@
 (LLD Conventions, syncOutbox / syncPeerState, Store-to-store sync, Offline stores)."""
 
 import base64
+import io
 import json
 import threading
 import time
 from datetime import timedelta
 from decimal import Decimal
+from unittest import mock
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -29,7 +31,7 @@ from common.sync import (
     node_reconnected,
 )
 from common.sync_config import peers, resolve_node, this_node
-from common.sync_transport import PeerUnreachable, signing_bytes, verify_request
+from common.sync_transport import PeerBusy, PeerUnreachable, signing_bytes, verify_request
 from common.testing import make_store, make_user, make_world
 from users import roles
 from users.models import FavoriteDrink, Node, Region, StaffAssignment, SupplyHub, User
@@ -89,11 +91,12 @@ class FakeTransport:
 
     calls = []
     down = set()  # base urls that don't answer
+    busy = set()  # base urls that answer 503 (still applying our last batch)
     answers = {}  # path -> answer
 
     @classmethod
     def reset(cls):
-        cls.calls, cls.down, cls.answers = [], set(), {}
+        cls.calls, cls.down, cls.busy, cls.answers = [], set(), set(), {}
 
     @classmethod
     def post(cls, base_url, path, body, headers, timeout):
@@ -101,6 +104,8 @@ class FakeTransport:
             assert verify_request(path, headers, body) == str(settings.NODE_ID), "request not signed by this node"
         if base_url in cls.down:
             raise PeerUnreachable(f"{base_url} is down")
+        if base_url in cls.busy:
+            raise PeerBusy(f"{base_url} is busy")
         data = json.loads(body)
         cls.calls.append((base_url, path, data))
         answer = cls.answers.get(path)
@@ -584,3 +589,84 @@ class FanOutTests(SyncTestCase):
             QUERY_PATH, data=bad, content_type="application/json", **self.ogden.headers(QUERY_PATH, bad)
         )
         self.assertEqual(response.status_code, 400)
+
+
+# --------------------------------------------------------------------------------------------------
+# Overload protection (found running three nodes in Docker: repeated batches exhausted connections)
+# --------------------------------------------------------------------------------------------------
+def hold_advisory_lock(testcase, text):
+    """Take a session advisory lock on a second database connection, as another process would."""
+    import psycopg
+
+    db = settings.DATABASES["default"]
+    other = psycopg.connect(
+        dbname=connection.settings_dict["NAME"],
+        user=db["USER"],
+        password=db["PASSWORD"],
+        host=db["HOST"] or None,
+        port=db["PORT"] or None,
+        autocommit=True,
+    )
+    testcase.addCleanup(other.close)
+    other.execute("SELECT pg_advisory_lock(%s)", [sync_engine._lock_key(text)])
+
+
+class OverloadTests(SyncTestCase):
+    def test_a_batch_from_a_peer_already_being_applied_is_refused_not_queued(self):
+        hold_advisory_lock(self, f"sync-receive:{self.ogden.id}")
+        with self.assertRaises(sync_engine.ReceiverBusy):
+            sync_engine.receive_batch(self.ogden.id, [])
+        body = json.dumps({"changes": []}).encode()
+        response = self.client.post(
+            "/api/v1/sync/batch/",
+            data=body,
+            content_type="application/json",
+            **self.ogden.headers("/api/v1/sync/batch/", body),
+        )
+        self.assertEqual((response.status_code, response.json()["code"]), (503, "busy"))
+
+    def test_only_one_push_runs_at_a_time(self):
+        hold_advisory_lock(self, "sync-push")
+        result = sync_engine.push_all()
+        self.assertTrue(result.skipped)
+        self.assertEqual(FakeTransport.calls, [])
+
+    def test_a_busy_peer_is_retried_later_but_counts_as_reachable(self):
+        self.clear_outbox()
+        make_user(self.world.store, "alice")
+        FakeTransport.busy = {"http://ogden"}
+        result = sync_engine.push_all()
+        ogden = next(p for p in result.pushes if p.peer_node_id == self.ogden.id)
+        self.assertTrue(ogden.contacted)
+        state = SyncPeerState.objects.get(peer_node_id=self.ogden.id)
+        self.assertEqual(state.last_acked_sequence, 0)  # not acknowledged: sent again next run
+        self.assertIsNotNone(state.last_contact_at)
+
+    def test_pushes_wait_longer_than_fan_out_reads(self):
+        seen = {}
+
+        def capture(base_url, path, body, headers, timeout):
+            seen[path] = timeout
+            return {"items": []} if path != sync_engine.BATCH_PATH else {}
+
+        with mock.patch("common.tests.test_sync_engine.FakeTransport.post", side_effect=capture):
+            sync_engine.push_all()
+        self.assertEqual(seen[sync_engine.BATCH_PATH], settings.SYNC_PUSH_TIMEOUT_SECONDS)
+        self.assertGreater(settings.SYNC_PUSH_TIMEOUT_SECONDS, settings.SYNC_TIMEOUT_SECONDS)
+
+    def test_becoming_a_node_drops_the_copied_sync_work(self):
+        import tempfile
+
+        from django.core.management import call_command
+
+        from common.models import SyncBulkChange
+
+        SyncBulkChange.objects.create(entity_type="supplyForecast", entity_ids=[], operation=CREATE)
+        SyncHeldChange.objects.create(change={}, from_node_id=self.ogden.id, error="x")
+        with tempfile.TemporaryDirectory() as folder, override_settings(DEBUG=True, NODE_ID_FILE=f"{folder}/node_id"):
+            call_command("sync_dev", "become", "store:Ogden", stdout=io.StringIO())
+            with open(f"{folder}/node_id") as file:
+                self.assertEqual(file.read(), self.ogden.id)
+        self.assertFalse(SyncBulkChange.objects.exists())
+        self.assertFalse(SyncHeldChange.objects.exists())
+        self.assertFalse(SyncOutbox.objects.exists())
