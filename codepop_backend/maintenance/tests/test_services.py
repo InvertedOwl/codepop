@@ -6,5 +6,5 @@ from maintenance.services import store_can_fill_orders
 
 
 class StoreCanFillOrdersContractTests(TestCase):
-    def test_every_store_can_fill_orders_until_machines_exist(self):
-        self.assertTrue(store_can_fill_orders(uuid4()))
+    def test_a_store_with_no_machines_cannot_fill_orders(self):
+        self.assertFalse(store_can_fill_orders(uuid4()))

@@ -1118,10 +1118,9 @@ def send_maintenance_alerts(store_id=None, now=None) -> dict:
 
 
 def store_can_fill_orders(store_id) -> bool:
-    """True if at least one of the store's active machines can fill orders (LLD UpdateOrder step 4)."""
-    if not Machine.objects.filter(store_id=store_id).exists():
-        # TODO(Sprint 2, Dev E): the LLD says no machines means no orders. Stores with no machines
-        # stay True until every store is seeded with machines and the orders tests add one.
-        return True
+    """True if at least one of the store's active machines can fill orders (LLD UpdateOrder step 4).
+
+    A store with no machines can't fill orders.
+    """
     now = timezone.now()
     return any(can_fill_orders(m, now) for m in Machine.objects.filter(store_id=store_id, is_active=True))

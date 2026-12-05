@@ -186,8 +186,12 @@ class StoreCanFillOrdersTests(TestCase):
     def setUp(self):
         self.store = make_store()
 
-    def test_store_with_no_machines_is_true_for_now(self):
-        self.assertTrue(services.store_can_fill_orders(self.store.id))
+    def test_store_with_no_machines(self):
+        self.assertFalse(services.store_can_fill_orders(self.store.id))
+
+    def test_retired_machines_do_not_count(self):
+        make_machine(self.store, is_active=False, is_shut_down=True)
+        self.assertFalse(services.store_can_fill_orders(self.store.id))
 
     def test_store_with_a_working_machine(self):
         make_machine(self.store, status=Machine.OUT_OF_ORDER)
