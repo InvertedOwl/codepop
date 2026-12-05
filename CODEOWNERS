@@ -1,73 +1,76 @@
 # GitLab CODEOWNERS: suggests the right reviewer for each merge request.
 # Matches "Who owns what" in CLAUDE.md and the Sprint 2-3 Work Plan.
 #
-# TODO (planning meeting): replace each @dev-x placeholder with that person's GitLab username.
-# GitLab ignores a rule whose user doesn't exist, so the placeholders are harmless until then.
-# Later rules win when two patterns match the same file.
+# Dev A Brandon (a01884422), Dev B Karter (a02360338), Dev C Thomas (a02359894),
+# Dev D Wesley (a02396436), Dev E Hser Nay (a02434706), Dev F Peter (PeterT4).
+# Later rules win when two patterns match the same file within a section.
+
+# Files no section lists (root docs, misc/, ...). Optional (^): suggests a reviewer, never blocks a merge.
+^[Default]
+* @a01884422
 
 [Dev A - Platform & Sync]
-* @dev-a
-/codepop_backend/common/ @dev-a
-/codepop_backend/codepop_backend/ @dev-a
-/requirements/ @dev-a
-/.gitlab-ci.yml @dev-a
-/docker/ @dev-a
-/CODEOWNERS @dev-a
-/CLAUDE.md @dev-a
-/.claude/ @dev-a
-/codepop/src/components/ @dev-a
-/codepop/src/context/ @dev-a
-/codepop/src/navigation/ @dev-a
-/codepop/src/utils/ @dev-a
-/codepop/src/api/client.js @dev-a
-/codepop/src/api/config.js @dev-a
-/codepop/App.js @dev-a
-/codepop/src/theme.js @dev-a
+/codepop_backend/common/ @a01884422
+/codepop_backend/codepop_backend/ @a01884422
+/requirements/ @a01884422
+/.gitlab-ci.yml @a01884422
+/docker/ @a01884422
+/CODEOWNERS @a01884422
+/CLAUDE.md @a01884422
+/.claude/ @a01884422
+/codepop/src/components/ @a01884422
+/codepop/src/context/ @a01884422
+/codepop/src/navigation/ @a01884422
+/codepop/src/utils/ @a01884422
+/codepop/src/api/client.js @a01884422
+/codepop/src/api/config.js @a01884422
+/codepop/App.js @a01884422
+/codepop/src/theme.js @a01884422
 
 [Dev B - Accounts & Admin]
-/codepop_backend/users/ @dev-b
-/codepop_backend/common/seed_data.py @dev-b
-/codepop_backend/common/providers/email.py @dev-b
-/codepop/src/screens/users/ @dev-b
-/codepop/src/api/users.js @dev-b
-/codepop/src/hooks/useFavorites.js @dev-b
-/codepop/src/hooks/useAccessibleInterfaces.js @dev-b
-/codepop/src/hooks/useProfilePicture.js @dev-b
+/codepop_backend/users/ @a02360338
+/codepop_backend/common/seed_data.py @a02360338
+/codepop_backend/common/providers/email.py @a02360338
+/codepop/src/screens/users/ @a02360338
+/codepop/src/api/users.js @a02360338
+/codepop/src/hooks/useFavorites.js @a02360338
+/codepop/src/hooks/useAccessibleInterfaces.js @a02360338
+/codepop/src/hooks/useProfilePicture.js @a02360338
 
 [Dev C - Orders, Pickup & Revenue]
-/codepop_backend/orders/ @dev-c
-/codepop_backend/common/providers/payments.py @dev-c
-/codepop/src/screens/orders/ @dev-c
-/codepop/src/api/orders.js @dev-c
-/codepop/src/payments/ @dev-c
+/codepop_backend/orders/ @a02359894
+/codepop_backend/common/providers/payments.py @a02359894
+/codepop/src/screens/orders/ @a02359894
+/codepop/src/api/orders.js @a02359894
+/codepop/src/payments/ @a02359894
 
 [Dev D - Inventory, Supply & Forecasting]
-/codepop_backend/catalog/ @dev-d
-/codepop_backend/forecasting/ @dev-d
-/codepop/src/screens/catalog/ @dev-d
-/codepop/src/api/catalog.js @dev-d
-/codepop/src/api/forecasting.js @dev-d
+/codepop_backend/catalog/ @a02396436
+/codepop_backend/forecasting/ @a02396436
+/codepop/src/screens/catalog/ @a02396436
+/codepop/src/api/catalog.js @a02396436
+/codepop/src/api/forecasting.js @a02396436
 
 [Dev E - Machines, Refunds & Remakes]
-/codepop_backend/maintenance/ @dev-e
-/codepop_backend/chatbot/refunds.py @dev-e
-/codepop_backend/chatbot/remakes.py @dev-e
-/codepop/src/screens/maintenance/ @dev-e
-/codepop/src/api/maintenance.js @dev-e
+/codepop_backend/maintenance/ @a02434706
+/codepop_backend/chatbot/refunds.py @a02434706
+/codepop_backend/chatbot/remakes.py @a02434706
+/codepop/src/screens/maintenance/ @a02434706
+/codepop/src/api/maintenance.js @a02434706
 
 [Dev F - AI, Support & Notifications]
-/codepop_backend/ai_recommendation/ @dev-f
-/codepop_backend/notifications/ @dev-f
-/codepop_backend/common/providers/ai.py @dev-f
-/codepop_backend/common/providers/push.py @dev-f
-/codepop/src/screens/ai/ @dev-f
-/codepop/src/api/ai.js @dev-f
-/codepop/src/api/notifications.js @dev-f
-/codepop/src/api/chatbot.js @dev-f
-/codepop/src/hooks/usePopularDrinks.js @dev-f
+/codepop_backend/ai_recommendation/ @PeterT4
+/codepop_backend/notifications/ @PeterT4
+/codepop_backend/common/providers/ai.py @PeterT4
+/codepop_backend/common/providers/push.py @PeterT4
+/codepop/src/screens/ai/ @PeterT4
+/codepop/src/api/ai.js @PeterT4
+/codepop/src/api/notifications.js @PeterT4
+/codepop/src/api/chatbot.js @PeterT4
+/codepop/src/hooks/usePopularDrinks.js @PeterT4
 
 # chatbot: Dev F owns the app; Dev E owns refunds.py and remakes.py (listed above, later rule wins there).
 [Dev F - Chatbot]
-/codepop_backend/chatbot/ @dev-f
-/codepop_backend/chatbot/refunds.py @dev-e
-/codepop_backend/chatbot/remakes.py @dev-e
+/codepop_backend/chatbot/ @PeterT4
+/codepop_backend/chatbot/refunds.py @a02434706
+/codepop_backend/chatbot/remakes.py @a02434706
