@@ -10,6 +10,7 @@ from common.providers.payments import FakePaymentProvider
 from common.testing import make_user, make_world
 from orders import services
 from orders.models import Payment
+from orders.tests.factories import make_working_machine
 from users import roles
 from users.models import StaffAssignment
 
@@ -19,6 +20,7 @@ class ResumePaymentTests(TestCase):
     def setUp(self):
         self.world = make_world()
         self.store = self.world.store
+        make_working_machine(self.store)  # paying needs a store that can make drinks
         self.alice = make_user(self.store, "alice")
         self.client = APIClient()
         self.client.force_authenticate(self.alice)

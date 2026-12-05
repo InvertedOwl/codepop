@@ -17,7 +17,7 @@ from common.testing import make_store, make_user, make_world
 from orders import config, services
 from orders.models import Order, OrderStatus, Payment
 from orders.services import STORE_SYSTEM
-from orders.tests.factories import make_in_progress_order, make_paid_order, make_ready_order
+from orders.tests.factories import make_in_progress_order, make_paid_order, make_ready_order, make_working_machine
 from users import roles
 from users.models import StaffAssignment
 
@@ -27,6 +27,7 @@ class OrderErrorTests(TestCase):
     def setUp(self):
         self.world = make_world()
         self.store = self.world.store
+        make_working_machine(self.store)  # paying needs a store that can make drinks
         self.alice = make_user(self.store, "alice")
         self.coke = self.world.drinks["dirty_coke"]
         self.manager = make_user(self.store, "boss", role=roles.MANAGER)
