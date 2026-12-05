@@ -3,10 +3,15 @@
 A soda-ordering app: build a drink or let the AI create one, pick a store, pay, and collect
 it from a pickup cooler with a code. CS 3450 team project.
 
+> **Reviewing or trying the app?** Follow **[USER_MANUAL.md](USER_MANUAL.md)**: step-by-step setup,
+> test accounts, and a guided tour. This README is the developer reference.
+
 | Folder | What it is |
 | --- | --- |
 | `codepop_backend/` | Django REST API (Python), one app per Low Level Design module |
-| `codepop/` | React Native app (Expo) for iOS, Android, and web |
+| `codepop/` | React Native app (Expo SDK 58, React Native 0.88) for iOS, Android, and web |
+| `docker/` | Three nodes (two stores and a supply hub) on one computer, for the multi-node demo |
+| `USER_MANUAL.md` | Setup and walkthrough for people running the app for the first time |
 | `RequirementsDoc.md`, `RealHighLevelDesign.md`, `LowLevelDesign.md` | The design. The LLD is the source of truth for code |
 | `CLAUDE.md`, `.claude/`, `team-learning/` | Team process files (conventions, Claude Code setup, handoff notes). Not part of the product; left out of `git archive` submission exports |
 
@@ -15,13 +20,18 @@ Commands below are for **Git Bash on Windows**; they also work in a macOS/Linux 
 
 ## 1. Install the tools (once)
 
-- **Python 3.12 or newer** — check with `python --version`
-- **PostgreSQL 16** — [download](https://www.enterprisedb.com/downloads/postgres-postgresql-downloads).
+- **Python 3.12 or 3.13** — check with `python --version` (3.10 and 3.11 fail on `datetime.UTC`)
+- **PostgreSQL 16 or 17** — [download](https://www.enterprisedb.com/downloads/postgres-postgresql-downloads)
+  (the Docker setup uses 17).
   During install, set the `postgres` user's password to `password` (the dev default) or put
   your own in `codepop_backend/.env` later.
-- **Node.js 20 or newer** — [download](https://nodejs.org/)
-- **Redis** (for background jobs; optional until Sprint 2 jobs land) — see "Backend" below
-- For phones: the **Expo Go** app, or the Android emulator from Android Studio.
+- **Node.js 22.13 or newer** (22 LTS or 24 LTS) — [download](https://nodejs.org/). Expo SDK 58 and
+  React Native 0.88 don't support Node 20.
+- **Redis** (optional; for background jobs) — see "Backend" below
+- For phones: the **Expo Go** app (an up-to-date version that runs SDK 58), or the Android emulator
+  from Android Studio.
+- **Docker Desktop** (optional) — only for running three nodes; see "Run three store nodes" below.
+  The Docker setup needs no Python or PostgreSQL on your computer.
 
 ## 2. Backend
 
@@ -33,10 +43,11 @@ python -m pip install -r requirements/dev.txt
 
 # create the database (once)
 psql -U postgres -c "CREATE DATABASE codepop_database;"
+# Windows: if psql isn't found, use "/c/Program Files/PostgreSQL/<version>/bin/psql", or pgAdmin
 
 cd codepop_backend
 cp .env.example .env                 # dev defaults; edit if your Postgres password differs
-python manage.py reset_db --seed     # creates tables + test data (asks to confirm)
+python manage.py reset_db --seed     # creates tables + test data (asks to confirm; --yes skips)
 python manage.py runserver 0.0.0.0:8000
 ```
 
@@ -48,7 +59,9 @@ second terminal from `codepop_backend/`:
 celery -A codepop_backend worker -B -l info          # Windows: add --pool=solo
 ```
 
-No Redis yet? Set `CELERY_TASK_ALWAYS_EAGER=true` in `.env` and jobs run inline instead. Tests never need it.
+No Redis? The app still works: requests that would queue a job log a warning and skip it, and the
+scheduled jobs simply don't run. To run jobs inline instead, set `CELERY_TASK_ALWAYS_EAGER=true` in
+`.env`. Tests never need Redis.
 
 - API docs: <http://localhost:8000/api/docs/>
 - Data browser (Django admin): <http://localhost:8000/admin/>, sign in as `superadmin`
@@ -100,7 +113,23 @@ On a **physical phone**, create `codepop/.env.local` with your computer's LAN ad
 EXPO_PUBLIC_API_URL=http://192.168.1.50:8000
 ```
 
-## 4. How the code is organized
+## 4. Run three store nodes (optional)
+
+CodePop has no central server: every store and supply hub runs its own node, and nodes sync their
+changes every couple of seconds. To run two Region C stores and the Region C supply hub on one
+computer (Docker Desktop must be running):
+
+```bash
+docker compose -f docker/compose.yaml up --build     # first start takes several minutes
+```
+
+Store 1 (Logan Main) answers on port 8000, so the app works unchanged; store 2 (North Logan) is on
+8001 and the hub on 8002. Stop with `docker compose -f docker/compose.yaml down` (add `-v` to delete
+the data). Stop any single-node `runserver` first, since both use port 8000. See
+[`docker/README.md`](docker/README.md) for watching a change sync, simulating an outage, and the
+node settings. Running several nodes without Docker isn't scripted yet.
+
+## 5. How the code is organized
 
 In short:
 
