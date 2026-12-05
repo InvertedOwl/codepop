@@ -71,6 +71,9 @@ from .models import (
 logger = logging.getLogger("codepop.orders")
 
 STORE_SYSTEM = object()  # caller for the store's own jobs and devices (LLD "the store system")
+# Caller for the AI Chatbot's Remake service (chatbot/remakes.py). It checks who is asking before it calls
+# create_order(), so a customer can get their own order remade. Never built from request data.
+REMAKE_SERVICE = object()
 
 
 class TooManyRequests(ServiceError):
@@ -527,16 +530,17 @@ def create_order(caller, *, store_id, items, start_method, scheduled_ready_time=
                 "This store is closed or closes before your order would be ready. Schedule it for later instead.",
                 code="store_closed",
             )
-        if start_method == StartMethod.GEOLOCATION and caller is not None and not caller.location_opt_in:
+        asker = None if caller is REMAKE_SERVICE else caller  # the Remake service checks the owner's setting
+        if start_method == StartMethod.GEOLOCATION and asker is not None and not asker.location_opt_in:
             raise InvalidInput("Turn on location in your settings to start orders automatically.", code="location_off")
 
     original, owner = None, caller
     if original_order_id is not None:
-        # TODO(Sprint 3): the AI Chatbot's Remake service (RequestRemake) is the other allowed caller.
+        # Store staff, or the AI Chatbot's Remake service (RequestRemake), which has checked who is asking.
         original = Order.objects.filter(id=original_order_id).first()
         if original is None:
             raise NotFound("Original order not found.", code="order_not_found")
-        if (
+        if caller is not REMAKE_SERVICE and (
             caller is None
             or caller.role not in roles.ORDER_STAFF_ROLES
             or not is_staff_for_store(caller, original.store_id)

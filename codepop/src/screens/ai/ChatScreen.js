@@ -12,13 +12,15 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import * as chatbotApi from '../../api/chatbot';
 import Button from '../../components/Button';
-import { Card, Muted, SectionTitle, Title } from '../../components/Card';
+import { Card, Muted, Title } from '../../components/Card';
 import { EmptyState, ErrorBanner, Loading, Notice } from '../../components/Feedback';
 import Screen from '../../components/Screen';
 import { Text } from '../../components/Text';
 import TextField from '../../components/TextField';
 import { useAuth } from '../../context/AuthContext';
 import { colors, radius, spacing } from '../../theme';
+import RefundRequestCard from '../maintenance/RefundRequestCard';
+import RemakeRequestCard from '../maintenance/RemakeRequestCard';
 
 const MAX_LENGTH = 1000;
 const POLL_MS = 2000; // while waiting for the chatbot's reply
@@ -316,7 +318,29 @@ function Conversation({ ticketId, orderAccess, isSignedIn, onBack, navigation })
           {stillWorking ? 'Still working on an answer…' : 'CodePop assistant is answering…'}
         </Text>
       ) : null}
-      {suggested && !closed ? <SuggestedAction kind={suggested} /> : null}
+      {suggested === 'refund' && !closed ? (
+        <RefundRequestCard
+          orderId={access.orderId || ticket?.orderId}
+          pickupCode={access.pickupCode}
+          ticketId={ticketRef.current}
+          onRequested={() => {
+            setSuggested(null);
+            fetchConversation(ticketRef.current).catch(() => {});
+          }}
+        />
+      ) : null}
+      {suggested === 'remake' && !closed ? (
+        <RemakeRequestCard
+          orderId={access.orderId || ticket?.orderId}
+          pickupCode={access.pickupCode}
+          ticketId={ticketRef.current}
+          onCreated={(order) => {
+            setSuggested(null);
+            fetchConversation(ticketRef.current).catch(() => {});
+            navigation.navigate('OrderDetail', { orderId: order.id, pickupCode: order.pickupCode });
+          }}
+        />
+      ) : null}
       </ScrollView>
     </Screen>
   );
@@ -343,23 +367,6 @@ function Bubble({ message, onRetry }) {
         </View>
       ) : null}
     </View>
-  );
-}
-
-// The server spotted a refund or remake request. RequestRefund and RequestRemake (Sprint 3, Dev E) are not in the
-// app yet, so the button explains that instead of pretending to submit anything.
-function SuggestedAction({ kind }) {
-  const title = kind === 'refund' ? 'Request refund' : 'Request remake';
-  return (
-    <Card>
-      <SectionTitle>{title}</SectionTitle>
-      <Muted>
-        {kind === 'refund'
-          ? 'A refund needs a store manager to approve it. Requests from the app open soon; for now, type "person" and a staff member will help.'
-          : 'Remake requests from the app open soon; for now, type "person" and a staff member will help.'}
-      </Muted>
-      <Button title={title} disabled accessibilityHint="Not available in the app yet" />
-    </Card>
   );
 }
 
