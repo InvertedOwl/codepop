@@ -9,4 +9,4 @@ class OrdersConfig(AppConfig):
     verbose_name = "Order Management"
 
     def ready(self):
-        from . import tasks  # noqa: F401  (connects the node_reconnected receiver)
+        from . import signals, tasks  # noqa: F401  (connect the sync and node_reconnected receivers)

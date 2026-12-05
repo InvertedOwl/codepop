@@ -1,8 +1,9 @@
 """Order Management Module services (LLD > Order Management Module).
 
-Order service:             create_order, get_order_info, update_order, get_store_orders
+Order service:             create_order, get_order_info, update_order, get_store_orders, get_order_history
 Payment service:           start_card_payment, confirm_card_payment, refund_payment, confirm_processor_refund,
                            process_queued_payments, amount_owed, is_paid_in_full, calculate_daily_revenue,
+                           rerun_revenue_after_sync,
                            get_revenue_report, add_store_expense, get_store_expenses
 Order completion service:  get_nearby_stores, report_user_location, verify_pickup_code, expire_cooler_orders,
                            advance_scheduled_orders, get_order_stats
@@ -27,12 +28,15 @@ from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.core import signing
 from django.core.cache import cache
+from django.core.serializers.json import DjangoJSONEncoder
 from django.db import IntegrityError, transaction
 from django.db.models import Q, Sum
 from django.db.models.functions import Coalesce
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 
 from catalog.models import Drink, Inventory
 from catalog.services import get_active_store, load_drinks, record_inventory_change, required_ingredients
@@ -41,6 +45,7 @@ from common.errors import Conflict, InvalidInput, NotFound, NotPermitted, Provid
 from common.geo import haversine_miles
 from common.money import to_cents, to_money
 from common.providers.payments import get_payment_provider
+from common.sync import fan_out_query, known_store_fan_out, known_store_ids
 from maintenance.services import store_can_fill_orders
 from notifications import services as notifications
 from users import keys, roles
@@ -693,6 +698,64 @@ def order_to_dict(order, include_code=False, viewer=_NO_VIEWER):
         data["coolerId"] = order.cooler_id
         data["coolerNumber"] = order.cooler.cooler_number if order.cooler_id else None
     return data
+
+
+ORDER_HISTORY_PER_STORE = 50
+_CODE_FIELDS = ("pickupCode", "qrCodeData", "coolerId", "coolerNumber")
+
+
+@fan_out_query
+def order_history_at(store_id, user, *, limit=ORDER_HISTORY_PER_STORE):
+    """GetOrderHistory step 1 at one store: the user's newest orders there, as JSON values.
+
+    Runs on the node that holds the store's orders, or on a peer with its backup copy
+    (common.sync.known_store_fan_out). JSON values, so local and remote answers merge the same way.
+    """
+    if user is None:
+        return []
+    orders = (
+        Order.objects.filter(store_id=store_id, user=user)
+        .select_related("store", "cooler", "qr_code")
+        .prefetch_related("items", "payments__refunds")
+        .order_by("-created_at")[: max(1, min(int(limit), ORDER_HISTORY_PER_STORE))]
+    )
+    return [json.loads(json.dumps(order_to_dict(o, include_code=True), cls=DjangoJSONEncoder)) for o in orders]
+
+
+def get_order_history(caller, user_id):
+    """LLD GetOrderHistory (User Management > Recommendation service; built here because it reads orders).
+
+    Searches the user's known stores (common.sync.known_store_fan_out) and merges their orders newest first.
+    A store that can't be reached is listed in `unreachableStoreIds`. Pickup codes, QR codes and coolers are
+    only shown to the user and to staff for the order's store (LLD GetOrderInfo Returns).
+
+    Beyond the LLD (team decision): the user's orders at other stores that this node already holds (its
+    region's backup copies, or every store on a one-node dev setup) are listed too, so they don't vanish.
+    """
+    if caller is None:
+        raise NotPermitted("Please sign in.", code="sign_in_required")
+    is_self = str(caller.id) == str(user_id)
+    if not is_self and caller.role not in (roles.ADMIN, roles.SUPER_ADMIN):
+        raise NotPermitted("You can only see your own orders.", code="not_permitted")
+    user = get_user_model().objects.filter(id=user_id).first()
+    # An admin outside the user's home store sees "not found", as for any out-of-scope read.
+    if user is None or not (is_self or (user.home_store_id and is_staff_for_store(caller, user.home_store_id))):
+        raise NotFound("User not found.", code="user_not_found")
+
+    result = known_store_fan_out(user, order_history_at, limit=ORDER_HISTORY_PER_STORE)
+    found = {str(o["id"]): o for o in result.items}
+    known = known_store_ids(user)
+    held_here = Order.objects.filter(user=user).exclude(store_id__in=known).values_list("store_id", flat=True)
+    for store_id in set(held_here):
+        for order in order_history_at(store_id, user):
+            found.setdefault(str(order["id"]), order)
+    orders = sorted(found.values(), key=lambda o: parse_datetime(o["createdAt"]), reverse=True)
+    if not is_self:
+        for order in orders:
+            if not is_staff_for_store(caller, order["storeId"]):
+                for key in _CODE_FIELDS:
+                    order.pop(key, None)
+    return {"orders": orders, "unreachableStoreIds": [str(s) for s in result.unreachable_store_ids]}
 
 
 def _estimated_ready(order, items):
@@ -1351,7 +1414,8 @@ def _with_net(totals):
 def calculate_daily_revenue(store_id, day, now=None):
     """LLD CalculateDailyRevenue. Store node only; not exposed to the app. Creates or replaces the day's row.
 
-    TODO(Sprint 2): also rerun for a past day when a payment or completed refund for it arrives late through sync.
+    Runs nightly (close_out_revenue), after AddStoreExpense for that day, and after a late payment or
+    refund arrives through sync (rerun_revenue_after_sync).
     """
     now = now or timezone.now()
     store = Store.objects.filter(id=store_id).first()
@@ -1392,6 +1456,32 @@ def close_out_revenue(store_id, now=None):
         days.append(today)  # closed for the rest of today
     have = set(Revenue.objects.filter(store=store, date__in=days).values_list("date", flat=True))
     return [calculate_daily_revenue(store.id, day, now=now) for day in days if day not in have]
+
+
+def rerun_revenue_after_sync(store_id, at, changed_at, *, order_id=None, payment_id=None, now=None):
+    """CalculateDailyRevenue step 1, the late part: a card payment (`order_id`) or a completed refund
+    (`payment_id`) made at `at` reached this store's node through sync at `changed_at`, so its day is
+    calculated again. Called by orders/signals.py through a task, after the sync batch is saved.
+
+    Returns the new Revenue row, or None when nothing needed doing:
+      - the order belongs to another store (this node only holds a backup copy of it)
+      - the day is today and has no row yet: the nightly close-out will count it
+      - the day's row was calculated after the change was saved, so it already counts it. Many changes
+        in one batch queue many reruns; only the first one does any work.
+    """
+    now = now or timezone.now()  # before the totals are read, so a row's createdAt never hides a change
+    orders = Order.objects.filter(store_id=store_id).select_related("store")
+    order = (orders.filter(id=order_id) if order_id else orders.filter(payments__id=payment_id)).first()
+    if order is None:
+        return None
+    store = order.store
+    day, today = _local_date(store, at), _local_date(store, now)
+    row = Revenue.objects.filter(store=store, date=day).first()
+    if day > today or (day == today and row is None):
+        return None
+    if row is not None and row.created_at > changed_at:
+        return None
+    return calculate_daily_revenue(store.id, day, now=now)
 
 
 def add_store_expense(caller, store_id, *, category, amount, description, date, now=None):

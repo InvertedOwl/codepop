@@ -6,6 +6,7 @@ urlpatterns = [
     path("stores/", views.NearbyStoresView.as_view(), name="stores-nearby"),
     path("orders/", views.OrdersView.as_view(), name="orders"),
     path("me/orders/", views.MyOrdersView.as_view(), name="me-orders"),
+    path("users/<uuid:user_id>/orders/", views.UserOrdersView.as_view(), name="user-orders"),
     path("orders/<uuid:order_id>/", views.OrderDetailView.as_view(), name="order-detail"),
     path("orders/<uuid:order_id>/location/", views.OrderLocationView.as_view(), name="order-location"),
     path("orders/<uuid:order_id>/payments/", views.OrderPaymentsView.as_view(), name="order-payments"),
