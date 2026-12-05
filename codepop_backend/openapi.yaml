@@ -4,6 +4,51 @@ info:
   version: 1.0.0
   description: Sprint 1 API. Function names in descriptions match the Low Level Design.
 paths:
+  /api/v1/ai/drink-trends/:
+    get:
+      operationId: v1_ai_drink_trends_retrieve
+      description: GetDrinkTrends. Staff get the full report; anyone else gets a store's
+        popular menu drinks (Home page).
+      parameters:
+      - in: query
+        name: endDate
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: limit
+        schema:
+          type: integer
+          default: 10
+      - in: query
+        name: sortBy
+        schema:
+          type: string
+          minLength: 1
+          default: orders
+      - in: query
+        name: startDate
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: storeId
+        schema:
+          type: string
+          format: uuid
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/ai/generate-drink/:
     post:
       operationId: v1_ai_generate_drink_create
@@ -26,6 +71,80 @@ paths:
       security:
       - jwtAuth: []
       - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/ai/popular-ingredients/:
+    get:
+      operationId: v1_ai_popular_ingredients_retrieve
+      description: 'GetPopularIngredients for staff dashboards. Without storeId: every
+        store the caller can see.'
+      parameters:
+      - in: query
+        name: category
+        schema:
+          type: string
+          minLength: 1
+      - in: query
+        name: endDate
+        schema:
+          type: string
+          format: date
+        required: true
+      - in: query
+        name: limit
+        schema:
+          type: integer
+          default: 10
+      - in: query
+        name: startDate
+        schema:
+          type: string
+          format: date
+        required: true
+      - in: query
+        name: storeId
+        schema:
+          type: string
+          format: uuid
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/ai/recommendations/:
+    get:
+      operationId: v1_ai_recommendations_retrieve
+      description: GetRecommendations for the signed-in user. Each drink is a GetMenu()
+        entry plus a `reason`.
+      parameters:
+      - in: query
+        name: limit
+        schema:
+          type: integer
+          default: 5
+      - in: query
+        name: storeId
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
       responses:
         '200':
           content:
@@ -259,6 +378,69 @@ paths:
           format: uuid
       tags:
       - v1
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/chat/conversations/:
+    post:
+      operationId: v1_chat_conversations_create
+      description: |-
+        GetChatConversation: the caller's conversations, or one (ticketId) with every message.
+
+        POST so a guest's pickup code stays out of URLs and server logs.
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChatConversationRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ChatConversationRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ChatConversationRequest'
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/chat/messages/:
+    post:
+      operationId: v1_chat_messages_create
+      description: |-
+        SendChatMessage. Guests chat about an order by sending its orderId and pickupCode.
+
+        When `replyPending` is true the chatbot is still answering; poll POST /chat/conversations/ for the reply.
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SendChatMessageRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SendChatMessageRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SendChatMessageRequest'
+        required: true
       security:
       - jwtAuth: []
       - {}
@@ -702,7 +884,7 @@ paths:
                   format: binary
           application/json:
             schema:
-              $ref: '#/components/schemas/CsvTextRequest'
+              $ref: '#/components/schemas/MaintenanceCsvTextRequest'
       security:
       - jwtAuth: []
       responses:
@@ -967,6 +1149,76 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/me/notifications/:
+    get:
+      operationId: v1_me_notifications_retrieve
+      description: 'GetNotifications: the signed-in user''s notifications, newest
+        first, with the unread count.'
+      parameters:
+      - in: query
+        name: before
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: limit
+        schema:
+          type: integer
+          default: 50
+      - in: query
+        name: storeId
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: types
+        schema:
+          type: string
+          minLength: 1
+      - in: query
+        name: unreadOnly
+        schema:
+          type: boolean
+          default: false
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/me/notifications/read/:
+    post:
+      operationId: v1_me_notifications_read_create
+      description: 'MarkNotificationRead: give notificationIds, or all=true.'
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MarkReadRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MarkReadRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MarkReadRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/me/orders/:
     get:
       operationId: v1_me_orders_retrieve
@@ -1025,6 +1277,46 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/me/push-devices/:
+    post:
+      operationId: v1_me_push_devices_create
+      description: RegisterPushDevice (POST) and RemovePushDevice (DELETE, with the
+        token in the body).
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PushDeviceRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PushDeviceRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PushDeviceRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    delete:
+      operationId: v1_me_push_devices_destroy
+      description: RegisterPushDevice (POST) and RemovePushDevice (DELETE, with the
+        token in the body).
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
   /api/v1/me/ratings/:
     post:
       operationId: v1_me_ratings_create
@@ -1082,6 +1374,38 @@ paths:
         required: true
       security:
       - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/notifications/order/:
+    post:
+      operationId: v1_notifications_order_create
+      description: |-
+        GetOrderNotifications: a guest order's notifications, for anyone with its order id and pickup code.
+
+        POST so the pickup code stays out of URLs and server logs.
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrderNotificationsRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/OrderNotificationsRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/OrderNotificationsRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      - {}
       responses:
         '200':
           content:
@@ -1265,7 +1589,9 @@ paths:
   /api/v1/orders/{order_id}/payments/:
     post:
       operationId: v1_orders_payments_create
-      description: StartCardPayment. Returns the client secret for the checkout sheet.
+      description: |-
+        StartCardPayment. Returns the client secret for the checkout sheet: 201 for a new payment, 200 when the
+        payer's unfinished payment is handed back to finish.
       parameters:
       - in: path
         name: order_id
@@ -1290,6 +1616,13 @@ paths:
       - jwtAuth: []
       - {}
       responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
         '201':
           content:
             application/json:
@@ -1772,6 +2105,67 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/stores/{store_id}/pickup/:
+    post:
+      operationId: v1_stores_pickup_create
+      description: |-
+        VerifyPickupCode, from the cooler's touchscreen or QR reader. The device sends its pickup device token in
+        the body; there is no user login.
+      parameters:
+      - in: path
+        name: store_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyPickupRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/VerifyPickupRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/VerifyPickupRequest'
+        required: true
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/stores/{store_id}/pickup-devices/:
+    post:
+      operationId: v1_stores_pickup_devices_create
+      description: Sets up this device as the store's pickup cooler (manager, admin,
+        or super_admin).
+      parameters:
+      - in: path
+        name: store_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/stores/{store_id}/supply-requests/:
     post:
       operationId: v1_stores_supply_requests_create
@@ -1905,6 +2299,107 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/support/tickets/:
+    get:
+      operationId: v1_support_tickets_retrieve
+      description: 'GetSupportTickets. Without storeId: every store the caller covers.
+        Escalated first, then oldest.'
+      parameters:
+      - in: query
+        name: endDate
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: startDate
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: statuses
+        schema:
+          type: string
+          minLength: 1
+      - in: query
+        name: storeId
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: types
+        schema:
+          type: string
+          minLength: 1
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/support/tickets/{ticket_id}/:
+    get:
+      operationId: v1_support_tickets_retrieve_2
+      description: 'GetSupportTickets(TicketID): one ticket with every message.'
+      parameters:
+      - in: path
+        name: ticket_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/support/tickets/{ticket_id}/resolve/:
+    post:
+      operationId: v1_support_tickets_resolve_create
+      description: ResolveSupportTicket. Notes are sent to the customer as a staff
+        message.
+      parameters:
+      - in: path
+        name: ticket_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResolveTicketRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ResolveTicketRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ResolveTicketRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/users/:
     get:
       operationId: v1_users_retrieve
@@ -1967,7 +2462,7 @@ paths:
           description: ''
   /api/v1/users/{user_id}/:
     get:
-      operationId: v1_users_retrieve_2
+      operationId: v1_users_detail_retrieve
       description: 'RequestUserInfo: the account and its preferences.'
       parameters:
       - in: path
@@ -2167,6 +2662,19 @@ components:
         reason:
           type: string
           default: ''
+    ChatConversationRequest:
+      type: object
+      properties:
+        ticketId:
+          type: string
+          format: uuid
+        orderId:
+          type: string
+          format: uuid
+        pickupCode:
+          type: string
+          minLength: 1
+          maxLength: 32
     ConfirmPaymentRequest:
       type: object
       properties:
@@ -2380,6 +2888,32 @@ components:
       required:
       - password
       - usernameOrEmail
+    MaintenanceCsvTextRequest:
+      type: object
+      description: A CSV file sent as text in JSON (ImportMaintenanceCSV from the
+        app).
+      properties:
+        fileName:
+          type: string
+          minLength: 1
+          maxLength: 255
+        content:
+          type: string
+      required:
+      - content
+      - fileName
+    MarkReadRequest:
+      type: object
+      properties:
+        notificationIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+          maxItems: 500
+        all:
+          type: boolean
+          default: false
     OpeningHoursRequest:
       type: object
       description: One day of a store's week. Times are the store's local time, "HH:MM".
@@ -2409,6 +2943,22 @@ components:
       required:
       - drinkId
       - quantity
+    OrderNotificationsRequest:
+      type: object
+      properties:
+        orderId:
+          type: string
+          format: uuid
+        pickupCode:
+          type: string
+          minLength: 1
+          maxLength: 32
+        markRead:
+          type: boolean
+          default: true
+      required:
+      - orderId
+      - pickupCode
     OutcomeEnum:
       enum:
       - succeed
@@ -2574,6 +3124,17 @@ components:
             $ref: '#/components/schemas/PreferenceInRequest'
       required:
       - preferences
+    PushDeviceRequest:
+      type: object
+      properties:
+        deviceToken:
+          type: string
+        platform:
+          type: string
+          minLength: 1
+      required:
+      - deviceToken
+      - platform
     RateDrinkRequest:
       type: object
       properties:
@@ -2726,6 +3287,11 @@ components:
           nullable: true
       required:
       - items
+    ResolveTicketRequest:
+      type: object
+      properties:
+        notes:
+          type: string
     RetireMachineRequest:
       type: object
       properties:
@@ -2797,6 +3363,23 @@ components:
       required:
       - machineId
       - scheduledDate
+    SendChatMessageRequest:
+      type: object
+      properties:
+        message:
+          type: string
+        ticketId:
+          type: string
+          format: uuid
+        orderId:
+          type: string
+          format: uuid
+        pickupCode:
+          type: string
+          minLength: 1
+          maxLength: 32
+      required:
+      - message
     SetMachineStatusRequest:
       type: object
       properties:
@@ -2932,6 +3515,20 @@ components:
       - changeAmount
       - ingredientId
       - reason
+    VerifyPickupRequest:
+      type: object
+      properties:
+        pickupCode:
+          type: string
+          minLength: 1
+          maxLength: 512
+        deviceToken:
+          type: string
+          minLength: 1
+          maxLength: 2048
+      required:
+      - deviceToken
+      - pickupCode
   securitySchemes:
     jwtAuth:
       type: http

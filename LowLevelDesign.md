@@ -3393,6 +3393,7 @@ sends the new rows in a batch to the other stores in the region. This keeps the 
 * Each store's own data is also backed up to at least two other stores in its region. This happens in the background so it won't slow down orders.
 * Nodes send batches to each other at `POST /api/v1/sync/batch/`. Each request is signed with the sending node's key, and each change inside it keeps the signature of the node that made it, so a relay can pass changes on but can't alter them. Requests older than two minutes are refused, so a captured one can't be replayed.
 * Which peers a node sends to, and their addresses, are set in its configuration (`NODE_URLS`, `SYNC_PEERS`); supply hubs also set `SYNC_RELAY`.
+* A batch has at most 200 changes, and the sender waits up to 30 seconds for the peer to apply it. A node applies one batch from each peer at a time: if the peer sends the same batch again while it is still being applied, the node answers "busy" (HTTP 503) at once, and the peer sends it on its next run. Only one sending run happens at a time on each node. This keeps repeated batches from piling up and using every database connection.
 * Reads across a user's known stores (order history, notifications, support tickets) ask each store's node at `POST /api/v1/sync/query/`, in parallel with a 3-second limit. If a store's node doesn't answer, a peer holding its backup copy answers instead.
 
 ### Offline stores
