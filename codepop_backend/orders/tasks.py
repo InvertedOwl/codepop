@@ -7,6 +7,7 @@ from celery import shared_task
 from django.core.cache import cache
 from django.core.exceptions import ObjectDoesNotExist
 from django.dispatch import receiver
+from django.utils.dateparse import parse_datetime
 
 from common.errors import NotFound
 from common.sync import node_reconnected
@@ -60,6 +61,19 @@ def close_out_revenue():
     if store is None:
         return None
     return [str(row["date"]) for row in services.close_out_revenue(store.id)]
+
+
+@shared_task
+def rerun_revenue_after_sync(at, changed_at, order_id=None, payment_id=None):
+    """LLD CalculateDailyRevenue again for a day whose payment or refund arrived late through sync
+    (queued by orders/signals.py)."""
+    store = _this_store()
+    if store is None:
+        return None
+    row = services.rerun_revenue_after_sync(
+        store.id, parse_datetime(at), parse_datetime(changed_at), order_id=order_id, payment_id=payment_id
+    )
+    return str(row["date"]) if row else None
 
 
 @shared_task

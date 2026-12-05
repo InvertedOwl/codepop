@@ -14,7 +14,6 @@ from common.providers.payments import get_payment_provider
 
 from . import serializers as s
 from . import services
-from .models import Order
 
 
 class NearbyStoresView(APIView):
@@ -48,15 +47,23 @@ class OrdersView(APIView):
 
 
 class MyOrdersView(APIView):
-    """The signed-in user's orders at this store node (GetOrderHistory, local part)."""
+    """GetOrderHistory for the signed-in user, from each of their known stores."""
 
     permission_classes = [IsAuthenticated]
 
     @extend_schema(responses=OpenApiTypes.OBJECT)
     def get(self, request):
-        # TODO(Sprint 2): query every "known store" node and merge (LLD User Management notes).
-        orders = Order.objects.filter(user=request.user).select_related("store")[:50]
-        return Response({"orders": [services.order_to_dict(o, include_code=True) for o in orders]})
+        return Response(services.get_order_history(request.user, request.user.id))
+
+
+class UserOrdersView(APIView):
+    """GetOrderHistory for another user: an admin for the user's store, or a super_admin."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    def get(self, request, user_id):
+        return Response(services.get_order_history(request.user, user_id))
 
 
 class OrderDetailView(APIView):
