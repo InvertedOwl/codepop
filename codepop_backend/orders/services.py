@@ -970,6 +970,9 @@ def start_card_payment(caller, order_id, amount=None, pickup_code=None):
     order, access = _find_order_for(caller, order_id, pickup_code, lock=True, code_may_pay_only=True)
     if order.started_at or order.status == OrderStatus.CANCELED:
         raise Conflict("This order can't be paid for anymore.", code="order_closed")
+    if not store_can_fill_orders(order.store_id):
+        # Checked again when the order starts. Asking here too means nobody pays for a drink that can't be made.
+        raise Conflict("The store's machines can't make drinks right now.", code="no_machine_available")
     unfinished = _unfinished_payment(order, caller)
     if unfinished is not None:
         resumed = _resume_payment(order, unfinished, amount)

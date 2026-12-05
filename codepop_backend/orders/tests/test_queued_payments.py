@@ -15,6 +15,7 @@ from common.sync import node_reconnected
 from common.testing import make_store, make_user, make_world
 from orders import config, services, tasks
 from orders.models import Payment, Refund
+from orders.tests.factories import make_working_machine
 from users import roles
 from users.models import StaffAssignment
 
@@ -24,6 +25,7 @@ class ProcessQueuedPaymentsTests(TestCase):
     def setUp(self):
         self.world = make_world()
         self.store = self.world.store
+        make_working_machine(self.store)  # paying needs a store that can make drinks
         self.alice = make_user(self.store, "alice")
         self.now = timezone.now()
         cache.clear()
@@ -234,6 +236,7 @@ class RefundWebhookTests(TestCase):
     def setUp(self):
         self.world = make_world()
         self.store = self.world.store
+        make_working_machine(self.store)  # paying needs a store that can make drinks
         self.alice = make_user(self.store, "alice")
         FakePaymentProvider.refunds = {}
         self.addCleanup(setattr, FakePaymentProvider, "refund_outcome", "succeeded")
