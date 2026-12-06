@@ -19,8 +19,7 @@ Open these tabs:
 3. A third terminal in the repository root, for the outage commands
 
 Check the time: Logan Main is open 6:00 AM to 1:00 AM Mountain. If it's closed, use **Schedule a time**
-in step 1. If the Home store label says "(closed now)" when it's open, choose the store again (known
-label bug; checkout uses the current hours).
+in step 1.
 
 All passwords: `CodePop-dev-2026!`
 
@@ -30,11 +29,12 @@ All passwords: `CodePop-dev-2026!`
    **Add to cart**. **Browse Menu**: Huckleberry Sprite is unavailable at this store. **Cart** →
    **Checkout** → **Start now** → **Place order and pay** → **Pay (test card succeeds)** → pickup code
    and QR code → **Start my order**.
-2. **Manager (1 min).** Sign in as `manager.loganmain` → **Staff tools** → open **Orders and coolers** →
-   the guest order → **Put in cooler …** → **Handed to customer**. Point out that a manager only sees
+2. **Manager (1 min).** Sign in as `manager.loganmain` → staff dashboard icon (squares, far right of
+   the bottom bar) → open **Orders and coolers** → the guest order → **Put in cooler …** → **Handed to customer**. Point out that a manager only sees
    their own store; the server enforces it.
 3. **Customer and sync (1.5 min).** Sign in as `customer`. **Flavor preferences**: Lavender is disliked,
-   so the AI never uses it. **Browse Menu** → **♡ Save** on a drink. Switch to tab 2 and refresh: the
+   so the AI never uses it. **Order history** lists orders from every store the customer has used.
+   **Browse Menu** → **♡ Save** on a drink. Switch to tab 2 and refresh: the
    favorite is already at North Logan (about 2 seconds; the requirement is 5).
 4. **Store outage (1.5 min).** In the terminal:
 
