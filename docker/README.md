@@ -54,6 +54,24 @@ Store 1 keeps every change for North Logan in its outbox until North Logan confi
 them oldest first. When North Logan's worker reaches its peers again, it sends `node_reconnected`
 (queued card payments are retried then).
 
+## Run the regression checks
+
+With the nodes running, `docker/regression.py` drives the demo flow through the API and checks the
+integration checklist: login across nodes, sync within 5 seconds both ways, order and payment, the
+manager's order list, the backup copy at store 2, order history, staff scope, and line-by-line CSV
+errors. It needs only Python (3.10 or newer, no packages). From the repository root:
+
+```bash
+python docker/regression.py                          # about 30 seconds
+python docker/regression.py --outage                 # also stops and restarts store 2 (needs Docker)
+python docker/regression.py --report results.md     # also saves the results as a Markdown table
+```
+
+Each check prints PASS or FAIL, and the exit status is 0 only when every check passes. When the stores
+are closed (see the seeded hours), the order check schedules the order for later instead of starting it.
+The checks add a little data (a favorite, an order, a rejected import); use `down -v` to start clean.
+For nodes run without Docker, pass `--store1`/`--store2`/`--hub` URLs and `--stop-cmd`/`--start-cmd`.
+
 ## Stop, and start over
 
 ```bash
