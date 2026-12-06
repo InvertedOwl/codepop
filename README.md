@@ -11,17 +11,28 @@ it from a pickup cooler with a code. CS 3450 team project.
 | `codepop_backend/` | Django REST API (Python), one app per Low Level Design module |
 | `codepop/` | React Native app (Expo SDK 58, React Native 0.88) for iOS, Android, and web |
 | `docker/` | Three nodes (two stores and a supply hub) on one computer, for the multi-node demo |
-| `USER_MANUAL.md` | Setup and walkthrough for people running the app for the first time |
+| `USER_MANUAL.md`, `docs/user-manual/` | Setup and walkthrough for people running the app for the first time, and its screenshots |
 | `RequirementsDoc.md`, `RealHighLevelDesign.md`, `LowLevelDesign.md` | The design. The LLD is the source of truth for code |
 | `CLAUDE.md`, `.claude/`, `team-learning/` | Team process files (conventions, Claude Code setup, handoff notes). Not part of the product; left out of `git archive` submission exports |
 
 Commands below are for **Git Bash on Windows**; they also work in a macOS/Linux terminal
 (where `python` may be `python3`).
 
+## 0. Get the code
+
+```bash
+git clone git@gitlab.cs.usu.edu:fa26-cs3450-grp3/codepop.git        # SSH: needs a key on your GitLab profile
+# git clone https://gitlab.cs.usu.edu/fa26-cs3450-grp3/codepop.git  # or HTTPS: asks for your GitLab login
+cd codepop
+```
+
+Use one of the two. SSH avoids a password prompt on every pull and push. All commands below start from
+this repository folder.
+
 ## 1. Install the tools (once)
 
 - **Python 3.12 or 3.13** — check with `python --version` (3.10 and 3.11 fail on `datetime.UTC`)
-- **PostgreSQL 16 or 17** — [download](https://www.enterprisedb.com/downloads/postgres-postgresql-downloads)
+- **PostgreSQL 16 or 17** — [download](https://www.postgresql.org/download/)
   (the Docker setup uses 17).
   During install, set the `postgres` user's password to `password` (the dev default) or put
   your own in `codepop_backend/.env` later.
@@ -47,7 +58,7 @@ psql -U postgres -c "CREATE DATABASE codepop_database;"
 
 cd codepop_backend
 cp .env.example .env                 # dev defaults; edit if your Postgres password differs
-python manage.py reset_db --seed     # creates tables + test data (asks to confirm; --yes skips)
+python manage.py reset_db --seed --yes   # creates tables + test data (--yes skips the confirmation)
 python manage.py runserver 0.0.0.0:8000
 ```
 
@@ -75,12 +86,14 @@ Every account's password is `SEED_PASSWORD` from `.env` (default `CodePop-dev-20
 | `customer` | account user with preferences and a favorite |
 | `superadmin` | super admin (all stores; Django admin access) |
 | `admin.logan` | admin for CodePop Logan Main |
-| `manager.loganmain`, `manager.provo`, … | one manager per store |
-| `logistics.a` … `logistics.g` | one logistics manager per region |
+| `manager.loganmain`, `manager.northlogan`, … | one manager per store (`manager.<town>`) |
+| `logistics.a` … `logistics.g` | one logistics manager per region (`logistics.c` is Region C) |
 | `repair.c` | repair staff for all Region C stores |
 
 The seed also creates 7 regions and supply hubs, 30 stores (20 in Region C), 79 ingredients,
 9 menu drinks, and stock. Huckleberry is out of stock at Logan Main, to show availability.
+Store hours are real (Mountain Time): Logan Main is open 6:00 AM to 1:00 AM, most other stores
+7:00 AM to 10:00 PM; outside them, checkout only offers a scheduled time.
 
 ### Payments are in test mode
 
@@ -103,7 +116,8 @@ cd .. && ruff check codepop_backend && black --check codepop_backend
 ```bash
 cd codepop
 npm install
-npx expo start            # then press w (web), a (Android emulator), or scan the QR code with Expo Go
+npx expo start --web      # opens http://localhost:8081
+# or: npx expo start, then press a (Android emulator) or scan the QR code with Expo Go
 ```
 
 The app finds the backend automatically on web, the iOS simulator, and the Android emulator.
@@ -138,6 +152,11 @@ In short:
   `views.py`, `serializers.py`, `urls.py`, and `tests/`.
 - The app has `src/api/<module>.js` (one function per endpoint), `src/context/` (auth, cart,
   store), `src/screens/<module>/` (each with a `routes.js`), and `src/components/`.
+
+## Support
+
+Contact details for users are in [USER_MANUAL.md](USER_MANUAL.md), section 12 "Contact and support".
+They're placeholders for now (`support@codepop.example`, `https://support.codepop.example`).
 
 ## No internet for pip?
 
